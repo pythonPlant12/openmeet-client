@@ -229,10 +229,10 @@ export class SystemAlerts {
       call.webNotification = showSystemNotification(
         title,
         { body, icon, tag: `openmeet-call-${alert.callId}`, requireInteraction: true },
-        // Web notifications have no buttons: a click on a conversation call answers it, as before.
+        // Web notifications have no buttons: a click on a call answers it.
         () =>
           this.options.onAction({
-            action: alert.callKind === 'session' ? 'answerCall' : 'openCall',
+            action: 'answerCall',
             callId: alert.callId,
             callKind: alert.callKind,
           }),

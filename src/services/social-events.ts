@@ -6,8 +6,8 @@ const SOCIAL_EVENTS_URL =
 
 export type SocialEventResource = 'calls' | 'conversations' | 'friends' | 'notifications';
 
-/** Which endpoint answers the call: a direct call invitation or a conversation call session. */
-export type AlertCallKind = 'invitation' | 'session';
+/** Which endpoint answers the call. Conversation call sessions are the only kind; the native app contract still carries it. */
+export type AlertCallKind = 'session';
 
 /** Something to show as an OS notification. The server sends alerts only while the user's status is Online. */
 export type SocialAlert =

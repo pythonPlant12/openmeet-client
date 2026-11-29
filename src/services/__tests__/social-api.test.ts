@@ -35,40 +35,18 @@ describe('socialApi', () => {
     );
   });
 
-  it('sends camel-case call and meeting payloads', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: 'call', roomId: 'room', status: 'pending', expiresAt: '', caller: null }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: 'meeting', roomId: 'room', lastJoinedAt: '' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ accepted: true, roomId: 'opaque-room' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
+  it('sends a camel-case call session response payload', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ accepted: true, roomId: 'opaque-room' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
-    await socialApi.createCall('token', 'friend-id');
-    await socialApi.recordMeeting('token', 'room-id');
     await socialApi.respondToCallSession('token', 'session-id', true);
 
-    expect(fetchMock.mock.calls[0]?.[1]).toEqual(
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ friendId: 'friend-id' }) }),
-    );
-    expect(fetchMock.mock.calls[1]?.[1]).toEqual(
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ roomId: 'room-id' }) }),
-    );
-    expect(fetchMock.mock.calls[2]).toEqual([
+    expect(fetchMock.mock.calls[0]).toEqual([
       'http://localhost:8081/social/call-sessions/session-id/respond',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ accept: true }) }),
     ]);
@@ -435,7 +413,6 @@ describe('socialApi', () => {
   it.each([
     ['accepts a friend', () => socialApi.acceptFriend('token', 'request-id'), '/friends/request-id/accept', 'POST'],
     ['declines a friend', () => socialApi.declineFriend('token', 'request-id'), '/friends/request-id', 'DELETE'],
-    ['deletes a meeting', () => socialApi.deleteMeeting('token', 'meeting-id'), '/meetings/meeting-id', 'DELETE'],
     ['removes a profile avatar', () => socialApi.removeCurrentUserAvatar('token'), '/me/profile/avatar', 'DELETE'],
     [
       'removes a group avatar',

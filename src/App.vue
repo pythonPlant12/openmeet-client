@@ -13,12 +13,7 @@ import { i18n } from '@/i18n';
 import { askToLeaveActiveCall } from '@/lib/leave-call-prompt';
 import type { NotificationAction } from '@/services/native-notifications';
 import { showSystemNotification } from '@/services/notifications';
-import {
-  type CallInvitation,
-  type CallSessionNotification,
-  type UserNotification,
-  socialApi,
-} from '@/services/social-api';
+import { type CallSessionNotification, type UserNotification, socialApi } from '@/services/social-api';
 import { type SocialAlert, type SocialEventResource, socialEventsService } from '@/services/social-events';
 import { SystemAlerts } from '@/services/system-alerts';
 import { startSystemBarSync } from '@/services/system-bars';
@@ -58,7 +53,6 @@ const handleAccessTokenRefreshed = (event: Event) => {
   const accessToken = (event as CustomEvent<string>).detail;
   if (accessToken) authActor.send({ type: AuthEventType.ACCESS_TOKEN_REFRESHED, accessToken });
 };
-const knownIncomingCallIds = new Set<string>();
 const knownIncomingCallSessionIds = new Set<string>();
 const knownNotificationIds = new Set<string>();
 const incomingCallExpiryTimers = new Map<string, number>();
@@ -77,10 +71,7 @@ const ringingCall = computed(() => incomingCalls.value[0] ?? null);
 const ringingName = computed(() => {
   const ringing = ringingCall.value;
   if (!ringing) return '';
-  const name =
-    ringing.kind === 'invitation'
-      ? ringing.call.caller?.name
-      : (ringing.call.conversationTitle ?? ringing.call.initiatorName);
+  const name = ringing.conversationTitle ?? ringing.initiatorName;
   return name || i18n.global.t('notifications.incomingCallBody');
 });
 const isAnsweringCall = ref(false);
@@ -115,32 +106,6 @@ const systemAlerts = new SystemAlerts({
 function resolveIncomingCall(callId: string) {
   incomingCalls.value = incomingCalls.value.filter((call) => call.id !== callId);
   window.dispatchEvent(new CustomEvent<string>('openmeet:incoming-call-resolved', { detail: callId }));
-}
-
-async function acceptCall(call: CallInvitation) {
-  const token = authActor.snapshot.value.context.accessToken;
-  if (!token) return;
-
-  try {
-    const acceptedCall = await socialApi.respondToCall(token, call.id, true);
-    resolveIncomingCall(call.id);
-    await router.push(`/room/${acceptedCall.roomId}`);
-  } catch (error) {
-    console.error('[App] Failed to accept incoming call:', error);
-    toast({ title: 'Could not join call', description: 'Call may no longer be available.', variant: 'destructive' });
-  }
-}
-
-async function declineCall(callId: string) {
-  const token = authActor.snapshot.value.context.accessToken;
-  if (!token) return;
-
-  try {
-    await socialApi.respondToCall(token, callId, false);
-    resolveIncomingCall(callId);
-  } catch (error) {
-    console.error('[App] Failed to decline incoming call:', error);
-  }
 }
 
 async function acceptCallSession(call: CallSessionNotification) {
@@ -182,11 +147,11 @@ async function declineCallSession(callId: string) {
 }
 
 function acceptIncomingCall(incoming: IncomingCall) {
-  return incoming.kind === 'invitation' ? acceptCall(incoming.call) : acceptCallSession(incoming.call);
+  return acceptCallSession(incoming);
 }
 
 function declineIncomingCall(incoming: IncomingCall) {
-  return incoming.kind === 'invitation' ? declineCall(incoming.call.id) : declineCallSession(incoming.call.id);
+  return declineCallSession(incoming.id);
 }
 
 provide(incomingCallsKey, {
@@ -234,10 +199,13 @@ async function pollIncomingCalls() {
   incomingCallInFlightGeneration = generation;
 
   try {
-    const [callsResult, callSessionsResult] = await Promise.allSettled([
-      socialApi.listIncomingCalls(token),
-      socialApi.listIncomingCallSessions(token),
-    ]);
+    let callSessions: CallSessionNotification[] | null = null;
+    let failure: unknown;
+    try {
+      callSessions = await socialApi.listIncomingCallSessions(token);
+    } catch (error) {
+      failure = error;
+    }
     if (
       generation !== pollingGeneration ||
       authActor.snapshot.value.value !== 'authenticated' ||
@@ -245,39 +213,24 @@ async function pollIncomingCalls() {
     ) {
       return;
     }
-
-    const calls = callsResult.status === 'fulfilled' ? callsResult.value : null;
-    const callSessions = callSessionsResult.status === 'fulfilled' ? callSessionsResult.value : null;
-    if (!calls || !callSessions) scheduleCallRefreshRetry();
-    else {
-      window.clearTimeout(incomingCallRetryTimer);
-      incomingCallRetryTimer = undefined;
-      incomingCallRetryAttempts = 0;
-    }
-    if (!calls && !callSessions) throw new Error('Incoming call endpoints are unavailable');
-    if (callsResult.status === 'rejected') {
-      console.error('[App] Failed to refresh legacy calls:', callsResult.reason);
-    }
-    if (callSessionsResult.status === 'rejected') {
-      console.error('[App] Failed to refresh conversation calls:', callSessionsResult.reason);
+    if (!callSessions) {
+      scheduleCallRefreshRetry();
+      throw failure;
     }
 
-    const activeCallIds = new Set<string>();
-    (calls ?? [...knownIncomingCallIds].map((id) => ({ id }))).forEach((call) => activeCallIds.add(call.id));
-    (callSessions ?? [...knownIncomingCallSessionIds].map((id) => ({ id }))).forEach((call) =>
-      activeCallIds.add(call.id),
-    );
+    window.clearTimeout(incomingCallRetryTimer);
+    incomingCallRetryTimer = undefined;
+    incomingCallRetryAttempts = 0;
+
+    const activeCallIds = new Set(callSessions.map((call) => call.id));
 
     // The incoming call bar shows ringing calls; a call stops ringing once it expires.
-    for (const call of calls ?? []) {
-      if (!knownIncomingCallIds.has(call.id)) scheduleCallExpiry(call.id, call.expiresAt);
-    }
-    for (const call of callSessions ?? []) {
+    for (const call of callSessions) {
       if (!knownIncomingCallSessionIds.has(call.id)) scheduleCallExpiry(call.id, call.expiresAt);
     }
 
     // OS notifications come from server alerts, which skip users who are not Online.
-    if (calls && callSessions) systemAlerts.retainCalls(activeCallIds, startedAt);
+    systemAlerts.retainCalls(activeCallIds, startedAt);
 
     for (const [callId, timer] of incomingCallExpiryTimers) {
       if (activeCallIds.has(callId)) continue;
@@ -285,23 +238,9 @@ async function pollIncomingCalls() {
       incomingCallExpiryTimers.delete(callId);
     }
 
-    incomingCalls.value = [
-      ...(calls ?? incomingCalls.value.filter((call) => call.kind === 'invitation').map((call) => call.call)).map(
-        (call): IncomingCall => ({ kind: 'invitation', id: call.id, call: call as CallInvitation }),
-      ),
-      ...(callSessions ?? incomingCalls.value.filter((call) => call.kind === 'session').map((call) => call.call)).map(
-        (call): IncomingCall => ({ kind: 'session', id: call.id, call: call as CallSessionNotification }),
-      ),
-    ];
-    if (calls) {
-      knownIncomingCallIds.clear();
-      calls.forEach((call) => knownIncomingCallIds.add(call.id));
-      window.dispatchEvent(new CustomEvent<CallInvitation[]>('openmeet:incoming-calls-updated', { detail: calls }));
-    }
-    if (callSessions) {
-      knownIncomingCallSessionIds.clear();
-      callSessions.forEach((call) => knownIncomingCallSessionIds.add(call.id));
-    }
+    incomingCalls.value = callSessions;
+    knownIncomingCallSessionIds.clear();
+    callSessions.forEach((call) => knownIncomingCallSessionIds.add(call.id));
   } catch (error) {
     console.error('[App] Failed to poll incoming calls:', error);
   } finally {
@@ -462,7 +401,7 @@ async function handleNotificationAction(action: NotificationAction) {
       return;
     case 'declineCall':
       systemAlerts.dismissCall(action.callId);
-      await (action.callKind === 'invitation' ? declineCall(action.callId) : declineCallSession(action.callId));
+      await declineCallSession(action.callId);
       return;
     case 'answerCall': {
       systemAlerts.dismissCall(action.callId);
@@ -475,7 +414,7 @@ async function handleNotificationAction(action: NotificationAction) {
         });
         return;
       }
-      await (call.kind === 'invitation' ? acceptCall(call.call) : acceptCallSession(call.call));
+      await acceptCallSession(call);
     }
   }
 }
@@ -511,7 +450,6 @@ function stopAuthenticatedPolling() {
   if (presenceTimer) clearInterval(presenceTimer);
   presenceTimer = undefined;
   socialEventsService.disconnect();
-  knownIncomingCallIds.clear();
   knownIncomingCallSessionIds.clear();
   knownNotificationIds.clear();
   incomingCalls.value = [];
@@ -527,7 +465,6 @@ function stopAuthenticatedPolling() {
 
 function handleIncomingCallResolved(event: Event) {
   const callId = (event as CustomEvent<string>).detail;
-  knownIncomingCallIds.delete(callId);
   knownIncomingCallSessionIds.delete(callId);
   systemAlerts.dismissCall(callId);
   window.clearTimeout(incomingCallExpiryTimers.get(callId));

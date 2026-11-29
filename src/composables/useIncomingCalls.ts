@@ -1,11 +1,9 @@
 import { type InjectionKey, type Ref, inject } from 'vue';
 
-import type { CallInvitation, CallSessionNotification } from '@/services/social-api';
+import type { CallSessionNotification } from '@/services/social-api';
 
-/** A call ringing for the current user: a legacy direct call or a call started from a conversation. */
-export type IncomingCall =
-  | { kind: 'invitation'; id: string; call: CallInvitation }
-  | { kind: 'session'; id: string; call: CallSessionNotification };
+/** A call ringing for the current user, started from a conversation. */
+export type IncomingCall = CallSessionNotification;
 
 export interface IncomingCalls {
   calls: Readonly<Ref<readonly IncomingCall[]>>;

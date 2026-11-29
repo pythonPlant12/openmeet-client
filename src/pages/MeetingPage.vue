@@ -428,30 +428,6 @@ watch([() => participantsArray.value.map((participant) => participant.id).join('
 
 // Track if we need to send initial media state after joining
 const pendingInitialMediaState = ref<{ audioEnabled: boolean; videoEnabled: boolean } | null>(null);
-const hasRecordedMeeting = ref(false);
-const isRecordingMeeting = ref(false);
-
-async function recordMeetingHistory() {
-  const token = accessToken.value;
-  const roomId = meetingId.value;
-  if (isConversationCall.value || !token || !roomId || hasRecordedMeeting.value || isRecordingMeeting.value) return;
-
-  isRecordingMeeting.value = true;
-  try {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await socialApi.recordMeeting(token, roomId);
-        hasRecordedMeeting.value = true;
-        return;
-      } catch (error) {
-        console.error('[MeetingRoom] Failed to record meeting history:', error);
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1_500 * (attempt + 1)));
-      }
-    }
-  } finally {
-    isRecordingMeeting.value = false;
-  }
-}
 
 // Redirect to Join Dialog if media initialization fails (permission denied)
 watch(
@@ -532,8 +508,6 @@ watch(
         toggleParticipantVideo(localParticipantId.value, videoEnabled);
         pendingInitialMediaState.value = null;
       }
-
-      void recordMeetingHistory();
     }
   },
 );
