@@ -86,7 +86,7 @@ async function respondToRingingCall(accept: boolean) {
   }
   isAnsweringCall.value = true;
   try {
-    await (accept ? acceptIncomingCall(ringing) : declineIncomingCall(ringing));
+    await (accept ? acceptCallSession(ringing) : declineCallSession(ringing.id));
   } finally {
     isAnsweringCall.value = false;
   }
@@ -146,18 +146,10 @@ async function declineCallSession(callId: string) {
   }
 }
 
-function acceptIncomingCall(incoming: IncomingCall) {
-  return acceptCallSession(incoming);
-}
-
-function declineIncomingCall(incoming: IncomingCall) {
-  return declineCallSession(incoming.id);
-}
-
 provide(incomingCallsKey, {
   calls: incomingCalls,
-  accept: acceptIncomingCall,
-  decline: declineIncomingCall,
+  accept: acceptCallSession,
+  decline: (call) => declineCallSession(call.id),
 });
 
 function scheduleCallExpiry(callId: string, expiresAt: string) {
