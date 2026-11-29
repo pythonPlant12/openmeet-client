@@ -1,7 +1,7 @@
+import { API_BASE_URL } from '@/services/api-base-url';
 import { authApi } from '@/services/auth-api';
 import { cookieUtils } from '@/utils';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081';
 let refreshInFlight: { refreshToken: string; promise: Promise<string> } | null = null;
 
 function expireSession() {

@@ -1,6 +1,6 @@
+import { API_BASE_URL } from '@/services/api-base-url';
 import { cookieUtils } from '@/utils';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081';
 const SOCIAL_EVENTS_URL =
   import.meta.env.VITE_SOCIAL_EVENTS_WS_URL || `${API_BASE_URL.replace(/^http/, 'ws')}/social/events`;
 
