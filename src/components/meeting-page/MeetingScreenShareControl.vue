@@ -66,7 +66,12 @@ const qualityLabel = computed(() => qualityMenuLabel(quality.value, sentHeight.v
             <span class="ml-auto truncate pl-2 text-xs font-normal text-harbor-muted">{{ qualityLabel }}</span>
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent class="meeting-menu marketing-font w-64">
-            <MeetingQualityOptions :quality="quality" :sent-height="session ? sentHeight : null" @select="setQuality" />
+            <MeetingQualityOptions
+              :quality="quality"
+              :sent-height="session ? sentHeight : null"
+              screen
+              @select="setQuality"
+            />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       </DropdownMenuContent>

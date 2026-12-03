@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
-import { VIDEO_QUALITY_OPTIONS } from '@/lib/video-quality';
+import { SCREEN_QUALITY_OPTIONS, VIDEO_QUALITY_OPTIONS } from '@/lib/video-quality';
 import type { VideoQuality } from '@/services/video-quality';
 
-// Quality choices shared by the camera and screen share menus.
-defineProps<{
+// Quality choices shared by the camera and screen share menus. A screen share also offers 4K.
+const props = defineProps<{
   /** Heading above the choices; submenus that already name them leave it out. */
   label?: string;
   quality: VideoQuality;
   disabled?: boolean;
   /** Height auto mode sends right now, shown beside Auto. */
   sentHeight?: number | null;
+  screen?: boolean;
 }>();
 const emit = defineEmits<{ (event: 'select', quality: VideoQuality): void }>();
 
@@ -25,7 +26,7 @@ function select(value: unknown) {
   </DropdownMenuLabel>
   <DropdownMenuRadioGroup :model-value="quality" @update:model-value="select">
     <DropdownMenuRadioItem
-      v-for="option in VIDEO_QUALITY_OPTIONS"
+      v-for="option in props.screen ? SCREEN_QUALITY_OPTIONS : VIDEO_QUALITY_OPTIONS"
       :key="option.value"
       :value="option.value"
       :disabled="disabled"

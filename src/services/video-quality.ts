@@ -1,7 +1,8 @@
 // Outgoing video quality for the camera and screen shares: fixed levels, or "auto", which starts at 720p
-// and follows the network and the SFU's load through the sender's WebRTC statistics.
+// and follows the network and the SFU's load through the sender's WebRTC statistics. A screen share can also be
+// sent in 4K (2160p), only when chosen.
 
-export type VideoQuality = 'auto' | '360p' | '720p' | '1080p';
+export type VideoQuality = 'auto' | '360p' | '720p' | '1080p' | '2160p';
 
 export interface VideoLevel {
   height: number;
@@ -10,7 +11,7 @@ export interface VideoLevel {
   frameRate: number;
 }
 
-// Rungs auto mode moves between. 1080p is the highest quality a meeting allows.
+// Rungs auto mode moves between. Auto goes no higher than 1080p; a camera has nothing above it.
 export const CAMERA_LEVELS: VideoLevel[] = [
   { height: 360, width: 640, maxBitrate: 600_000, frameRate: 24 },
   { height: 540, width: 960, maxBitrate: 1_000_000, frameRate: 30 },
@@ -18,17 +19,30 @@ export const CAMERA_LEVELS: VideoLevel[] = [
   { height: 1080, width: 1920, maxBitrate: 3_500_000, frameRate: 30 },
 ];
 
-// Screens are mostly still text, so they trade frame rate for sharpness.
+// Screens are mostly still text, so they trade frame rate for sharpness. 4K is above auto's reach: it more than doubles
+// the bitrate and the presenter's encoding work, so it is sent only when the presenter picks it.
 export const SCREEN_LEVELS: VideoLevel[] = [
   { height: 360, width: 640, maxBitrate: 400_000, frameRate: 10 },
   { height: 540, width: 960, maxBitrate: 800_000, frameRate: 15 },
   { height: 720, width: 1280, maxBitrate: 1_500_000, frameRate: 15 },
   { height: 1080, width: 1920, maxBitrate: 2_500_000, frameRate: 15 },
+  { height: 2160, width: 3840, maxBitrate: 6_000_000, frameRate: 15 },
 ];
 
-const FIXED_LEVEL_INDEX: Record<Exclude<VideoQuality, 'auto'>, number> = { '360p': 0, '720p': 2, '1080p': 3 };
 export const AUTO_START_INDEX = 2;
-export const VIDEO_QUALITIES: VideoQuality[] = ['auto', '360p', '720p', '1080p'];
+const AUTO_MAX_HEIGHT = 1080;
+export const VIDEO_QUALITIES: VideoQuality[] = ['auto', '360p', '720p', '1080p', '2160p'];
+
+/** The level a fixed quality sends: the one of its height, or the highest these levels have (a camera at 4K). */
+function fixedLevelIndex(levels: VideoLevel[], quality: Exclude<VideoQuality, 'auto'>) {
+  const index = levels.findIndex((level) => `${level.height}p` === quality);
+  return index === -1 ? levels.length - 1 : index;
+}
+
+/** The highest level auto mode reaches. */
+function autoTopIndex(levels: VideoLevel[]) {
+  return levels.filter((level) => level.height <= AUTO_MAX_HEIGHT).length - 1;
+}
 
 const SAMPLE_INTERVAL_MS = 4_000;
 // The browser's bandwidth estimate starts low and ramps up, so early samples would look like congestion.
@@ -46,7 +60,7 @@ const LOW_RTT_SECONDS = 0.25;
 
 /** Capture constraints: fixed levels capture what they send; auto captures the top rung and scales down. */
 export function captureConstraints(levels: VideoLevel[], quality: VideoQuality): MediaTrackConstraints {
-  const level = levels[quality === 'auto' ? levels.length - 1 : FIXED_LEVEL_INDEX[quality]]!;
+  const level = levels[quality === 'auto' ? autoTopIndex(levels) : fixedLevelIndex(levels, quality)]!;
   return {
     width: { ideal: level.width, max: level.width },
     height: { ideal: level.height, max: level.height },
@@ -151,7 +165,7 @@ export class SenderQualityController {
     private getTrack: () => MediaStreamTrack | undefined,
     private onLevelChange?: (height: number) => void,
   ) {
-    this.maxIndex = levels.length - 1;
+    this.maxIndex = autoTopIndex(levels);
   }
 
   getQuality() {
@@ -166,7 +180,7 @@ export class SenderQualityController {
   async setQuality(quality: VideoQuality) {
     this.quality = quality;
     this.state = {
-      index: quality === 'auto' ? Math.min(AUTO_START_INDEX, this.maxIndex) : FIXED_LEVEL_INDEX[quality],
+      index: quality === 'auto' ? Math.min(AUTO_START_INDEX, this.maxIndex) : fixedLevelIndex(this.levels, quality),
       goodSamples: 0,
       badSamples: 0,
       lastDowngradeAt: 0,
@@ -188,7 +202,7 @@ export class SenderQualityController {
 
   /** Lowers the auto ceiling as more people receive the video; fixed choices are left alone. */
   async setMaxIndex(maxIndex: number) {
-    this.maxIndex = Math.max(0, Math.min(maxIndex, this.levels.length - 1));
+    this.maxIndex = Math.max(0, Math.min(maxIndex, autoTopIndex(this.levels)));
     if (this.quality === 'auto' && this.state.index > this.maxIndex) {
       this.state = { ...this.state, index: this.maxIndex };
       await this.apply();

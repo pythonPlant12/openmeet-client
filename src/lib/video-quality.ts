@@ -10,6 +10,12 @@ export const VIDEO_QUALITY_OPTIONS: { value: VideoQuality; label: string; descri
   { value: '1080p', label: '1080p', description: 'Full HD · needs a fast connection' },
 ];
 
+/** A screen share also offers 4K, for sharing a 4K screen in full detail. */
+export const SCREEN_QUALITY_OPTIONS: typeof VIDEO_QUALITY_OPTIONS = [
+  ...VIDEO_QUALITY_OPTIONS,
+  { value: '2160p', label: '4K', description: 'Ultra HD · needs a 4K screen and a very fast connection' },
+];
+
 function load(key: string): VideoQuality {
   try {
     const stored = localStorage.getItem(key);
@@ -29,7 +35,7 @@ function save(key: string, quality: VideoQuality) {
 
 /** The quality menu's current value: the chosen level, or Auto with the height it sends right now. */
 export const qualityMenuLabel = (quality: VideoQuality, sentHeight: number | null) =>
-  quality === 'auto' ? `Auto${sentHeight ? ` · ${sentHeight}p` : ''}` : quality;
+  quality === 'auto' ? `Auto${sentHeight ? ` · ${sentHeight}p` : ''}` : quality === '2160p' ? '4K' : quality;
 
 /** The viewer's last camera choice; unknown or unavailable storage means auto. */
 export const loadVideoQuality = () => load(CAMERA_STORAGE_KEY);

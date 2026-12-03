@@ -133,6 +133,7 @@ function handleOpenChange(open: boolean) {
                 <MeetingQualityOptions
                   :quality="screenShare.quality.value"
                   :sent-height="isPresenting ? screenShare.sentHeight.value : null"
+                  screen
                   @select="screenShare.setQuality"
                 />
               </DropdownMenuSubContent>
