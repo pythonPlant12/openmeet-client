@@ -4,6 +4,8 @@ import {
   type AutoQualityState,
   CAMERA_LEVELS,
   type QualitySample,
+  SCREEN_LEVELS,
+  SenderQualityController,
   captureConstraints,
   maxLevelForAudience,
   nextAutoState,
@@ -80,5 +82,45 @@ describe('auto video quality', () => {
     expect(maxLevelForAudience(10, 'camera')).toBe(0);
     expect(maxLevelForAudience(3, 'screen')).toBe(3);
     expect(run([{ ...good, availableBitrate: 10_000_000 }], start, 1).index).toBe(1);
+  });
+});
+
+describe('4K screen sharing', () => {
+  it('captures a screen in 4K only when chosen, and a camera never above 1080p', () => {
+    expect(captureConstraints(SCREEN_LEVELS, '2160p')).toMatchObject({
+      width: { ideal: 3840, max: 3840 },
+      height: { ideal: 2160, max: 2160 },
+    });
+    expect(captureConstraints(SCREEN_LEVELS, 'auto').height).toEqual({ ideal: 1080, max: 1080 });
+    expect(captureConstraints(CAMERA_LEVELS, '2160p').height).toEqual({ ideal: 1080, max: 1080 });
+  });
+
+  it('sends a screen chosen at 4K at full size and its own bitrate, while auto stays at 1080p at most', async () => {
+    let encodings: RTCRtpEncodingParameters[] = [{}];
+    const sender = {
+      getParameters: () => ({ encodings }),
+      setParameters: async (parameters: { encodings: RTCRtpEncodingParameters[] }) => {
+        encodings = parameters.encodings;
+      },
+    } as unknown as RTCRtpSender;
+    const track = {
+      applyConstraints: async () => undefined,
+      getSettings: () => ({ height: 2160 }),
+    } as unknown as MediaStreamTrack;
+    const controller = new SenderQualityController(
+      SCREEN_LEVELS,
+      () => sender,
+      () => track,
+    );
+
+    await controller.setQuality('2160p');
+    expect(controller.currentHeight()).toBe(2160);
+    expect(encodings[0]).toMatchObject({ maxBitrate: 6_000_000, scaleResolutionDownBy: 1 });
+
+    await controller.setQuality('auto');
+    await controller.setMaxIndex(10);
+    controller.stop();
+    expect(controller.currentHeight()).toBe(720);
+    expect(encodings[0]).toMatchObject({ scaleResolutionDownBy: 3 });
   });
 });

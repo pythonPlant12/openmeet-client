@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { ChevronDown, MessageSquare } from 'lucide-vue-next';
+import { ChevronDown, MessageSquare, PictureInPicture2 } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 // The desktop call screen's top row: the collapse button (signed-in only, ADR 0001) and the room name on the
-// left and the chat on the right.
+// left, and the call popout (where the platform has one) and the chat on the right.
 const props = defineProps<{
   roomName: string;
   canCollapse?: boolean;
+  /** Shows the button that opens the call in a window that stays on top (see useCallPopout). */
+  canPopOut?: boolean;
+  isPoppedOut?: boolean;
   isChatOpen: boolean;
   unreadCount: number;
 }>();
-const emit = defineEmits<{ (e: 'toggle-chat'): void; (e: 'collapse'): void }>();
+const emit = defineEmits<{ (e: 'toggle-chat'): void; (e: 'collapse'): void; (e: 'toggle-pop-out'): void }>();
 const { t } = useI18n();
 
 const chatAriaLabel = computed(() => {
@@ -43,22 +46,37 @@ const chatAriaLabel = computed(() => {
         >{{ roomName }}</span
       >
     </div>
-    <button
-      type="button"
-      class="call-button call-chip pointer-events-auto relative"
-      :aria-label="chatAriaLabel"
-      :aria-pressed="isChatOpen"
-      :data-active="isChatOpen"
-      data-chat-trigger
-      @click="emit('toggle-chat')"
-    >
-      <MessageSquare />
-      <span
-        v-if="unreadCount > 0 && !isChatOpen"
-        class="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-harbor-accent text-[0.6875rem] font-bold text-harbor-app"
+    <div class="flex items-center gap-2">
+      <button
+        v-if="canPopOut"
+        type="button"
+        class="call-button call-chip pointer-events-auto"
+        :aria-label="isPoppedOut ? t('meeting.controls.closePopOut') : t('meeting.controls.popOut')"
+        :title="isPoppedOut ? t('meeting.controls.closePopOut') : t('meeting.controls.popOut')"
+        :aria-pressed="isPoppedOut"
+        :data-active="isPoppedOut"
+        data-pop-out-trigger
+        @click="emit('toggle-pop-out')"
       >
-        {{ unreadCount > 9 ? '9+' : unreadCount }}
-      </span>
-    </button>
+        <PictureInPicture2 />
+      </button>
+      <button
+        type="button"
+        class="call-button call-chip pointer-events-auto relative"
+        :aria-label="chatAriaLabel"
+        :aria-pressed="isChatOpen"
+        :data-active="isChatOpen"
+        data-chat-trigger
+        @click="emit('toggle-chat')"
+      >
+        <MessageSquare />
+        <span
+          v-if="unreadCount > 0 && !isChatOpen"
+          class="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-harbor-accent text-[0.6875rem] font-bold text-harbor-app"
+        >
+          {{ unreadCount > 9 ? '9+' : unreadCount }}
+        </span>
+      </button>
+    </div>
   </div>
 </template>

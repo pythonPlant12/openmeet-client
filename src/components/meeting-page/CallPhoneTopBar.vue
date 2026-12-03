@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronRight, MessageSquare, SwitchCamera, UserRoundPlus } from 'lucide-vue-next';
+import {
+  ChevronDown,
+  ChevronRight,
+  MessageSquare,
+  PictureInPicture2,
+  SwitchCamera,
+  UserRoundPlus,
+} from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -8,14 +15,18 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import CallInviteMenuItems from './CallInviteMenuItems.vue';
 
 // The phone call screen's top bar: the room name, which opens the controls panel, then audio output, invite, the
-// camera flip while the camera is on and a back camera exists, and chat. It sits below the notch. For signed-in
-// people the collapse button on the left shrinks the call to the mini call (ADR 0001).
+// camera flip while the camera is on and a back camera exists, the call popout where the platform has one, and
+// chat. It sits below the notch. For signed-in people the collapse button on the left shrinks the call to the
+// mini call (ADR 0001).
 const props = defineProps<{
   roomName: string;
   /** Signed-in people can collapse the call; guests have no workspace to return to. */
   canCollapse?: boolean;
   /** The camera flip shows only while your camera is on and the device has a back camera. */
   canFlipCamera?: boolean;
+  /** Shows the button that floats the call over other apps (see useCallPopout). */
+  canPopOut?: boolean;
+  isPoppedOut?: boolean;
   meetingId: string;
   inviteMode: 'enabled' | 'signedOut' | 'hidden';
   isChatOpen: boolean;
@@ -27,6 +38,7 @@ const emit = defineEmits<{
   (e: 'open-panel'): void;
   (e: 'collapse'): void;
   (e: 'flip-camera'): void;
+  (e: 'toggle-pop-out'): void;
 }>();
 const { t } = useI18n();
 
@@ -95,6 +107,17 @@ const chatAriaLabel = computed(() => {
         @click="emit('flip-camera')"
       >
         <SwitchCamera />
+      </button>
+      <button
+        v-if="canPopOut"
+        type="button"
+        class="call-button call-chip size-11"
+        :aria-label="isPoppedOut ? t('meeting.controls.closePopOut') : t('meeting.controls.popOut')"
+        :aria-pressed="isPoppedOut"
+        data-pop-out-trigger
+        @click="emit('toggle-pop-out')"
+      >
+        <PictureInPicture2 />
       </button>
       <button
         type="button"

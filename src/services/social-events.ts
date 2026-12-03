@@ -1,13 +1,13 @@
+import { API_BASE_URL } from '@/services/api-base-url';
 import { cookieUtils } from '@/utils';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081';
 const SOCIAL_EVENTS_URL =
   import.meta.env.VITE_SOCIAL_EVENTS_WS_URL || `${API_BASE_URL.replace(/^http/, 'ws')}/social/events`;
 
 export type SocialEventResource = 'calls' | 'conversations' | 'friends' | 'notifications';
 
-/** Which endpoint answers the call: a direct call invitation or a conversation call session. */
-export type AlertCallKind = 'invitation' | 'session';
+/** Which endpoint answers the call. Conversation call sessions are the only kind; the native app contract still carries it. */
+export type AlertCallKind = 'session';
 
 /** Something to show as an OS notification. The server sends alerts only while the user's status is Online. */
 export type SocialAlert =

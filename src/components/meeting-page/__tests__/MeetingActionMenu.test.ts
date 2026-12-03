@@ -115,6 +115,17 @@ describe('MeetingActionMenu', () => {
     expect(wrapper.emitted('startScreenShare')).toEqual([[]]);
   });
 
+  it('offers 4K for the screen share, above the camera qualities', async () => {
+    const wrapper = mountMenu();
+    const menu = await openMenu(wrapper);
+    const submenu = await openSubmenu(menu.querySelector<HTMLElement>('[data-menu-screen-share]')!);
+    const quality = await openSubmenu(submenu.querySelector<HTMLElement>('[data-menu-screen-quality]')!);
+    const options = Array.from(quality.querySelectorAll<HTMLElement>('[data-quality-option]'));
+
+    expect(options.map((option) => option.dataset.qualityOption)).toEqual(['auto', '360p', '720p', '1080p', '2160p']);
+    expect(options[options.length - 1]?.textContent).toContain('4K');
+  });
+
   it('shows Stop presenting while presenting', async () => {
     const wrapper = mountMenu({ isPresenting: true });
     const menu = await openMenu(wrapper);

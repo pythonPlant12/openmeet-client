@@ -508,3 +508,41 @@ describe('VideoGrid tile interactions', () => {
     expect(wrapper.emitted('togglePin')).toBeUndefined();
   });
 });
+
+describe('VideoGrid contained (the mini call)', () => {
+  it('fills its parent instead of the screen and leaves the audio out when asked', () => {
+    desktop();
+    const wrapper = mountGrid({ participants: people(3), contained: true, withAudio: false });
+    // The video area is the canvas's only child: there is no audio to play.
+    const area = canvas(wrapper).element.children;
+    expect(area).toHaveLength(1);
+    expect(area[0]!.className).toBe('absolute inset-0');
+    expect(wrapper.find('audio').exists()).toBe(false);
+  });
+
+  it('turns a single tap into `tap` instead of pinning, and a double tap into full screen', () => {
+    desktop();
+    vi.useFakeTimers();
+    const wrapper = mountGrid({ participants: people(3), contained: true });
+    vi.advanceTimersByTime(10);
+    const tile = wrapper.get('[data-participant-id="ada"]').element;
+
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    vi.advanceTimersByTime(300);
+    expect(wrapper.emitted('tap')).toHaveLength(1);
+    expect(wrapper.emitted('togglePin')).toBeUndefined();
+
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    vi.advanceTimersByTime(100);
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    vi.advanceTimersByTime(300);
+    expect(wrapper.emitted('toggleFullscreen')).toHaveLength(1);
+    expect(wrapper.emitted('tap')).toHaveLength(1);
+  });
+
+  it('shows small tiles without their own menus', () => {
+    desktop();
+    const wrapper = mountGrid({ participants: people(3), contained: true, viewMode: 'grid' });
+    expect(wrapper.find('button[aria-label="Options for bob"]').exists()).toBe(false);
+  });
+});

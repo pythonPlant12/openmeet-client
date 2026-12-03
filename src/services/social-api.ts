@@ -1,7 +1,7 @@
+import { API_BASE_URL } from '@/services/api-base-url';
 import { authApi } from '@/services/auth-api';
 import { cookieUtils } from '@/utils';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081';
 let refreshInFlight: { refreshToken: string; promise: Promise<string> } | null = null;
 
 function expireSession() {
@@ -73,14 +73,6 @@ export interface UserNotification {
   createdAt: string;
 }
 
-export interface CallInvitation {
-  id: string;
-  roomId: string;
-  status: 'pending' | 'accepted' | 'declined' | 'expired';
-  expiresAt: string;
-  caller: Friend | null;
-}
-
 export interface CallSession {
   id: string;
   roomId: string;
@@ -107,12 +99,6 @@ export interface CallSessionNotification {
   conversationTitle: string | null;
   expiresAt: string;
   createdAt: string;
-}
-
-export interface RecentMeeting {
-  id: string;
-  roomId: string;
-  lastJoinedAt: string;
 }
 
 /** One person in a recorded meeting; reconnects are merged. Guests have no user ID. */
@@ -650,13 +636,6 @@ export const socialApi = {
     return request<void>('/presence', accessToken, { method: 'POST' });
   },
 
-  createCall(accessToken: string, friendId: string) {
-    return request<CallInvitation>('/calls', accessToken, {
-      method: 'POST',
-      body: JSON.stringify({ friendId }),
-    });
-  },
-
   startConversationCall(accessToken: string, conversationId: string) {
     return request<CallSession>(`/conversations/${conversationId}/call-sessions`, accessToken, {
       method: 'POST',
@@ -687,32 +666,6 @@ export const socialApi = {
 
   listIncomingCallSessions(accessToken: string) {
     return request<CallSessionNotification[]>('/call-sessions/incoming', accessToken);
-  },
-
-  listIncomingCalls(accessToken: string) {
-    return request<CallInvitation[]>('/calls/incoming', accessToken);
-  },
-
-  respondToCall(accessToken: string, invitationId: string, accept: boolean) {
-    return request<CallInvitation>(`/calls/${invitationId}/respond`, accessToken, {
-      method: 'POST',
-      body: JSON.stringify({ accept }),
-    });
-  },
-
-  listMeetings(accessToken: string) {
-    return request<RecentMeeting[]>('/meetings', accessToken);
-  },
-
-  recordMeeting(accessToken: string, roomId: string) {
-    return request<RecentMeeting>('/meetings', accessToken, {
-      method: 'POST',
-      body: JSON.stringify({ roomId }),
-    });
-  },
-
-  deleteMeeting(accessToken: string, meetingId: string) {
-    return request<void>(`/meetings/${meetingId}`, accessToken, { method: 'DELETE' });
   },
 
   createMeetingRoom(accessToken: string, settings: MeetingRoomSettings) {

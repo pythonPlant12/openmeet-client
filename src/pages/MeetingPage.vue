@@ -28,7 +28,8 @@ import { useAuth } from '@/composables/useAuth';
 import { useAvatarCache } from '@/composables/useAvatarCache';
 import { useCallControlsVisibility } from '@/composables/useCallControlsVisibility';
 import { useCallFormFactor } from '@/composables/useCallFormFactor';
-import { useCallLayoutState } from '@/composables/useCallLayoutState';
+import { useActiveCallLayout } from '@/composables/useCallLayoutState';
+import { useCallPopout } from '@/composables/useCallPopout';
 import { useConnectionHaptics } from '@/composables/useConnectionHaptics';
 import { useFullscreenLock } from '@/composables/useFullscreenLock';
 import { useMeetingMediaSettings } from '@/composables/useMeetingMediaSettings';
@@ -103,6 +104,7 @@ const {
 const { activeSpeakerId, speakingIds, resumeAudioAnalysis } = useActiveSpeaker(participantsArray);
 useConnectionHaptics(isReconnecting, connectionState);
 const screenShare = useScreenShare();
+const popout = useCallPopout();
 // Screen shares join as their own participants. Your own share is shown from the local capture, since the
 // SFU never sends it back, and every share is labeled with its presenter's name.
 const meetingParticipants = computed<Participant[]>(() => {
@@ -162,9 +164,7 @@ const {
   pinnedParticipantId,
   togglePin: handleTogglePin,
   setViewMode: handleSetViewMode,
-  followScreenShare,
-  keepPinAmong,
-} = useCallLayoutState();
+} = useActiveCallLayout();
 const callFormFactor = useCallFormFactor();
 // Phones, and desktop windows narrower than the phone breakpoint, get the phone call chrome: a top bar and a
 // bottom bar with a drag-up panel. Desktop gets its own top row and controls bar.
@@ -333,24 +333,7 @@ watch(isChatOpen, (isOpen) => {
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: isOpen }));
 });
 
-watch(
-  () => participantsArray.value.map((participant) => participant.id),
-  (participantIds) => keepPinAmong(participantIds),
-);
-
 const hasJoined = computed(() => !!participantName.value && state.value !== 'idle');
-
-// A new screen share from someone else takes the stage, unless the viewer pinned someone themselves.
-// When it ends, the automatic layout takes over again.
-watch(
-  () =>
-    meetingParticipants.value
-      .filter((participant) => participant.screenShareOf && !participant.isLocal)
-      .map((participant) => participant.id),
-  (screenIds, previousIds = []) => {
-    if (screenIds.some((id) => !previousIds.includes(id))) followScreenShare();
-  },
-);
 
 // Each other person gets their own copy of your video from the SFU, so auto quality aims lower as the
 // meeting grows.
@@ -428,30 +411,6 @@ watch([() => participantsArray.value.map((participant) => participant.id).join('
 
 // Track if we need to send initial media state after joining
 const pendingInitialMediaState = ref<{ audioEnabled: boolean; videoEnabled: boolean } | null>(null);
-const hasRecordedMeeting = ref(false);
-const isRecordingMeeting = ref(false);
-
-async function recordMeetingHistory() {
-  const token = accessToken.value;
-  const roomId = meetingId.value;
-  if (isConversationCall.value || !token || !roomId || hasRecordedMeeting.value || isRecordingMeeting.value) return;
-
-  isRecordingMeeting.value = true;
-  try {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await socialApi.recordMeeting(token, roomId);
-        hasRecordedMeeting.value = true;
-        return;
-      } catch (error) {
-        console.error('[MeetingRoom] Failed to record meeting history:', error);
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1_500 * (attempt + 1)));
-      }
-    }
-  } finally {
-    isRecordingMeeting.value = false;
-  }
-}
 
 // Redirect to Join Dialog if media initialization fails (permission denied)
 watch(
@@ -532,8 +491,6 @@ watch(
         toggleParticipantVideo(localParticipantId.value, videoEnabled);
         pendingInitialMediaState.value = null;
       }
-
-      void recordMeetingHistory();
     }
   },
 );
@@ -557,7 +514,8 @@ let hasInitializedMeeting = false;
 const isActiveCallRoute = computed(
   () =>
     isConnected.value &&
-    (activeCallSessionId.value === meetingId.value || (!activeCallSessionId.value && activeRoomId.value === meetingId.value)),
+    (activeCallSessionId.value === meetingId.value ||
+      (!activeCallSessionId.value && activeRoomId.value === meetingId.value)),
 );
 
 function resumeActiveCall() {
@@ -685,6 +643,22 @@ function handleCollapse() {
   collapse();
   void router.push(workspaceReturnRoute());
 }
+
+// The call popout belongs to the signed-in active call (ActiveCallHost), like the mini call.
+const canPopOut = computed(() => isAuthenticated.value && popout.canPopOut);
+function handleTogglePopout() {
+  if (popout.isOpen.value) popout.close();
+  else void popout.open();
+}
+// The popout's microphone and camera buttons act on the call directly, so the controls here follow them.
+watch(
+  () => [localParticipant.value?.audioEnabled, localParticipant.value?.videoEnabled] as const,
+  ([audioEnabled, videoEnabled]) => {
+    if (!popout.isOpen.value) return;
+    if (audioEnabled !== undefined) isMuted.value = !audioEnabled;
+    if (videoEnabled !== undefined) isVideoOff.value = !videoEnabled;
+  },
+);
 
 function closeMeetingChat() {
   isChatOpen.value = false;
@@ -1104,6 +1078,8 @@ const handleReconnect = () => {
           :room-name="roomName"
           :can-collapse="isAuthenticated"
           :can-flip-camera="!isVideoOff && canFlipCamera"
+          :can-pop-out="canPopOut"
+          :is-popped-out="popout.isOpen.value"
           :meeting-id="meetingId"
           :invite-mode="inviteMode"
           :is-chat-open="isChatOpen"
@@ -1112,6 +1088,7 @@ const handleReconnect = () => {
           @collapse="handleCollapse"
           @open-panel="phoneControls?.open()"
           @flip-camera="flipCamera"
+          @toggle-pop-out="handleTogglePopout"
           @invite="isInviteOpen = true"
         >
           <template #audio-output><CallAudioOutputButton /></template>
@@ -1122,10 +1099,13 @@ const handleReconnect = () => {
           v-if="!usesPhoneChrome && showsControls"
           :room-name="roomName"
           :can-collapse="isAuthenticated"
+          :can-pop-out="canPopOut"
+          :is-popped-out="popout.isOpen.value"
           :is-chat-open="isChatOpen"
           :unread-count="unreadCount"
           @toggle-chat="handleToggleChat"
           @collapse="handleCollapse"
+          @toggle-pop-out="handleTogglePopout"
         />
       </Transition>
 
@@ -1293,6 +1273,13 @@ const handleReconnect = () => {
             :show-own-camera="showOwnCamera"
             :audio-warning="audioWarning"
             :video-warning="videoWarning"
+            :participants="meetingParticipants"
+            :pinned-participant-id="pinnedParticipantId"
+            :view-mode="shownViewMode"
+            :meeting-id="meetingId"
+            :invite-mode="inviteMode"
+            :is-presenting="!!screenShare.session.value"
+            :show-connection-status="showConnectionStatus"
             @toggle-mute="handleToggleMute"
             @toggle-video="handleToggleVideo"
             @request-access="handleRequestAccess"
@@ -1302,6 +1289,10 @@ const handleReconnect = () => {
             @start-screen-share="handleStartScreenShare"
             @stop-screen-share="screenShare.stop()"
             @toggle-own-camera="toggleOwnCamera"
+            @set-view-mode="handleSetViewMode"
+            @toggle-pin="handleTogglePin"
+            @invite="isInviteOpen = true"
+            @toggle-stats="handleToggleStats"
           />
           <MeetingControls
             v-else
