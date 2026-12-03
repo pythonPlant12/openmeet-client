@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { useCallLayoutState } from '@/composables/useCallLayoutState';
+import { useActiveCallLayout, useCallLayoutState } from '@/composables/useCallLayoutState';
 import { playHaptic } from '@/services/haptics';
 
 vi.mock('@/services/haptics', () => ({ playHaptic: vi.fn() }));
@@ -56,5 +56,18 @@ describe('useCallLayoutState', () => {
     expect(layout.pinnedParticipantId.value).toBeNull();
     expect(layout.viewMode.value).toBeNull();
     expect(playHaptic).not.toHaveBeenCalled();
+  });
+
+  it('shares one layout between the call screen and the mini call until the call resets it', () => {
+    const callScreen = useActiveCallLayout();
+    const miniCall = useActiveCallLayout();
+    callScreen.setViewMode('speaker');
+    miniCall.togglePin('ada');
+    expect(miniCall.viewMode.value).toBe('speaker');
+    expect(callScreen.pinnedParticipantId.value).toBe('ada');
+
+    callScreen.reset();
+    expect(miniCall.viewMode.value).toBeNull();
+    expect(miniCall.pinnedParticipantId.value).toBeNull();
   });
 });

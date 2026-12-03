@@ -6,14 +6,16 @@ import { useI18n } from 'vue-i18n';
 
 import { swallowNextClick } from '@/lib/swallow-next-click';
 import { playHaptic } from '@/services/haptics';
+import type { Participant } from '@/xstate/machines/webrtc/types';
 
+import MeetingActionMenu from './MeetingActionMenu.vue';
 import MeetingMediaControl from './MeetingMediaControl.vue';
 import MeetingScreenShareControl from './MeetingScreenShareControl.vue';
 
-// The phone call screen's bottom bar: camera, mic, share and leave in thumb reach. Its handle (or a swipe up on
-// the bar) reveals a panel with the microphone and camera settings, which snaps open or closed. The panel grows
-// under the bar, so the bar rides up with the drag and stays on top of the card. Chat, invite, and layout live
-// outside it, in the top bar and on the tiles.
+// The phone call screen's bottom bar: camera, mic, share, the ⋮ menu (layout, pin, invite and the rarer actions,
+// as on desktop) and leave in thumb reach. Its handle (or a swipe up on the bar) reveals a panel with the
+// microphone and camera settings, which snaps open or closed. The panel grows under the bar, so the bar rides up
+// with the drag and stays on top of the card. Chat and invite also sit in the top bar.
 defineProps<{
   audioAvailable: boolean;
   videoAvailable: boolean;
@@ -25,6 +27,14 @@ defineProps<{
   /** The call could not get the microphone or camera; its button shows a warning that asks again. */
   audioWarning?: boolean;
   videoWarning?: boolean;
+  /** What the ⋮ menu shows, as in the desktop controls bar. */
+  participants: Participant[];
+  pinnedParticipantId: string | null;
+  viewMode: 'grid' | 'speaker';
+  meetingId: string;
+  inviteMode: 'enabled' | 'signedOut' | 'hidden';
+  isPresenting?: boolean;
+  showConnectionStatus?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -37,6 +47,10 @@ const emit = defineEmits<{
   (e: 'start-screen-share'): void;
   (e: 'stop-screen-share'): void;
   (e: 'toggle-own-camera'): void;
+  (e: 'set-view-mode', mode: 'grid' | 'speaker'): void;
+  (e: 'toggle-pin', participantId: string): void;
+  (e: 'invite'): void;
+  (e: 'toggle-stats'): void;
 }>();
 
 const { t } = useI18n();
@@ -223,6 +237,22 @@ function onLeave() {
           v-if="canPresent"
           @start="emit('start-screen-share')"
           @stop="emit('stop-screen-share')"
+        />
+        <MeetingActionMenu
+          :participants="participants"
+          :pinned-participant-id="pinnedParticipantId"
+          :view-mode="viewMode"
+          :meeting-id="meetingId"
+          :invite-mode="inviteMode"
+          :can-present="canPresent"
+          :is-presenting="isPresenting"
+          :show-connection-status="showConnectionStatus"
+          @set-view-mode="emit('set-view-mode', $event)"
+          @toggle-pin="emit('toggle-pin', $event)"
+          @invite="emit('invite')"
+          @start-screen-share="emit('start-screen-share')"
+          @stop-screen-share="emit('stop-screen-share')"
+          @toggle-stats="emit('toggle-stats')"
         />
         <button
           type="button"

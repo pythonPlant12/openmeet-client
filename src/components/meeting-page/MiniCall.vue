@@ -1,215 +1,230 @@
 <script lang="ts">
 import { ref } from 'vue';
 
+import type { TileSize } from '@/composables/useTileResize';
 import type { Corner } from '@/lib/meeting-layout';
 
-// Module state, so the corner survives collapsing and expanding for the rest of the session.
+// Module state, so the corner and size survive collapsing and expanding for the rest of the session.
 const rememberedCorner = ref<Corner>('bottom-right');
+const rememberedSize = ref<TileSize | null>(null);
 </script>
 
 <script setup lang="ts">
-import { useElementSize } from '@vueuse/core';
-import { Maximize2, Mic, MicOff, PhoneOff } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, toRef, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { useElementSize, useMediaQuery } from '@vueuse/core';
+import { computed, onBeforeUnmount, watch } from 'vue';
 
-import CallAudio from '@/components/meeting-page/CallAudio.vue';
-import ParticipantTile from '@/components/meeting-page/ParticipantTile.vue';
-import { useActiveSpeaker } from '@/composables/useActiveSpeaker';
+import MiniCallView from '@/components/meeting-page/MiniCallView.vue';
 import { useCornerDrag } from '@/composables/useCornerDrag';
+import { type ResizeHandle, useTileResize } from '@/composables/useTileResize';
+import { swallowNextClick } from '@/lib/swallow-next-click';
 import type { UserStatus } from '@/services/social-api';
 import type { Participant } from '@/xstate/machines/webrtc/types';
 
-/** A touch held this long shows the controls instead of expanding. */
-const PRESS_MS = 350;
-/** Controls shown by a press hide again after this long without another press. */
+/** Controls shown by a tap hide again after this long. */
 const CONTROLS_SHOWN_MS = 4_000;
-/** A finger that moves further than this while pressed is dragging, not pressing. */
-const PRESS_SLOP_PX = 8;
+/** The smallest size a resize leaves, which still fits the controls (smaller on phones). */
+const MIN_WIDTH_PX = 232;
+const COMPACT_MIN_WIDTH_PX = 212;
+const MIN_HEIGHT_PX = 120;
+/** How long the mini call takes to grow for a menu and to shrink back. */
+const GROW_MS = 200;
 
-// The mini call: the collapsed active call as one small tile over the workspace (ADR 0001). It shows a screen
-// share, else the person speaking among the others, else the last speaker, else your own view when alone.
-// Everyone's audio keeps playing from here while the call screen is away. It drags to any corner; mute, leave
-// and expand show on hover with a mouse and on a press with a finger.
-const props = defineProps<{
+// The mini call: the collapsed active call as a small call screen over the workspace (ADR 0001, see
+// MiniCallView). It drags to any corner and resizes from any edge or corner, staying in its corner. With a
+// mouse the controls show on hover; with a finger a tap shows or hides them. A double tap or double click
+// returns to the call screen. While a menu from its controls is open, it grows just enough to hold the menu,
+// then shrinks back when the menu closes. The call's audio plays from the active call's host, not from here.
+defineProps<{
   participants: Participant[];
-  localParticipantId: string | null;
   isMuted?: boolean;
+  isVideoOff?: boolean;
+  canPopOut?: boolean;
+  meetingId: string;
+  inviteMode: 'enabled' | 'signedOut' | 'hidden';
+  canPresent?: boolean;
+  isPresenting?: boolean;
   statuses?: Record<string, UserStatus>;
   avatarUrls?: Record<string, string>;
 }>();
-const emit = defineEmits<{ (e: 'expand'): void; (e: 'mute'): void; (e: 'leave'): void }>();
-const { t } = useI18n();
+const emit = defineEmits<{
+  (e: 'expand'): void;
+  (e: 'mute'): void;
+  (e: 'toggle-video'): void;
+  (e: 'leave'): void;
+  (e: 'pop-out'): void;
+  (e: 'open-call-screen'): void;
+  (e: 'start-screen-share'): void;
+  (e: 'stop-screen-share'): void;
+}>();
 
-const participants = toRef(props, 'participants');
-const { activeSpeakerId, speakingIds } = useActiveSpeaker(participants);
-const others = computed(() => props.participants.filter((participant) => !participant.isLocal));
-const lastSpeakerId = ref<string | null>(null);
-watch(activeSpeakerId, (id) => {
-  if (id && others.value.some((participant) => participant.id === id)) lastSpeakerId.value = id;
-});
-const shown = computed<Participant | null>(() => {
-  const share = props.participants.find((participant) => participant.screenShareOf);
-  if (share) return share;
-  const other = (id: string | null) => others.value.find((participant) => participant.id === id);
-  return (
-    other(activeSpeakerId.value) ??
-    other(lastSpeakerId.value) ??
-    others.value[0] ??
-    props.participants.find((participant) => participant.isLocal) ??
-    null
-  );
-});
+// Phones get the compact controls, which fit the smaller mini call.
+const isCompact = useMediaQuery('(max-width: 639px)');
 
 // Position: a corner of the area, which is the screen inset by the safe areas and the phone's bottom bar.
 const area = ref<HTMLElement | null>(null);
 const root = ref<HTMLElement | null>(null);
 const { width: areaWidth, height: areaHeight } = useElementSize(area);
 const { width: tileWidth, height: tileHeight } = useElementSize(root);
-let swallowNextTap = false;
-const drag = useCornerDrag({
+// A drag ends with a click on the video, which must not count as a tap.
+const drag = useCornerDrag({ element: root, area, initialCorner: rememberedCorner.value, onDragEnd: swallowNextClick });
+watch(drag.corner, (corner) => (rememberedCorner.value = corner));
+const resize = useTileResize({
   element: root,
   area,
-  initialCorner: rememberedCorner.value,
-  onDragEnd: () => {
-    swallowNextTap = true;
-  },
+  initialSize: rememberedSize.value,
+  minWidth: () => (isCompact.value ? COMPACT_MIN_WIDTH_PX : MIN_WIDTH_PX),
+  minHeight: MIN_HEIGHT_PX,
 });
-watch(drag.corner, (corner) => (rememberedCorner.value = corner));
+watch(resize.size, (size) => (rememberedSize.value = size));
+
+// A resized mini call keeps its size, shrunk to fit when the window gets smaller than it.
+const size = computed(() => {
+  const chosen = resize.size.value;
+  if (!chosen) return null;
+  return {
+    width: areaWidth.value ? Math.min(chosen.width, areaWidth.value) : chosen.width,
+    height: areaHeight.value ? Math.min(chosen.height, areaHeight.value) : chosen.height,
+  };
+});
+// Growing for a menu starts from the size the mini call had when the menu opened, and grows away from its
+// corner like a resize, within the area.
+const menuSpace = ref<{ width: number; height: number } | null>(null);
+let sizeBeforeMenu: { width: number; height: number } | null = null;
+// Only growing and shrinking animate the position: a drag's snap animates the transform alone (useCornerDrag).
+const growing = ref(false);
+let growTimer: number | undefined;
+function onMenuSpace(space: { width: number; height: number } | null) {
+  if (space && !menuSpace.value) {
+    sizeBeforeMenu = size.value ?? { width: tileWidth.value, height: tileHeight.value };
+  }
+  menuSpace.value = space;
+  growing.value = true;
+  window.clearTimeout(growTimer);
+  growTimer = window.setTimeout(() => (growing.value = false), GROW_MS);
+}
+const grownSize = computed(() => {
+  const space = menuSpace.value;
+  if (!space || !sizeBeforeMenu) return null;
+  return {
+    width: Math.min(Math.max(sizeBeforeMenu.width, space.width), areaWidth.value || space.width),
+    height: Math.min(Math.max(sizeBeforeMenu.height, space.height), areaHeight.value || space.height),
+  };
+});
+const shownSize = computed(() => grownSize.value ?? size.value);
 const rootStyle = computed(() => {
   const [vertical, horizontal] = drag.corner.value.split('-');
+  const width = shownSize.value?.width ?? tileWidth.value;
+  const height = shownSize.value?.height ?? tileHeight.value;
+  // Growing and shrinking animate the size and the position together, so the corner stays put.
+  const transition = growing.value
+    ? `width ${GROW_MS}ms ease, height ${GROW_MS}ms ease, left ${GROW_MS}ms ease, top ${GROW_MS}ms ease`
+    : undefined;
   return {
-    left: `${horizontal === 'left' ? 0 : Math.max(0, areaWidth.value - tileWidth.value)}px`,
-    top: `${vertical === 'top' ? 0 : Math.max(0, areaHeight.value - tileHeight.value)}px`,
+    left: `${horizontal === 'left' ? 0 : Math.max(0, areaWidth.value - width)}px`,
+    top: `${vertical === 'top' ? 0 : Math.max(0, areaHeight.value - height)}px`,
+    ...(shownSize.value ? { width: `${shownSize.value.width}px`, height: `${shownSize.value.height}px` } : {}),
+    ...(transition ? { transition } : {}),
     ...drag.style.value,
   };
 });
 
-// A press (a finger held still) shows the controls; the tap that would follow does not expand.
+// Every edge and corner resizes. The handles are thin strips along the border, a little wider for a finger, so
+// they leave the controls by the edges free.
+const HANDLES: { handle: ResizeHandle; class: string }[] = [
+  { handle: 'n', class: 'inset-x-4 top-0 h-1.5 cursor-ns-resize [@media(pointer:coarse)]:h-2.5' },
+  { handle: 's', class: 'inset-x-4 bottom-0 h-1.5 cursor-ns-resize [@media(pointer:coarse)]:h-2.5' },
+  { handle: 'w', class: 'inset-y-4 left-0 w-1.5 cursor-ew-resize [@media(pointer:coarse)]:w-2.5' },
+  { handle: 'e', class: 'inset-y-4 right-0 w-1.5 cursor-ew-resize [@media(pointer:coarse)]:w-2.5' },
+  { handle: 'nw', class: 'left-0 top-0 size-3 cursor-nwse-resize [@media(pointer:coarse)]:size-5' },
+  { handle: 'se', class: 'bottom-0 right-0 size-3 cursor-nwse-resize [@media(pointer:coarse)]:size-5' },
+  { handle: 'ne', class: 'right-0 top-0 size-3 cursor-nesw-resize [@media(pointer:coarse)]:size-5' },
+  { handle: 'sw', class: 'bottom-0 left-0 size-3 cursor-nesw-resize [@media(pointer:coarse)]:size-5' },
+];
+
+// A tap with a finger shows or hides the controls; a mouse shows them on hover instead.
 const controlsShown = ref(false);
-let pressTimer: number | undefined;
 let hideTimer: number | undefined;
-let press: { pointerId: number; x: number; y: number } | null = null;
-function showControls() {
-  controlsShown.value = true;
-  window.clearTimeout(hideTimer);
-  hideTimer = window.setTimeout(() => (controlsShown.value = false), CONTROLS_SHOWN_MS);
-}
+let lastPointerType = '';
 function onPointerDown(event: PointerEvent) {
+  lastPointerType = event.pointerType;
+  // The menus open inside the mini call; a press in one (the input volume slider) is the menu's, not a drag.
+  if ((event.target as Element | null)?.closest?.('[role="menu"]')) return;
   drag.start(event);
-  if (event.pointerType !== 'touch') return;
-  press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-  window.clearTimeout(pressTimer);
-  pressTimer = window.setTimeout(() => {
-    press = null;
-    swallowNextTap = true;
-    showControls();
-  }, PRESS_MS);
 }
-function onPointerMove(event: PointerEvent) {
-  drag.move(event);
-  if (press && event.pointerId === press.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP_PX) {
-    press = null;
-    window.clearTimeout(pressTimer);
-  }
+function setControlsShown(shown: boolean) {
+  controlsShown.value = shown;
+  window.clearTimeout(hideTimer);
+  if (shown) hideTimer = window.setTimeout(() => (controlsShown.value = false), CONTROLS_SHOWN_MS);
 }
-function onPointerEnd(event: PointerEvent) {
-  void drag.end(event);
-  press = null;
-  window.clearTimeout(pressTimer);
+function onTap() {
+  if (lastPointerType !== 'mouse') setControlsShown(!controlsShown.value);
 }
-function onTileClick() {
-  if (swallowNextTap) {
-    swallowNextTap = false;
-    return;
-  }
-  emit('expand');
-}
-function onControl(action: 'mute' | 'leave' | 'expand') {
-  showControls();
-  if (action === 'mute') emit('mute');
-  else if (action === 'leave') emit('leave');
-  else emit('expand');
+// A control used with a finger keeps the controls in view a while longer.
+function onControl(action: () => void) {
+  if (controlsShown.value) setControlsShown(true);
+  action();
 }
 onBeforeUnmount(() => {
-  window.clearTimeout(pressTimer);
   window.clearTimeout(hideTimer);
+  window.clearTimeout(growTimer);
 });
 </script>
 
 <template>
-  <div ref="area" class="mini-call-area pointer-events-none fixed z-[60]">
+  <!-- On desktop it floats above the workspace's top bar and logo (z-1030), still under dialogs and their sheets. -->
+  <div ref="area" class="mini-call-area pointer-events-none fixed z-[60] sm:z-[1035]">
     <div
       ref="root"
       data-mini-call
       :data-corner="drag.corner.value"
       :data-controls-shown="String(controlsShown)"
       :data-dragging="String(drag.dragging.value)"
-      class="group pointer-events-auto absolute h-[11rem] w-[8.25rem] touch-none select-none overflow-hidden rounded-[1.4rem] shadow-[0_10px_28px_rgba(0,0,0,0.35)] sm:h-40 sm:w-56"
+      :data-resizing="String(resize.resizing.value)"
+      class="group pointer-events-auto absolute h-[13rem] w-[13.25rem] touch-none select-none overflow-hidden rounded-[1.4rem] shadow-[0_10px_28px_rgba(0,0,0,0.35)] sm:h-48 sm:w-72 lg:h-[13.5rem] lg:w-96"
       :style="rootStyle"
       @pointerdown="onPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerEnd"
-      @pointercancel="onPointerEnd"
+      @pointermove="drag.move"
+      @pointerup="drag.end"
+      @pointercancel="drag.end"
     >
-      <CallAudio :participants="participants" />
-      <button
-        type="button"
-        class="block size-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-faint"
-        :aria-label="t('meeting.miniCall.expand')"
-        data-mini-call-tile
-        @click="onTileClick"
-      >
-        <ParticipantTile
-          v-if="shown"
-          :participant="shown"
-          :status="statuses?.[shown.id]"
-          :avatar-url="avatarUrls?.[shown.id]"
-          :speaking="speakingIds.has(shown.id)"
-          :interactive="false"
-          :show-actions="false"
-          dark
-          size="mobile"
+      <MiniCallView
+        :participants="participants"
+        :is-muted="isMuted"
+        :is-video-off="isVideoOff"
+        :can-pop-out="canPopOut"
+        :controls-shown="controlsShown"
+        :compact="isCompact"
+        :meeting-id="meetingId"
+        :invite-mode="inviteMode"
+        :can-present="canPresent"
+        :is-presenting="isPresenting"
+        :statuses="statuses"
+        :avatar-urls="avatarUrls"
+        @tap="onTap"
+        @expand="emit('expand')"
+        @pop-out="onControl(() => emit('pop-out'))"
+        @mute="onControl(() => emit('mute'))"
+        @toggle-video="onControl(() => emit('toggle-video'))"
+        @leave="emit('leave')"
+        @open-call-screen="emit('open-call-screen')"
+        @start-screen-share="emit('start-screen-share')"
+        @stop-screen-share="emit('stop-screen-share')"
+        @menu-space="onMenuSpace"
+      />
+      <template v-if="!drag.dragging.value && !menuSpace">
+        <div
+          v-for="handle in HANDLES"
+          :key="handle.handle"
+          class="absolute z-20"
+          :class="handle.class"
+          :data-mini-call-resize="handle.handle"
+          aria-hidden="true"
+          @pointerdown="resize.start($event, handle.handle)"
+          @pointermove="resize.move"
+          @pointerup="resize.end"
+          @pointercancel="resize.end"
         />
-      </button>
-      <div
-        class="meeting-controls-dark absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 p-2 transition-opacity duration-200 [--meeting-control-size:2.25rem]"
-        :class="
-          controlsShown
-            ? 'pointer-events-auto opacity-100'
-            : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100'
-        "
-        data-mini-call-controls
-      >
-        <button
-          type="button"
-          class="call-button"
-          :data-off="isMuted"
-          :aria-label="isMuted ? t('meeting.miniCall.unmute') : t('meeting.miniCall.mute')"
-          data-mini-call-mute
-          @click.stop="onControl('mute')"
-        >
-          <MicOff v-if="isMuted" /><Mic v-else />
-        </button>
-        <button
-          type="button"
-          class="call-button call-button-leave"
-          :aria-label="t('meeting.miniCall.leave')"
-          data-mini-call-leave
-          @click.stop="onControl('leave')"
-        >
-          <PhoneOff />
-        </button>
-        <button
-          type="button"
-          class="call-button"
-          :aria-label="t('meeting.miniCall.expand')"
-          data-mini-call-expand
-          @click.stop="onControl('expand')"
-        >
-          <Maximize2 />
-        </button>
-      </div>
+      </template>
     </div>
   </div>
 </template>

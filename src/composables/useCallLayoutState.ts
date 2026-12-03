@@ -14,7 +14,8 @@ import { playHaptic } from '@/services/haptics';
  * a `selection` haptic; changes caused by other people, such as a screen share or someone leaving, play none.
  */
 export function useCallLayoutState() {
-  const state = ref<MeetingLayoutState>({ viewMode: null, pinnedParticipantId: null, viewModeBeforePin: null });
+  const initial: MeetingLayoutState = { viewMode: null, pinnedParticipantId: null, viewModeBeforePin: null };
+  const state = ref<MeetingLayoutState>(initial);
 
   function apply(next: MeetingLayoutState, haptic: boolean) {
     const current = state.value;
@@ -37,5 +38,20 @@ export function useCallLayoutState() {
       const pinned = state.value.pinnedParticipantId;
       if (pinned && !participantIds.includes(pinned)) apply(layoutWithoutPin(state.value), false);
     },
+    /** Back to the automatic layout, for the next call. */
+    reset: () => {
+      state.value = initial;
+    },
   };
+}
+
+let activeCallLayout: ReturnType<typeof useCallLayoutState> | null = null;
+
+/**
+ * The active call's layout, one for the whole app: the call screen and the mini call show the same layout and
+ * pin, so a choice in one carries over to the other. The active call's host resets it when the call ends.
+ */
+export function useActiveCallLayout() {
+  activeCallLayout ??= useCallLayoutState();
+  return activeCallLayout;
 }

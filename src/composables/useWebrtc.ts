@@ -52,6 +52,7 @@ export function useWebrtc() {
   const localParticipantId = computed(() => webrtcActor.snapshot.value.context.localParticipantId);
   const localParticipantName = computed(() => webrtcActor.snapshot.value.context.localParticipantName);
   const roomId = computed(() => webrtcActor.snapshot.value.context.roomId);
+  const roomPassword = computed(() => webrtcActor.snapshot.value.context.roomPassword);
   const callSessionId = computed(() => webrtcActor.snapshot.value.context.callSessionId as string | null);
   const conversationId = computed(() => webrtcActor.snapshot.value.context.conversationId as string | null);
   const collapsed = computed(() => webrtcActor.snapshot.value.context.collapsed as boolean);
@@ -163,6 +164,7 @@ export function useWebrtc() {
     localParticipantId,
     localParticipantName,
     roomId,
+    roomPassword,
     callSessionId,
     conversationId,
     collapsed,

@@ -1553,6 +1553,36 @@
   color: #aebac1;
 }
 
+/* Menus opened from the mini call's controls (MiniCallView) are a size smaller, like its controls, so the mini
+   call grows only a little to hold them. */
+.mini-call-menus .liquid-menu {
+  width: 15rem;
+  min-width: 0;
+}
+
+.mini-call-menus .harbor-menu-item {
+  min-height: 2rem;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.mini-call-menus .harbor-menu-item > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.mini-call-menus .harbor-menu-label {
+  padding: 0.25rem 0.625rem 0.125rem;
+  font-size: 0.6875rem;
+}
+
+.mini-call-menus .liquid-menu .text-sm {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
 .meeting-immersive .harbor-menu-item.harbor-context-menu-danger > svg {
   color: #d9897b;
 }

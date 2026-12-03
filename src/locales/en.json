@@ -377,6 +377,8 @@
       "openChat": "Open chat",
       "openChatWithUnread": "Open chat, {count} unread messages",
       "closeChat": "Close chat",
+      "popOut": "Keep the call on top of other windows",
+      "closePopOut": "Close the floating call",
       "mute": "Mute microphone",
       "unmute": "Unmute microphone",
       "turnCameraOff": "Turn camera off",
@@ -528,6 +530,9 @@
       "expand": "Return to call",
       "mute": "Mute microphone",
       "unmute": "Unmute microphone",
+      "cameraOn": "Turn camera on",
+      "cameraOff": "Turn camera off",
+      "popOut": "Keep the call on top",
       "leave": "Leave call"
     }
   },

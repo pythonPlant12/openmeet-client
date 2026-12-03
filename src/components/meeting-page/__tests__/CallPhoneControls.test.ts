@@ -19,6 +19,11 @@ const MediaControl = {
     '<div><button :data-stub-media="kind" :data-variant="variant" @click="$emit(warning ? \'request-access\' : \'toggle\')" /><button v-if="variant === \'row\'" :data-stub-preview="kind" @click="$emit(\'preview-camera\')" /><button v-if="variant === \'row\'" :data-stub-expand="kind" :data-expanded="String(!!expanded)" @click="$emit(\'update:expanded\', !expanded)" /><slot name="extra" /></div>',
 };
 const ShareControl = { template: '<button data-stub-share />' };
+const ActionMenu = {
+  props: ['viewMode'],
+  emits: ['set-view-mode'],
+  template: "<button data-stub-actions @click=\"$emit('set-view-mode', 'speaker')\" />",
+};
 
 function mountControls(props: Partial<InstanceType<typeof CallPhoneControls>['$props']> = {}) {
   return mount(CallPhoneControls, {
@@ -29,11 +34,20 @@ function mountControls(props: Partial<InstanceType<typeof CallPhoneControls>['$p
       isMuted: false,
       isVideoOff: true,
       canPresent: false,
+      participants: [],
+      pinnedParticipantId: null,
+      viewMode: 'grid',
+      meetingId: 'room-1',
+      inviteMode: 'enabled',
       ...props,
     },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', messages: { en } })],
-      stubs: { MeetingMediaControl: MediaControl, MeetingScreenShareControl: ShareControl },
+      stubs: {
+        MeetingMediaControl: MediaControl,
+        MeetingScreenShareControl: ShareControl,
+        MeetingActionMenu: ActionMenu,
+      },
     },
   });
 }
@@ -54,16 +68,20 @@ describe('CallPhoneControls', () => {
     haptics.playHaptic.mockReset();
   });
 
-  it('reads camera, mic, share, leave in the bar, without chevrons', async () => {
+  it('reads camera, mic, share, the ⋮ menu, leave in the bar, without chevrons', async () => {
     const wrapper = mountControls({ canPresent: true });
     const controls = bar(wrapper)
       .findAll('button')
       .map(
         (button) =>
           button.attributes('data-stub-media') ??
-          (button.attributes('data-stub-share') !== undefined ? 'share' : button.attributes('aria-label')),
+          (button.attributes('data-stub-share') !== undefined
+            ? 'share'
+            : button.attributes('data-stub-actions') !== undefined
+              ? 'more'
+              : button.attributes('aria-label')),
       );
-    expect(controls).toEqual(['video', 'audio', 'share', 'End call']);
+    expect(controls).toEqual(['video', 'audio', 'share', 'more', 'End call']);
     expect(
       bar(wrapper)
         .findAll('[data-stub-media]')
@@ -76,6 +94,12 @@ describe('CallPhoneControls', () => {
       .classes()
       .filter((name) => /^p[xb]-/.test(name));
     expect(padding).toEqual(['px-4', 'pb-[max(1.125rem,calc(env(safe-area-inset-bottom)+0.5rem))]']);
+  });
+
+  it('switches the layout from the ⋮ menu, as on desktop', async () => {
+    const wrapper = mountControls();
+    await bar(wrapper).get('[data-stub-actions]').trigger('click');
+    expect(wrapper.emitted('set-view-mode')).toEqual([['speaker']]);
   });
 
   it('shows share only where the screen can be shared', () => {

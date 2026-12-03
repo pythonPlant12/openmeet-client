@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { useElementSize, useMediaQuery } from '@vueuse/core';
+import { useMediaQuery } from '@vueuse/core';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-vue-next';
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useCallFormFactor } from '@/composables/useCallFormFactor';
 import { useCornerDrag } from '@/composables/useCornerDrag';
+import { useElementSize } from '@/composables/useOwnWindowObservers';
 import {
   DEFAULT_TILE_ASPECT,
   type MeetingViewMode,
   PHONE_GRID_PAGE_SIZE,
+  callFormFactor,
   fitGridColumns,
   fitTilesInRows,
   gridCells,
@@ -24,27 +26,37 @@ import type { Participant } from '@/xstate/machines/webrtc/types';
 import CallAudio from './CallAudio.vue';
 import ParticipantTile from './ParticipantTile.vue';
 
-const props = defineProps<{
-  activeSpeakerId: string | null;
-  /** Everyone talking right now; each of them gets the speaking border. */
-  speakingIds?: ReadonlySet<string>;
-  participants: Participant[];
-  pinnedParticipantId: string | null;
-  /** The person's layout choice; null follows the automatic layout for the call's size and form factor. */
-  viewMode: MeetingViewMode | null;
-  /** Statuses of registered participants, by participant ID. Guests have none. */
-  participantStatuses?: Record<string, UserStatus>;
-  /** Avatar image URLs of registered participants, keyed by participant ID. */
-  participantAvatars?: Record<string, string>;
-  /** Full screen: the media fills the whole screen on a near-black background, with nothing around it. */
-  fullscreen?: boolean;
-  /** Full screen controls are showing, so the strip moves up to stay above them. */
-  controlsShown?: boolean;
-  /** The call controls are hidden, so the name tags shrink to the mic-off icon. */
-  controlsHidden?: boolean;
-  /** Leaves your own camera tile out of the layout; your screen share stays. */
-  hideOwnCamera?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    activeSpeakerId: string | null;
+    /** Everyone talking right now; each of them gets the speaking border. */
+    speakingIds?: ReadonlySet<string>;
+    participants: Participant[];
+    pinnedParticipantId: string | null;
+    /** The person's layout choice; null follows the automatic layout for the call's size and form factor. */
+    viewMode: MeetingViewMode | null;
+    /** Statuses of registered participants, by participant ID. Guests have none. */
+    participantStatuses?: Record<string, UserStatus>;
+    /** Avatar image URLs of registered participants, keyed by participant ID. */
+    participantAvatars?: Record<string, string>;
+    /** Full screen: the media fills the whole screen on a near-black background, with nothing around it. */
+    fullscreen?: boolean;
+    /** Full screen controls are showing, so the strip moves up to stay above them. */
+    controlsShown?: boolean;
+    /** The call controls are hidden, so the name tags shrink to the mic-off icon. */
+    controlsHidden?: boolean;
+    /** Leaves your own camera tile out of the layout; your screen share stays. */
+    hideOwnCamera?: boolean;
+    /**
+     * The compact grid of the mini call and the call popout: it fills its parent instead of the screen, lays out
+     * for its own size, shows small dark tiles without their own menus, and turns a single tap into `tap`.
+     */
+    contained?: boolean;
+    /** Plays everyone's audio. The mini call leaves it to the active call's host, which plays it once. */
+    withAudio?: boolean;
+  }>(),
+  { withAudio: true },
+);
 
 const emit = defineEmits<{
   togglePin: [participantId: string];
@@ -55,11 +67,16 @@ const emit = defineEmits<{
   swipe: [direction: 'up' | 'down'];
   /** A tap on the big tile of a phone in portrait, which shows everyone in the grid. */
   showGrid: [];
+  /** A single tap anywhere on a contained grid. */
+  tap: [];
 }>();
 const { t } = useI18n();
 
 const TILE_GAP = 12;
 const PHONE_TILE_GAP = 8;
+const CONTAINED_TILE_GAP = 4;
+/** A contained strip takes this share of the stage's height. */
+const CONTAINED_STRIP_SHARE = 0.28;
 /** Height of the strip that floats over the main video with everyone else; it shrinks to fit, then scrolls. */
 const STRIP_TILE_HEIGHT = 96;
 const WIDE_STRIP_TILE_HEIGHT = 128;
@@ -80,8 +97,17 @@ const SELF_VIEW_MAX_WIDTH = 144;
 const SELF_VIEW_ASPECT = 3 / 4;
 const SELF_VIEW_INSET = 12;
 
-const isWide = useMediaQuery('(min-width: 768px)');
-const formFactor = useCallFormFactor();
+const root = ref<HTMLElement | null>(null);
+const { width: rootWidth, height: rootHeight } = useElementSize(root);
+const windowFormFactor = useCallFormFactor();
+const wideWindow = useMediaQuery('(min-width: 768px)');
+// A contained grid lays out for its own box, so a small mini call gets the phone layouts.
+const formFactor = computed(() =>
+  props.contained ? callFormFactor(rootWidth.value, rootHeight.value) : windowFormFactor.value,
+);
+const isWide = computed(() => !props.contained && wideWindow.value);
+const tileSize = (size: 'grid' | 'full') => (props.contained ? 'mobile' : size);
+const tilesDark = computed(() => !!props.fullscreen || !!props.contained);
 // Phone call screens centre the name tags and open each person's menu from their name tag.
 const isPhone = computed(() => formFactor.value !== 'desktop');
 // Phones shrink name tags to the mic-off icon while the controls hide; desktop keeps names readable at all times.
@@ -149,7 +175,10 @@ const aspectOf = (participant: Participant) =>
 // in one keyed list, so a new arrangement moves them instead of remounting their videos.
 const gridArea = ref<HTMLElement | null>(null);
 const { width: gridWidth, height: gridHeight } = useElementSize(gridArea);
-const gridGap = computed(() => (formFactor.value === 'phone-portrait' ? PHONE_TILE_GAP : TILE_GAP));
+const gridGap = computed(() => {
+  if (props.contained) return CONTAINED_TILE_GAP;
+  return formFactor.value === 'phone-portrait' ? PHONE_TILE_GAP : TILE_GAP;
+});
 const gridColumns = computed(() => {
   if (layout.value.kind !== 'grid') return 1;
   return (
@@ -227,6 +256,7 @@ const mainStyle = computed(() => {
 });
 // Phones keep the strip tiles at full size and let the strip scroll sideways; larger screens shrink them to fit.
 const stripHeight = computed(() => {
+  if (props.contained) return Math.max(32, Math.round(stageHeight.value * CONTAINED_STRIP_SHARE));
   const preferred = isWide.value ? WIDE_STRIP_TILE_HEIGHT : STRIP_TILE_HEIGHT;
   if (isPhone.value) return preferred;
   const aspectSum = secondaryParticipants.value.reduce((sum, participant) => sum + aspectOf(participant), 0);
@@ -241,7 +271,7 @@ const stripHeight = computed(() => {
 // collapsed strip hides everyone else, your own view included.
 const STRIP_TOGGLE_SPACE = 32;
 const hasStrip = computed(() => secondaryParticipants.value.length > 0);
-const stripCollapsible = computed(() => hasStrip.value && !isPhone.value);
+const stripCollapsible = computed(() => hasStrip.value && !isPhone.value && !props.contained);
 const isStripCollapsed = ref(false);
 const showsStrip = computed(() => hasStrip.value && !(stripCollapsible.value && isStripCollapsed.value));
 const showsStripToggle = computed(() => stripCollapsible.value && (!props.fullscreen || !!props.controlsShown));
@@ -270,7 +300,12 @@ const { width: selfAreaWidth, height: selfAreaHeight } = useElementSize(selfView
 const selfViewDrag = useCornerDrag({ element: selfViewElement, area: selfViewArea, onDragEnd: swallowNextClick });
 const selfViewCorner = selfViewDrag.corner;
 const selfViewWidth = computed(() =>
-  Math.round(Math.min(SELF_VIEW_MAX_WIDTH, Math.max(SELF_VIEW_MIN_WIDTH, selfAreaWidth.value * SELF_VIEW_WIDTH_SHARE))),
+  Math.round(
+    Math.min(
+      SELF_VIEW_MAX_WIDTH,
+      Math.max(props.contained ? 0 : SELF_VIEW_MIN_WIDTH, selfAreaWidth.value * SELF_VIEW_WIDTH_SHARE),
+    ),
+  ),
 );
 const selfViewHeight = computed(() => Math.round(selfViewWidth.value / SELF_VIEW_ASPECT));
 // In full screen the corner picture covers the whole screen's corners, so it keeps clear of the notch and the
@@ -299,7 +334,6 @@ const selfViewStyle = computed(() => {
     ...selfViewDrag.style.value,
   };
 });
-
 
 // One tap on a tile acts on that person (see `tapTile`); a double tap anywhere toggles full screen. The single tap waits
 // a moment so a double tap does not also pin. Keyboard presses (no pointer detail) act at once. A touch held
@@ -367,7 +401,8 @@ function handleCanvasClick(event: MouseEvent) {
   const participantId = (event.target as Element | null)?.closest<HTMLElement>('[data-testid="participant-tile"]')
     ?.dataset.participantId;
   if (event.detail === 0) {
-    if (participantId) tapTile(participantId);
+    if (props.contained) emit('tap');
+    else if (participantId) tapTile(participantId);
     return;
   }
   if (longPressFired) {
@@ -384,6 +419,13 @@ function handleCanvasClick(event: MouseEvent) {
   }
   lastTapAt = now;
   window.clearTimeout(pendingTap);
+  if (props.contained) {
+    pendingTap = window.setTimeout(() => {
+      pendingTap = undefined;
+      emit('tap');
+    }, DOUBLE_TAP_MS);
+    return;
+  }
   pendingTap = participantId
     ? window.setTimeout(() => {
         pendingTap = undefined;
@@ -417,6 +459,7 @@ function toggleName(participantId: string) {
 
 <template>
   <div
+    ref="root"
     class="relative h-full w-full flex-1 select-none [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-harbor-accent"
     data-testid="meeting-video-canvas"
     :data-view-mode="layout.kind === 'speaker' ? 'speaker' : 'grid'"
@@ -424,7 +467,7 @@ function toggleName(participantId: string) {
     :data-fullscreen="fullscreen ? 'true' : undefined"
     tabindex="0"
     :aria-label="t('meeting.actions.videoCanvas')"
-    :class="isPhone ? 'touch-pan-x' : 'touch-manipulation'"
+    :class="contained ? 'touch-none' : isPhone ? 'touch-pan-x' : 'touch-manipulation'"
     @pointerdown="handleCanvasPointerDown"
     @pointermove="handleCanvasPointerMove"
     @pointerup="cancelLongPress"
@@ -436,23 +479,26 @@ function toggleName(participantId: string) {
     @click="handleCanvasClick"
   >
     <!-- Everyone's audio, whatever the layout shows or hides. -->
-    <CallAudio :participants="participants" />
+    <CallAudio v-if="withAudio" :participants="participants" />
     <!-- The video area fills the space between the call screen's top bar and its controls, which the page sets as
          --call-area-top and --call-area-bottom, so no tile hides under either. In full screen it takes the whole
          screen. -->
     <div
       v-if="hasParticipants"
-      class="fixed inset-x-0"
       :class="
-        fullscreen ? 'inset-y-0 z-[35] bg-[#0B0F10]' : 'bottom-[var(--call-area-bottom)] top-[var(--call-area-top)]'
+        contained
+          ? 'absolute inset-0'
+          : fullscreen
+            ? 'fixed inset-0 z-[35] bg-[#0B0F10]'
+            : 'fixed inset-x-0 bottom-[var(--call-area-bottom)] top-[var(--call-area-top)]'
       "
     >
       <Transition name="meeting-layout" mode="out-in">
         <div
           v-if="layout.kind === 'grid'"
           key="grid"
-          class="absolute inset-0 p-2 sm:p-4"
-          :class="gridPageCount > 1 ? 'pb-6 sm:pb-6' : ''"
+          class="absolute inset-0"
+          :class="[contained ? 'p-0' : 'p-2 sm:p-4', gridPageCount > 1 ? 'pb-6 sm:pb-6' : '']"
         >
           <div
             ref="gridArea"
@@ -484,12 +530,13 @@ function toggleName(participantId: string) {
                 :status="participantStatuses?.[participant.id]"
                 :avatar-url="participantAvatars?.[participant.id]"
                 :speaking="isSpeaking(participant)"
-                :dark="fullscreen"
+                :dark="tilesDark"
                 :collapsed="collapsesNameTags"
                 :controls-reserve="nameTagReserve"
                 :corner-radius="loneTileRadius"
+                :show-actions="!contained"
                 fit="cover"
-                size="grid"
+                :size="tileSize('grid')"
                 :offscreen="isOffPage(index)"
                 :is-expanded="pinnedParticipantId === participant.id"
                 :is-fullscreen="isTileFullscreen(participant)"
@@ -500,7 +547,7 @@ function toggleName(participantId: string) {
             </div>
           </div>
           <!-- With a mouse, arrows move between the pages; touch screens swipe. -->
-          <template v-if="gridPageCount > 1 && !isPhone">
+          <template v-if="gridPageCount > 1 && !isPhone && !contained">
             <button
               v-if="gridPage > 0"
               type="button"
@@ -543,7 +590,7 @@ function toggleName(participantId: string) {
           v-else-if="layout.kind === 'self-view'"
           key="self-view"
           class="absolute inset-0"
-          :class="fullscreen ? '' : 'p-2'"
+          :class="fullscreen ? '' : contained ? 'p-0' : 'p-2'"
         >
           <div ref="selfViewArea" class="relative size-full">
             <ParticipantTile
@@ -552,12 +599,13 @@ function toggleName(participantId: string) {
               :status="participantStatuses?.[selfViewMain.id]"
               :avatar-url="participantAvatars?.[selfViewMain.id]"
               :speaking="isSpeaking(selfViewMain)"
-              :dark="fullscreen"
+              :dark="tilesDark"
               :collapsed="collapsesNameTags"
               :controls-reserve="nameTagReserve"
               :bleed="fullscreen"
+              :show-actions="!contained"
               fit="cover"
-              size="full"
+              :size="tileSize('full')"
               :is-fullscreen="isTileFullscreen(selfViewMain)"
               @aspect="setAspect(selfViewMain.id, $event)"
               @toggle-pin="emit('togglePin', selfViewMain.id)"
@@ -566,22 +614,23 @@ function toggleName(participantId: string) {
             <div
               v-if="selfViewSelf"
               ref="selfViewElement"
-              class="absolute z-10 touch-none select-none rounded-[1.4rem] shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+              class="absolute z-10 touch-none select-none shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+              :class="contained ? 'rounded-[0.75rem]' : 'rounded-[1.4rem]'"
               :style="selfViewStyle"
               data-testid="self-view"
               :data-corner="selfViewCorner"
               :title="t('meeting.participant.selfView')"
-              @pointerdown="selfViewDrag.start"
-              @pointermove="selfViewDrag.move"
-              @pointerup="selfViewDrag.end"
-              @pointercancel="selfViewDrag.end"
+              @pointerdown="!contained && selfViewDrag.start($event)"
+              @pointermove="!contained && selfViewDrag.move($event)"
+              @pointerup="!contained && selfViewDrag.end($event)"
+              @pointercancel="!contained && selfViewDrag.end($event)"
             >
               <ParticipantTile
                 :participant="selfViewSelf"
                 :status="participantStatuses?.[selfViewSelf.id]"
                 :avatar-url="participantAvatars?.[selfViewSelf.id]"
                 :speaking="isSpeaking(selfViewSelf)"
-                :dark="fullscreen"
+                :dark="tilesDark"
                 :collapsed="collapsesNameTags"
                 size="mobile"
                 fit="cover"
@@ -593,7 +642,7 @@ function toggleName(participantId: string) {
           </div>
         </div>
 
-        <div v-else key="speaker" class="absolute inset-0" :class="fullscreen ? '' : 'p-2 sm:p-4'">
+        <div v-else key="speaker" class="absolute inset-0" :class="fullscreen ? '' : contained ? 'p-0' : 'p-2 sm:p-4'">
           <div
             ref="stage"
             class="relative flex w-full justify-center"
@@ -609,11 +658,12 @@ function toggleName(participantId: string) {
               :avatar-url="participantAvatars?.[speakerParticipant.id]"
               :speaking="isSpeaking(speakerParticipant)"
               :fit="mainFills ? 'cover' : 'contain'"
-              :dark="fullscreen"
+              :dark="tilesDark"
               :collapsed="collapsesNameTags"
               :controls-reserve="nameTagReserve"
               :bleed="fullscreen"
-              size="full"
+              :show-actions="!contained"
+              :size="tileSize('full')"
               :is-expanded="pinnedParticipantId === speakerParticipant.id"
               :is-fullscreen="isTileFullscreen(speakerParticipant)"
               @aspect="setAspect(speakerParticipant.id, $event)"
@@ -642,9 +692,11 @@ function toggleName(participantId: string) {
             v-if="showsStrip"
             class="pointer-events-none absolute inset-x-0 flex justify-center px-3 transition-[bottom] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             :class="
-              fullscreen && controlsShown
-                ? 'bottom-[calc(var(--call-bottom-chrome)+0.5rem)]'
-                : 'bottom-[calc(env(safe-area-inset-bottom)+1rem)] sm:bottom-6'
+              contained
+                ? 'bottom-1 px-1'
+                : fullscreen && controlsShown
+                  ? 'bottom-[calc(var(--call-bottom-chrome)+0.5rem)]'
+                  : 'bottom-[calc(env(safe-area-inset-bottom)+1rem)] sm:bottom-6'
             "
           >
             <div
@@ -655,7 +707,8 @@ function toggleName(participantId: string) {
                 <div
                   v-for="participant in secondaryParticipants"
                   :key="participant.id"
-                  class="relative h-full shrink-0 snap-start rounded-[1.4rem] shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+                  class="relative h-full shrink-0 snap-start shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+                  :class="contained ? 'rounded-[0.75rem]' : 'rounded-[1.4rem]'"
                   :style="stripStyle(participant)"
                 >
                   <ParticipantTile
@@ -663,10 +716,11 @@ function toggleName(participantId: string) {
                     :status="participantStatuses?.[participant.id]"
                     :avatar-url="participantAvatars?.[participant.id]"
                     :speaking="isSpeaking(participant)"
-                    :dark="fullscreen"
+                    :dark="tilesDark"
                     :collapsed="collapsesNameTags"
                     size="mobile"
-                    :show-name-tag="isWide || revealedNames.has(participant.id)"
+                    :show-actions="!contained"
+                    :show-name-tag="!contained && (isWide || revealedNames.has(participant.id))"
                     :name-toggle="!isWide"
                     :is-expanded="pinnedParticipantId === participant.id"
                     :is-fullscreen="isTileFullscreen(participant)"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { MaximizeAnimated, MinimizeAnimated, PinAnimated, PinOffAnimated } from '@respeak/lucide-motion-vue';
-import { useElementBounding, useElementVisibility, useWindowSize } from '@vueuse/core';
+import { useElementBounding, useWindowSize } from '@vueuse/core';
 import { Eye, EyeOff, MonitorUp } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import LiquidMenuIcon from '@/components/ui/liquid-menu/LiquidMenuIcon.vue';
 import { LoadingRipple } from '@/components/ui/loading';
+import { useElementVisibility } from '@/composables/useOwnWindowObservers';
 import { userStatusOption } from '@/config/user-status.config';
 import { localCameraMirrored } from '@/lib/camera-facing';
 import type { UserStatus } from '@/services/social-api';
