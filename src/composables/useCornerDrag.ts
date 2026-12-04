@@ -1,4 +1,4 @@
-import { useMediaQuery } from '@vueuse/core';
+import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { computed, nextTick, ref, type Ref } from 'vue';
 
 import { type Corner, nearestCorner } from '@/lib/meeting-layout';
@@ -124,6 +124,15 @@ export function useCornerDrag(options: CornerDragOptions) {
         snapping.value = false;
       }, SNAP_MS);
     });
+  }
+
+  // A press can end off the picture: the mini call shrinks from under the pointer when a click on it closes its
+  // menu. That release never reaches the picture, and a later move over it would count from the old press and push
+  // it off screen, so the press also ends from the picture's own document (the page, or the popout's window).
+  // A release on the picture reaches it first and ends the press there, so this then does nothing.
+  const ownDocument = computed(() => options.element.value?.ownerDocument ?? null);
+  for (const type of ['pointerup', 'pointercancel'] as const) {
+    useEventListener(ownDocument, type, (event: PointerEvent) => void end(event));
   }
 
   return { corner, dragging, style, start, move, end };
