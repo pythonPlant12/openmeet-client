@@ -14,3 +14,11 @@ export interface MenuContainer {
 export const menuContainerKey: InjectionKey<MenuContainer> = Symbol('menuContainer');
 /** How far menus stay inside a container's edges. */
 export const MENU_CONTAINER_PADDING = 6;
+
+/** Where a container's open menus reach, in the page's coordinates. */
+export interface MenuBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}

@@ -16,6 +16,7 @@ import { computed, onBeforeUnmount, watch } from 'vue';
 import MiniCallView from '@/components/meeting-page/MiniCallView.vue';
 import { useCornerDrag } from '@/composables/useCornerDrag';
 import { type ResizeHandle, useTileResize } from '@/composables/useTileResize';
+import type { MenuBounds } from '@/lib/menu-container';
 import { swallowNextClick } from '@/lib/swallow-next-click';
 import type { UserStatus } from '@/services/social-api';
 import type { Participant } from '@/xstate/machines/webrtc/types';
@@ -87,30 +88,72 @@ const size = computed(() => {
   };
 });
 // Growing for a menu starts from the size the mini call had when the menu opened, and grows away from its
-// corner like a resize, within the area.
+// corner like a resize, within the area, as far as the menus reach: they are placed within the whole area, where
+// they end up, and the mini call grows to cover them.
 const menuSpace = ref<{ width: number; height: number } | null>(null);
-let sizeBeforeMenu: { width: number; height: number } | null = null;
+const sizeBeforeMenu = ref<{ width: number; height: number } | null>(null);
+// Shrinking back holds the size from before the menu until it is reached, so the size and the position animate
+// together. Without it the size would fall back to the stylesheet's while the position still followed the grown
+// size, and the mini call would jump.
+const restoreSize = ref<{ width: number; height: number } | null>(null);
 // Only growing and shrinking animate the position: a drag's snap animates the transform alone (useCornerDrag).
 const growing = ref(false);
 let growTimer: number | undefined;
-function onMenuSpace(space: { width: number; height: number } | null) {
+function onMenuBounds(bounds: MenuBounds | null) {
+  const space = bounds && area.value ? spaceFor(bounds, area.value.getBoundingClientRect()) : null;
+  if (space?.width === menuSpace.value?.width && space?.height === menuSpace.value?.height) return;
   if (space && !menuSpace.value) {
-    sizeBeforeMenu = size.value ?? { width: tileWidth.value, height: tileHeight.value };
+    sizeBeforeMenu.value = restoreSize.value ?? size.value ?? { width: tileWidth.value, height: tileHeight.value };
   }
+  if (!space && menuSpace.value) restoreSize.value = sizeBeforeMenu.value;
   menuSpace.value = space;
   growing.value = true;
   window.clearTimeout(growTimer);
-  growTimer = window.setTimeout(() => (growing.value = false), GROW_MS);
+  growTimer = window.setTimeout(() => {
+    growing.value = false;
+    if (!menuSpace.value) restoreSize.value = null;
+  }, GROW_MS);
+}
+/** The size that reaches from the mini call's corner of the area to the menus' far edges. */
+function spaceFor(bounds: MenuBounds, areaRect: DOMRect) {
+  const [vertical, horizontal] = drag.corner.value.split('-');
+  return {
+    width: horizontal === 'left' ? bounds.right - areaRect.left : areaRect.right - bounds.left,
+    height: vertical === 'top' ? bounds.bottom - areaRect.top : areaRect.bottom - bounds.top,
+  };
 }
 const grownSize = computed(() => {
   const space = menuSpace.value;
-  if (!space || !sizeBeforeMenu) return null;
+  const base = sizeBeforeMenu.value;
+  if (!space || !base) return null;
   return {
-    width: Math.min(Math.max(sizeBeforeMenu.width, space.width), areaWidth.value || space.width),
-    height: Math.min(Math.max(sizeBeforeMenu.height, space.height), areaHeight.value || space.height),
+    width: Math.min(Math.max(base.width, space.width), areaWidth.value || space.width),
+    height: Math.min(Math.max(base.height, space.height), areaHeight.value || space.height),
   };
 });
-const shownSize = computed(() => grownSize.value ?? size.value);
+const shownSize = computed(() => grownSize.value ?? size.value ?? restoreSize.value);
+// The call keeps the layout of its own size while it is grown for a menu, and until it is back.
+const holdsLayout = computed(() => !!menuSpace.value || !!restoreSize.value);
+// The controls keep their place on the screen while the mini call grows around them, so the menus opened from
+// them stay where they are, under the pointer. The mini call grows away from its corner, so the controls move in
+// from that side by as much as it grew.
+const controlsStyle = computed(() => {
+  const base = sizeBeforeMenu.value;
+  const shown = shownSize.value;
+  if (!holdsLayout.value || !base || !shown) return null;
+  const [vertical, horizontal] = drag.corner.value.split('-');
+  const grownBy = { x: Math.max(0, shown.width - base.width), y: Math.max(0, shown.height - base.height) };
+  return {
+    left: `${horizontal === 'right' ? grownBy.x : 0}px`,
+    right: `${horizontal === 'left' ? grownBy.x : 0}px`,
+    bottom: `${vertical === 'top' ? grownBy.y : 0}px`,
+    ...(growing.value
+      ? {
+          transition: `opacity 200ms, left ${GROW_MS}ms ease, right ${GROW_MS}ms ease, bottom ${GROW_MS}ms ease`,
+        }
+      : {}),
+  };
+});
 const rootStyle = computed(() => {
   const [vertical, horizontal] = drag.corner.value.split('-');
   const width = shownSize.value?.width ?? tileWidth.value;
@@ -193,6 +236,10 @@ onBeforeUnmount(() => {
         :is-video-off="isVideoOff"
         :can-pop-out="canPopOut"
         :controls-shown="controlsShown"
+        :hold-layout="holdsLayout"
+        :resizing="growing"
+        :menu-boundary="area"
+        :controls-style="controlsStyle"
         :compact="isCompact"
         :meeting-id="meetingId"
         :invite-mode="inviteMode"
@@ -209,7 +256,7 @@ onBeforeUnmount(() => {
         @open-call-screen="emit('open-call-screen')"
         @start-screen-share="emit('start-screen-share')"
         @stop-screen-share="emit('stop-screen-share')"
-        @menu-space="onMenuSpace"
+        @menu-bounds="onMenuBounds"
       />
       <template v-if="!drag.dragging.value && !menuSpace">
         <div

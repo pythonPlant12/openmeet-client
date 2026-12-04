@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
 
 import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
@@ -544,5 +545,37 @@ describe('VideoGrid contained (the mini call)', () => {
     desktop();
     const wrapper = mountGrid({ participants: people(3), contained: true, viewMode: 'grid' });
     expect(wrapper.find('button[aria-label="Options for bob"]').exists()).toBe(false);
+  });
+  it('lets the tiles follow its size at once while it is resized, and animate again once it settles', async () => {
+    desktop();
+    vi.useFakeTimers();
+    let resize: ((width: number, height: number) => void) | undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resize = (width, height) => {
+            const box = [{ inlineSize: width, blockSize: height }];
+            callback([{ contentRect: { width, height }, contentBoxSize: box } as never], this as never);
+          };
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const wrapper = mountGrid({ participants: people(3), contained: true, viewMode: 'grid' });
+    await nextTick();
+    vi.advanceTimersByTime(200);
+    await nextTick();
+    expect(canvas(wrapper).attributes('data-resizing')).toBeUndefined();
+
+    resize!(300, 200);
+    await nextTick();
+    expect(canvas(wrapper).attributes('data-resizing')).toBe('true');
+
+    vi.advanceTimersByTime(150);
+    await nextTick();
+    expect(canvas(wrapper).attributes('data-resizing')).toBeUndefined();
   });
 });

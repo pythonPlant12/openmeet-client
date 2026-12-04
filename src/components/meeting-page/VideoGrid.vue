@@ -8,6 +8,7 @@ import { useCallFormFactor } from '@/composables/useCallFormFactor';
 import { useCornerDrag } from '@/composables/useCornerDrag';
 import { useElementSize } from '@/composables/useOwnWindowObservers';
 import {
+  type CallFormFactor,
   DEFAULT_TILE_ASPECT,
   type MeetingViewMode,
   PHONE_GRID_PAGE_SIZE,
@@ -52,6 +53,8 @@ const props = withDefaults(
      * for its own size, shows small dark tiles without their own menus, and turns a single tap into `tap`.
      */
     contained?: boolean;
+    /** The form factor a contained grid lays out for, in place of its own size's. */
+    containedFormFactor?: CallFormFactor;
     /** Plays everyone's audio. The mini call leaves it to the active call's host, which plays it once. */
     withAudio?: boolean;
   }>(),
@@ -96,14 +99,27 @@ const SELF_VIEW_MIN_WIDTH = 88;
 const SELF_VIEW_MAX_WIDTH = 144;
 const SELF_VIEW_ASPECT = 3 / 4;
 const SELF_VIEW_INSET = 12;
+/** How long after its last size change the grid counts as being resized. */
+const RESIZE_SETTLE_MS = 150;
 
 const root = ref<HTMLElement | null>(null);
 const { width: rootWidth, height: rootHeight } = useElementSize(root);
+// Tiles animate into a new layout, but follow the grid's own size straight away: resizing the call (the mini
+// call's edges, the window) would otherwise leave them trailing behind it, with black space around them.
+const isResizing = ref(false);
+let resizeSettleTimer: number | undefined;
+watch([rootWidth, rootHeight], () => {
+  isResizing.value = true;
+  window.clearTimeout(resizeSettleTimer);
+  resizeSettleTimer = window.setTimeout(() => (isResizing.value = false), RESIZE_SETTLE_MS);
+});
 const windowFormFactor = useCallFormFactor();
 const wideWindow = useMediaQuery('(min-width: 768px)');
 // A contained grid lays out for its own box, so a small mini call gets the phone layouts.
 const formFactor = computed(() =>
-  props.contained ? callFormFactor(rootWidth.value, rootHeight.value) : windowFormFactor.value,
+  props.contained
+    ? (props.containedFormFactor ?? callFormFactor(rootWidth.value, rootHeight.value))
+    : windowFormFactor.value,
 );
 const isWide = computed(() => !props.contained && wideWindow.value);
 const tileSize = (size: 'grid' | 'full') => (props.contained ? 'mobile' : size);
@@ -435,6 +451,7 @@ function handleCanvasClick(event: MouseEvent) {
 }
 onUnmounted(() => {
   window.clearTimeout(pendingTap);
+  window.clearTimeout(resizeSettleTimer);
   cancelLongPress();
 });
 
@@ -465,6 +482,7 @@ function toggleName(participantId: string) {
     :data-view-mode="layout.kind === 'speaker' ? 'speaker' : 'grid'"
     :data-layout="layout.kind"
     :data-fullscreen="fullscreen ? 'true' : undefined"
+    :data-resizing="isResizing || undefined"
     tabindex="0"
     :aria-label="t('meeting.actions.videoCanvas')"
     :class="contained ? 'touch-none' : isPhone ? 'touch-pan-x' : 'touch-manipulation'"
@@ -746,6 +764,12 @@ function toggleName(participantId: string) {
     top 0.32s cubic-bezier(0.22, 1, 0.36, 1),
     width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
     height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s,
+    box-shadow 0.3s;
+}
+
+[data-resizing] .meeting-grid-tile {
+  transition:
     border-color 0.3s,
     box-shadow 0.3s;
 }
