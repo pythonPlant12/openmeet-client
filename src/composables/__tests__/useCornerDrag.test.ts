@@ -126,6 +126,24 @@ describe('useCornerDrag', () => {
     expect(onDragEnd).not.toHaveBeenCalled();
   });
 
+  it('forgets a press released off the picture, so a later move over it does not drag it', async () => {
+    const wrapper = mountDrag();
+    const picture = wrapper.get('[data-testid="picture"]');
+    // The document listeners attach once the picture is mounted.
+    await nextTick();
+
+    // The mini call shrinks from under the pointer while a press that closed its menu is held, so the release
+    // lands on the page.
+    picture.element.dispatchEvent(pointer('pointerdown', { clientX: 300, clientY: 560 }));
+    document.body.dispatchEvent(pointer('pointerup', { clientX: 300, clientY: 560 }));
+    picture.element.dispatchEvent(pointer('pointermove', { clientX: 380, clientY: 690, buttons: 0 }));
+    await flushPromises();
+
+    expect(picture.attributes('data-dragging')).toBe('false');
+    expect(picture.attributes('style') ?? '').not.toContain('translate');
+    expect(picture.attributes('data-corner')).toBe('bottom-right');
+  });
+
   it('keeps the corner for later drags', async () => {
     const wrapper = mountDrag();
     const picture = wrapper.get('[data-testid="picture"]');

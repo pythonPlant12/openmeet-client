@@ -54,8 +54,13 @@ const ActionMenuStub = {
     '<div data-actions :data-view-mode="viewMode"><button data-layout-speaker @click="$emit(\'set-view-mode\', \'speaker\')" /><button data-open-menu @click="$emit(\'open-change\', true)" /><button data-invite @click="$emit(\'invite\')" /></div>',
 };
 
-function mountMiniCall(participants: Participant[], props: Record<string, unknown> = {}, attach = false) {
-  return mount(MiniCall, {
+function mountMiniCall(
+  participants: Participant[],
+  props: Record<string, unknown> = {},
+  attach = false,
+  component: typeof MiniCall = MiniCall,
+) {
+  return mount(component, {
     ...(attach ? { attachTo: document.body } : {}),
     props: { participants, meetingId: 'room-1', inviteMode: 'enabled', ...props },
     global: {
@@ -257,19 +262,89 @@ describe('MiniCall', () => {
       const root = wrapper.get('[data-mini-call]');
       const view = wrapper.findComponent(MiniCallView);
 
-      view.vm.$emit('menu-space', { width: 260, height: 320 });
+      // Menus reaching 260 by 320 from the bottom right corner of the 1200 by 800 area.
+      view.vm.$emit('menu-bounds', { left: 940, top: 480, right: 1194, bottom: 794 });
       await nextTick();
       expect(root.attributes('style')).toContain('width: 260px');
       expect(root.attributes('style')).toContain('height: 320px');
       // No resizing while a menu holds the mini call open.
       expect(wrapper.find('[data-mini-call-resize]').exists()).toBe(false);
 
-      view.vm.$emit('menu-space', null);
+      view.vm.$emit('menu-bounds', null);
       await nextTick();
       expect(root.attributes('style')).not.toContain('height: 320px');
       expect(wrapper.find('[data-mini-call-resize]').exists()).toBe(true);
     } finally {
       vi.restoreAllMocks();
+    }
+  });
+
+  it('shrinks back to its own size, holding the call layout until it gets there', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1200,
+      height: 800,
+      right: 1200,
+      bottom: 800,
+      x: 0,
+      y: 0,
+    } as DOMRect);
+    // The mini call measures 288 by 192 in a 1200 by 800 area.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe(target: HTMLElement) {
+          const [width, height] = target.dataset.miniCall === undefined ? [1200, 800] : [288, 192];
+          const box = [{ inlineSize: width, blockSize: height }];
+          this.callback(
+            [{ target, contentRect: { width, height }, contentBoxSize: box, borderBoxSize: box } as never],
+            this as never,
+          );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      // A fresh module: earlier tests leave a remembered size, and this starts from the stylesheet's.
+      vi.resetModules();
+      const { default: FreshMiniCall } = await import('@/components/meeting-page/MiniCall.vue');
+      const wrapper = mountMiniCall([person('me', { isLocal: true }), person('ada')], {}, false, FreshMiniCall);
+      await nextTick();
+      const root = wrapper.get('[data-mini-call]');
+      const view = wrapper.findComponent({ name: 'MiniCallView' });
+      expect(root.attributes('style')).not.toContain('height:');
+      expect(view.props('holdLayout')).toBe(false);
+
+      // Menus reaching 500 by 320 from the bottom right corner.
+      view.vm.$emit('menu-bounds', { left: 700, top: 480, right: 1194, bottom: 794 });
+      await nextTick();
+      expect(root.attributes('style')).toContain('width: 500px');
+      expect(root.attributes('style')).toContain('height: 320px');
+      expect(view.props('holdLayout')).toBe(true);
+      // The controls stay where they were on the screen: the mini call grew 212px to the left of them.
+      expect(view.props('controlsStyle')).toMatchObject({ left: '212px', right: '0px', bottom: '0px' });
+
+      // Back to the size from before the menu, with the position worked out from that same size.
+      view.vm.$emit('menu-bounds', null);
+      await nextTick();
+      expect(root.attributes('style')).toContain('width: 288px');
+      expect(root.attributes('style')).toContain('height: 192px');
+      expect(root.attributes('style')).toContain('top: 608px');
+      expect(view.props('holdLayout')).toBe(true);
+
+      vi.advanceTimersByTime(200);
+      await nextTick();
+      expect(root.attributes('style')).not.toContain('height:');
+      expect(view.props('holdLayout')).toBe(false);
+      expect(view.props('controlsStyle')).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
     }
   });
 
@@ -371,4 +446,45 @@ describe('MiniCall', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('keeps a menu that just opened hidden while it grows to hold it, then shows it', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      // The menu reaches 400px up and left of the area's bottom right corner.
+      if (this.dataset.wrapper !== undefined) {
+        return { left: 800, top: 400, width: 240, height: 300, right: 1040, bottom: 700, x: 800, y: 400 } as DOMRect;
+      }
+      return { left: 0, top: 0, width: 1200, height: 800, right: 1200, bottom: 800, x: 0, y: 0 } as DOMRect;
+    });
+    try {
+      const wrapper = mountMiniCall([person('me', { isLocal: true }), person('ada')], {}, true);
+      await nextTick();
+      const root = wrapper.get('[data-mini-call]');
+      const menuWrapper = document.createElement('div');
+      menuWrapper.dataset.wrapper = '';
+      const menu = document.createElement('div');
+      menu.setAttribute('role', 'menu');
+      menu.dataset.state = 'open';
+      menuWrapper.append(menu);
+      wrapper.get('.mini-call-menus').element.append(menuWrapper);
+      await flushMutations();
+
+      // It grows from its corner (remembered from earlier tests) to the menu's far edge.
+      const reach = root.attributes('data-corner')!.endsWith('right') ? 1200 - 794 : 1046;
+      expect(root.attributes('style')).toContain(`width: ${reach}px`);
+      expect(menu.hasAttribute('data-mini-call-menu-pending')).toBe(true);
+
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await flushMutations();
+      expect(menu.hasAttribute('data-mini-call-menu-pending')).toBe(false);
+      wrapper.unmount();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
+
+async function flushMutations() {
+  await new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await nextTick();
+}
