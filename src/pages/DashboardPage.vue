@@ -2603,8 +2603,9 @@ async function startConversationCall(conversation: Conversation) {
     class="marketing-font w-full max-w-full overflow-hidden overscroll-none bg-harbor-app text-harbor-ink sm:px-5 sm:pb-3 sm:pt-0"
     :class="
       hasSelectedConversation
-        ? // Below lg an open chat fills the screen; tablets keep the floating top tabs, so it starts under them.
-          'fixed inset-0 h-[100dvh] sm:max-lg:!pt-[calc(var(--liquid-bar-height-sm)+1.5rem)] lg:static lg:h-full'
+        ? // Below lg an open chat fills the screen; tablets keep the floating top tabs, so it starts under them,
+          // level with the chat list (App.vue gives every workspace page the same 84px).
+          'fixed inset-0 h-[100dvh] sm:max-lg:!pt-[84px] lg:static lg:h-full'
         : 'h-full max-sm:[--sidebar-bottom-inset:calc(var(--liquid-bar-bottom)+var(--liquid-bar-height)+12px)]'
     "
   >
