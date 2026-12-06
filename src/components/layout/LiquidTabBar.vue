@@ -210,7 +210,6 @@ onUnmounted(() => {
             :animate="iconAnimates(item)"
             :animate-on-hover="supportsHover && !prefersReducedMotion"
             trigger-target="closest:.liquid-tab"
-            aria-hidden="true"
           />
         </span>
         <span class="liquid-tab-label">{{ item.label }}</span>

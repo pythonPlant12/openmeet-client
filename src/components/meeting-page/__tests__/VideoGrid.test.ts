@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
 
+import ParticipantTile from '@/components/meeting-page/ParticipantTile.vue';
 import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
+import { TILE_LONG_PRESS_MS } from '@/lib/meeting-layout';
 import type { Participant } from '@/xstate/machines/webrtc/types';
 
 const i18n = createI18n({
@@ -346,7 +348,7 @@ describe('VideoGrid tile interactions', () => {
     expect(wrapper.emitted('togglePin')).toEqual([['ada']]);
   });
 
-  it('reports a long-press on a tile to toggle the call controls, without pinning', () => {
+  it('does not pin on the tap that ends a long-press on a tile, which opens its menu', () => {
     phone();
     vi.useFakeTimers();
     const wrapper = mountGrid({ participants: people(3) });
@@ -354,24 +356,21 @@ describe('VideoGrid tile interactions', () => {
     vi.advanceTimersByTime(10);
 
     tile.element.dispatchEvent(pointer('pointerdown'));
-    vi.advanceTimersByTime(499);
-    expect(wrapper.emitted('longPress')).toBeUndefined();
-    vi.advanceTimersByTime(1);
-    expect(wrapper.emitted('longPress')).toHaveLength(1);
+    vi.advanceTimersByTime(TILE_LONG_PRESS_MS);
     tile.element.dispatchEvent(pointer('pointerup'));
     tile.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     vi.advanceTimersByTime(300);
     expect(wrapper.emitted('togglePin')).toBeUndefined();
   });
 
-  it('reports a long-press on the empty space around the tiles too', () => {
-    phone();
-    vi.useFakeTimers();
+  it('forwards the tile menu actions with the person they are about', () => {
+    desktop();
     const wrapper = mountGrid({ participants: people(3) });
-    vi.advanceTimersByTime(10);
-    canvas(wrapper).element.dispatchEvent(pointer('pointerdown'));
-    vi.advanceTimersByTime(500);
-    expect(wrapper.emitted('longPress')).toHaveLength(1);
+    const tile = wrapper.findAllComponents(ParticipantTile).find((t) => t.props('participant').id === 'ada')!;
+    tile.vm.$emit('muteForEveryone');
+    tile.vm.$emit('toggleMicrophone');
+    expect(wrapper.emitted('muteForEveryone')).toEqual([['ada']]);
+    expect(wrapper.emitted('toggleMicrophone')).toHaveLength(1);
   });
 
   it('does nothing on a tap on the empty space around the tiles', () => {
@@ -384,18 +383,6 @@ describe('VideoGrid tile interactions', () => {
     canvas(wrapper).element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     vi.advanceTimersByTime(300);
     expect(wrapper.emitted('togglePin')).toBeUndefined();
-    expect(wrapper.emitted('longPress')).toBeUndefined();
-  });
-
-  it('cancels a long-press when the finger moves', () => {
-    phone();
-    vi.useFakeTimers();
-    const wrapper = mountGrid({ participants: people(3) });
-    vi.advanceTimersByTime(10);
-    canvas(wrapper).element.dispatchEvent(pointer('pointerdown', { clientX: 0, clientY: 0 }));
-    canvas(wrapper).element.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 40 }));
-    vi.advanceTimersByTime(600);
-    expect(wrapper.emitted('longPress')).toBeUndefined();
   });
 
   it('reports a vertical swipe on the video area as the finger moves, but not a sideways one', () => {

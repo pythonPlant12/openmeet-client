@@ -11,6 +11,8 @@ const PHONE_LANDSCAPE_MAX_HEIGHT = 500;
 const PHONE_SPEAKER_FROM = 5;
 /** A grid page shows at most this many tiles; more tiles go on pages scrolled sideways. */
 export const PHONE_GRID_PAGE_SIZE = 4;
+/** A touch held this long on a tile is a long-press, which opens the tile's menu instead of pinning. */
+export const TILE_LONG_PRESS_MS = 500;
 
 export function callFormFactor(width: number, height: number): CallFormFactor {
   const portrait = height >= width;

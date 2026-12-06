@@ -2,7 +2,7 @@
 import { useElementSize, useEventListener, useIntervalFn } from '@vueuse/core';
 import { AlertTriangle, ChevronDown } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
-import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -20,7 +20,6 @@ import MeetingInviteDialog from '@/components/meeting-page/MeetingInviteDialog.v
 import MeetingPermissionSheet from '@/components/meeting-page/MeetingPermissionSheet.vue';
 import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
 import { Expand } from '@/components/ui/expand';
-import { menuIconMotionKey } from '@/components/ui/liquid-menu/motion';
 import { LoadingRipple } from '@/components/ui/loading';
 import { toast } from '@/components/ui/toast';
 import { useActiveSpeaker } from '@/composables/useActiveSpeaker';
@@ -53,8 +52,6 @@ import type { Participant } from '@/xstate/machines/webrtc/types';
 useFullscreenLock();
 
 const { t } = useI18n();
-// The call screen stays calm: menu icons don't move on hover or press.
-provide(menuIconMotionKey, false);
 const route = useRoute();
 const router = useRouter();
 const meetingId = computed(() => route.params.id as string);
@@ -94,6 +91,7 @@ const {
   joinRoom,
   leaveRoom: endCall,
   toggleParticipantAudio,
+  muteParticipant,
   toggleParticipantVideo,
   setCameraEnabled,
   sendChatMessage,
@@ -646,14 +644,21 @@ function handleCollapse() {
 
 // The call popout belongs to the signed-in active call (ActiveCallHost), like the mini call.
 const canPopOut = computed(() => isAuthenticated.value && popout.canPopOut);
-function handleTogglePopout() {
-  if (popout.isOpen.value) popout.close();
-  else void popout.open();
+// Like the float button, popping the call out collapses it and returns to the workspace; the popout shows it.
+async function handleTogglePopout() {
+  if (popout.isOpen.value) {
+    popout.close();
+    return;
+  }
+  await popout.open();
+  if (popout.isOpen.value) handleCollapse();
 }
-// The popout's microphone and camera buttons act on the call directly, so the controls here follow them.
+// The popout's microphone and camera buttons act on the call directly, so the controls here follow them. Someone
+// else can mute you for everyone at any time, so a mute always reaches the controls.
 watch(
   () => [localParticipant.value?.audioEnabled, localParticipant.value?.videoEnabled] as const,
   ([audioEnabled, videoEnabled]) => {
+    if (audioEnabled === false) isMuted.value = true;
     if (!popout.isOpen.value) return;
     if (audioEnabled !== undefined) isMuted.value = !audioEnabled;
     if (videoEnabled !== undefined) isVideoOff.value = !videoEnabled;
@@ -813,8 +818,8 @@ const handleToggleChat = () => {
 
 // Full screen works in grid and speaker view alike: only the media shows, on a near-black background, and on
 // desktop it also takes the whole display. The call controls (top bar, controls, and full name tags) hide after
-// 3 s without mouse movement on desktop in full screen, and on a long-press on the video area on a phone. Out of
-// full screen on desktop they stay.
+// 3 s without mouse movement on desktop in full screen, and on a swipe down on a phone. Out of full screen on
+// desktop they stay.
 const isFullscreen = ref(false);
 const callControls = useCallControlsVisibility(computed(() => !usesPhoneChrome.value && isFullscreen.value));
 const showsControls = callControls.shown;
@@ -890,11 +895,6 @@ async function flipCamera() {
   } finally {
     isFlippingCamera = false;
   }
-}
-
-function handleVideoLongPress() {
-  callControls.toggle();
-  playHaptic('selection');
 }
 
 function setFullscreen(fullscreen: boolean) {
@@ -1247,7 +1247,8 @@ const handleReconnect = () => {
           @toggle-pin="handleTogglePin"
           @show-grid="handleSetViewMode('grid')"
           @toggle-fullscreen="handleToggleFullscreen"
-          @long-press="handleVideoLongPress"
+          @toggle-microphone="handleToggleMute"
+          @mute-for-everyone="muteParticipant"
           @swipe="handleVideoSwipe"
         />
 

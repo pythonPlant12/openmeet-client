@@ -418,6 +418,18 @@ describe('ChatPane', () => {
     }
   });
 
+  it('asks for every Giphy preview in one batch, so they load a few at a time', async () => {
+    const gifResults = [
+      { id: 'gif-1', title: 'Wave', width: 320, height: 180 },
+      { id: 'gif-2', title: 'Hi', width: 200, height: 200 },
+    ];
+    const wrapper = mountPane({ conversation, gifResults });
+
+    await wrapper.get('textarea').setValue('/giphy wave');
+
+    expect(wrapper.emitted('load-gif-previews')).toEqual([[gifResults]]);
+  });
+
   it('lifts the selected message and draws quotes without a coloured edge', async () => {
     const wrapper = mountPane({ conversation, messages: [message, reply] });
     const [first] = wrapper.findAllComponents({ name: 'ChatMessage' });

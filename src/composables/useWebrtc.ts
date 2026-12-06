@@ -107,6 +107,10 @@ export function useWebrtc() {
     webrtcActor.send({ type: 'TOGGLE_AUDIO', participantId, enabled });
   };
 
+  const muteParticipant = (participantId: string) => {
+    webrtcActor.send({ type: 'MUTE_PARTICIPANT', participantId });
+  };
+
   const toggleParticipantVideo = (participantId: string, enabled: boolean) => {
     webrtcActor.send({ type: 'TOGGLE_VIDEO', participantId, enabled });
   };
@@ -186,6 +190,7 @@ export function useWebrtc() {
     collapse,
     expand,
     toggleParticipantAudio,
+    muteParticipant,
     toggleParticipantVideo,
     sendChatMessage,
     sendChatReaction,

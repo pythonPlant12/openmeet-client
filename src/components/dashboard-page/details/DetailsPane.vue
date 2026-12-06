@@ -169,7 +169,7 @@ defineExpose({
           </button>
           <!-- The menu anchors to the card; this trigger only positions it, so left clicks still reach the card. -->
           <DropdownMenuTrigger as-child>
-            <span aria-hidden="true" tabindex="-1" class="pointer-events-none absolute inset-0" />
+            <span tabindex="-1" class="pointer-events-none absolute inset-0" />
           </DropdownMenuTrigger>
         </div>
         <AccountMenuContent

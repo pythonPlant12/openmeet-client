@@ -208,7 +208,7 @@ onBeforeUnmount(clearLongPress);
   <div
     class="flex min-h-0 flex-col overflow-hidden transition-[flex-grow,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
     :class="expanded ? 'flex-1 opacity-100' : 'pointer-events-none flex-none basis-0 opacity-0'"
-    :aria-hidden="!expanded"
+    :inert="!expanded || undefined"
   >
     <!-- On phones the workspace tabs float over the list, so its end scrolls clear of them. -->
     <div

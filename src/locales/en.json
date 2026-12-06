@@ -487,7 +487,12 @@
       "connecting": "Connecting…",
       "muted": "Muted",
       "expand": "Show {name} full screen",
-      "selfView": "Your view. Drag it to any corner."
+      "selfView": "Your view. Drag it to any corner.",
+      "volume": "Volume",
+      "muteForMe": "Mute for me",
+      "unmuteForMe": "Unmute for me",
+      "muteForEveryone": "Mute for everyone",
+      "mutedYou": "{name} muted you"
     },
     "actions": {
       "open": "Open meeting actions",

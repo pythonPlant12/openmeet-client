@@ -100,7 +100,7 @@ watch(
       <DialogHeader v-if="shown">
         <DialogTitle class="truncate pr-6">{{ meetingTitle(shown.participants, shown.participantCount) }}</DialogTitle>
         <DialogDescription class="flex items-center gap-1.5 text-harbor-muted" data-call-detail-type>
-          <component :is="meetingType(shown).icon" class="size-3.5 shrink-0" aria-hidden="true" />{{
+          <component :is="meetingType(shown).icon" class="size-3.5 shrink-0" />{{
             meetingType(shown).label
           }}
           · {{ formatDateTime(shown.startedAt) }}
@@ -128,7 +128,7 @@ watch(
                 >{{ formatTime(shown.startedAt) }} – {{ formatTime(shown.endedAt) }}</template
               >
               <span v-else class="inline-flex items-center gap-1.5 text-harbor-accent-hover"
-                ><span class="size-2 rounded-full bg-[#2DA58F]" aria-hidden="true" />Live</span
+                ><span class="size-2 rounded-full bg-[#2DA58F]" />Live</span
               >
             </dd>
           </div>

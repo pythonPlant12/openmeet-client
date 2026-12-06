@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue';
 
+import { useParticipantAudio } from '@/composables/useParticipantAudio';
 import type { Participant } from '@/xstate/machines/webrtc/types';
 
 // Everyone's audio, apart from the tiles: each other person, and each screen share with sound, plays from a hidden
 // audio element, so hiding a tile, scrolling it off a grid page or out of the strip, or collapsing the strip
 // never silences anyone. The tiles' own videos stay muted. A muted person sends no sound, so their element
-// plays silence.
+// plays silence. Each element plays at the volume you set for that person in their tile's menu.
 const props = defineProps<{ participants: readonly Participant[] }>();
+const { audioOf } = useParticipantAudio();
 
 const sources = computed(() =>
   props.participants.flatMap((participant) =>
@@ -51,6 +53,8 @@ onBeforeUnmount(() => {
       :key="source.id"
       :ref="(element) => attach(element, source.stream)"
       autoplay
+      :volume="audioOf(source.id).volume"
+      :muted="audioOf(source.id).muted"
       :data-participant-id="source.id"
     />
   </div>

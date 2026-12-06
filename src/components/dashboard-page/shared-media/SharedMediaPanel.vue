@@ -254,7 +254,7 @@ useResizeObserver(tablist, moveThumb);
     </p>
     <template v-else>
       <!-- The tabs stay in reach while a long grid or list scrolls in the dialog. -->
-      <div class="sticky top-0 z-10 -mx-1 overflow-x-auto bg-harbor-surface px-1 py-1 [scrollbar-width:none]">
+      <div class="sticky top-0 z-10 -mx-1 overflow-x-auto bg-harbor-surface px-1 py-1 [scrollbar-width:none]" data-no-swipe>
         <div
           ref="tablist"
           role="tablist"
@@ -265,7 +265,6 @@ useResizeObserver(tablist, moveThumb);
           <span
             class="pointer-events-none absolute inset-y-1 rounded-full bg-white shadow-harbor-soft transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
             :style="{ left: `${thumb.left}px`, width: `${thumb.width}px` }"
-            aria-hidden="true"
           />
           <button
             v-for="tab in visibleTabs"
@@ -328,7 +327,6 @@ useResizeObserver(tablist, moveThumb);
             <span
               v-if="isVideo(attachment)"
               class="absolute bottom-1.5 left-1.5 flex size-7 items-center justify-center rounded-full bg-harbor-ink/45 text-white backdrop-blur-sm"
-              aria-hidden="true"
               ><Play class="ml-0.5 size-3.5 fill-current"
             /></span>
           </button>
@@ -402,7 +400,7 @@ useResizeObserver(tablist, moveThumb);
             Retry loading
           </button>
         </div>
-        <div ref="sentinel" class="h-px" aria-hidden="true" />
+        <div ref="sentinel" class="h-px" />
       </div>
     </template>
 

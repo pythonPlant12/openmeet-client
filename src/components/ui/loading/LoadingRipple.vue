@@ -37,7 +37,6 @@ const sizeClasses = {
       <motion.span
         v-for="delay in rippleDelays"
         :key="delay"
-        aria-hidden="true"
         class="absolute inset-0 block rounded-full border-2 border-current will-change-transform"
         :initial="{ scale: 0.2, opacity: 0 }"
         :animate="{ scale: [0.2, 1], opacity: [0, 0.7, 0] }"

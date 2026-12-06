@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
 import ParticipantTile from '@/components/meeting-page/ParticipantTile.vue';
+import { useParticipantAudio } from '@/composables/useParticipantAudio';
 import { setLocalCameraFacing } from '@/lib/camera-facing';
 import type { UserStatus } from '@/services/social-api';
 
@@ -162,6 +163,10 @@ describe('ParticipantTile interactions', () => {
             options: 'Options for {name}',
             showName: 'Show name',
             hideName: 'Hide name',
+            volume: 'Volume',
+            muteForMe: 'Mute for me',
+            unmuteForMe: 'Unmute for me',
+            muteForEveryone: 'Mute for everyone',
           },
         },
       },
@@ -202,7 +207,12 @@ describe('ParticipantTile interactions', () => {
   it('offers pin and full screen from the tile options', async () => {
     const tile = mountInteractive();
     const items = await openOptions(tile);
-    expect(items.map((item) => item.textContent?.trim())).toEqual(['Pin Ada Lovelace', 'Full screen']);
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      'Pin Ada Lovelace',
+      'Full screen',
+      'Mute for me',
+      'Mute for everyone',
+    ]);
 
     items[0]!.click();
     await flushPromises();
@@ -216,7 +226,7 @@ describe('ParticipantTile interactions', () => {
   it('offers unpin and leaving full screen for the pinned full screen tile', async () => {
     const tile = mountInteractive({ isExpanded: true, isFullscreen: true });
     const labels = (await openOptions(tile)).map((item) => item.textContent?.trim());
-    expect(labels).toEqual(['Unpin Ada Lovelace', 'Exit full screen']);
+    expect(labels.slice(0, 2)).toEqual(['Unpin Ada Lovelace', 'Exit full screen']);
   });
 
   it('offers the name toggle on tiles that hide the name', async () => {
@@ -236,8 +246,50 @@ describe('ParticipantTile interactions', () => {
     await tile.get('[data-participant-name-tag]').trigger('click');
     await flushPromises();
     const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(items.map((item) => item.textContent?.trim())).toEqual(['Pin Ada Lovelace', 'Full screen']);
+    expect(items.map((item) => item.textContent?.trim())).toContain('Pin Ada Lovelace');
     expect(tile.emitted('click')).toBeUndefined();
+  });
+
+  it('opens the same menu from a right-click on the tile', async () => {
+    const tile = mountInteractive();
+    await tile.get('[data-participant-surface]').trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await flushPromises();
+    const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      'Pin Ada Lovelace',
+      'Full screen',
+      'Mute for me',
+      'Mute for everyone',
+    ]);
+  });
+
+  it('mutes another person for you only and keeps the menu open, with their volume beside it', async () => {
+    const tile = mountInteractive({ participant: { ...participant, id: 'p-listen' } });
+    await openOptions(tile);
+    expect(document.body.querySelector('[data-input-volume]')?.getAttribute('aria-label')).toBe('Volume');
+
+    document.body.querySelector<HTMLElement>('[data-participant-listening]')!.click();
+    await flushPromises();
+    expect(useParticipantAudio().audioOf('p-listen').muted).toBe(true);
+    expect(document.body.querySelector('[data-participant-listening]')?.textContent?.trim()).toBe('Unmute for me');
+  });
+
+  it('mutes another person for everyone', async () => {
+    const tile = mountInteractive();
+    await openOptions(tile);
+    document.body.querySelector<HTMLElement>('[data-participant-mute-everyone]')!.click();
+    await flushPromises();
+    expect(tile.emitted('muteForEveryone')).toHaveLength(1);
+  });
+
+  it.each([
+    ['whose microphone is off', { audioEnabled: false }],
+    ['who is a screen share', { screenShareOf: 'p-2' }],
+  ])('offers no mute for everyone for a person %s', async (_, change) => {
+    const labels = (await openOptions(mountInteractive({ participant: { ...participant, ...change } }))).map(
+      (item) => item.textContent?.trim(),
+    );
+    expect(labels).not.toContain('Mute for everyone');
   });
 
   it('shows a plain name tag that opens nothing when the tile has no actions', () => {

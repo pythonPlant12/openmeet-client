@@ -1,5 +1,5 @@
 import { useEventListener, useMediaQuery } from '@vueuse/core';
-import { computed, nextTick, ref, type Ref } from 'vue';
+import { type Ref, computed, nextTick, ref } from 'vue';
 
 import { type Corner, nearestCorner } from '@/lib/meeting-layout';
 

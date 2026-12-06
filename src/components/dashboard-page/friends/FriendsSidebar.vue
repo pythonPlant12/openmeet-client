@@ -255,7 +255,7 @@ onBeforeUnmount(clearLongPress);
     <div
       class="flex min-h-0 flex-1 flex-col overflow-hidden"
       :class="expanded ? 'opacity-100' : 'pointer-events-none h-0 flex-none opacity-0'"
-      :aria-hidden="!expanded"
+      :inert="!expanded || undefined"
     >
       <!-- On phones the workspace tabs float over the list, so its end scrolls clear of them. -->
       <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(0.75rem+var(--sidebar-bottom-inset,0px))] pt-1">
@@ -326,7 +326,7 @@ onBeforeUnmount(clearLongPress);
                   <LoadingRipple class="size-5 text-harbor-icon" />
                   <span class="sr-only">Loading more groups</span>
                 </div>
-                <div ref="groupResultsEnd" class="h-px" aria-hidden="true" />
+                <div ref="groupResultsEnd" class="h-px" />
               </template>
             </template>
           </template>

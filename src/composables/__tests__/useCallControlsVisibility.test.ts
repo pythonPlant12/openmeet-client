@@ -73,36 +73,22 @@ describe('useCallControlsVisibility', () => {
   });
 
   describe('on a phone', () => {
-    it('keeps the controls until a long-press, with no automatic hiding', () => {
+    it('keeps the controls, with no automatic hiding', () => {
       const { shown } = setUp(false);
       vi.advanceTimersByTime(AUTO_HIDE_MS * 10);
       expect(shown.value).toBe(true);
     });
 
-    it('hides and shows the controls on each long-press', () => {
-      const { shown, toggle } = setUp(false);
-      toggle();
-      expect(shown.value).toBe(false);
+    it('keeps hidden controls hidden, with no automatic showing', () => {
+      const { shown, hide } = setUp(false);
+      hide();
       vi.advanceTimersByTime(AUTO_HIDE_MS * 2);
       expect(shown.value).toBe(false);
-      toggle();
-      expect(shown.value).toBe(true);
-    });
-
-    it.each([
-      ['the chat', '<div class="harbor-chat-panel" data-state="open"></div>'],
-      ['the drag-up panel', '<div data-call-phone-controls data-state="open"></div>'],
-      ['a sheet', '<div role="dialog"></div>'],
-    ])('keeps the controls on a long-press while %s is open', (_, html) => {
-      const { shown, toggle } = setUp(false);
-      document.body.innerHTML = html;
-      toggle();
-      expect(shown.value).toBe(true);
     });
 
     it('ignores mouse movement', () => {
-      const { shown, toggle } = setUp(false);
-      toggle();
+      const { shown, hide } = setUp(false);
+      hide();
       mouseMove();
       expect(shown.value).toBe(false);
     });

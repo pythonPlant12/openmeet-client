@@ -19,12 +19,14 @@ import { LoadingRipple } from '@/components/ui/loading';
 import { toast } from '@/components/ui/toast/store';
 import { useAuth } from '@/composables/useAuth';
 import { useFullAvatar } from '@/composables/useFullAvatar';
+import { useSwipeBack } from '@/composables/useSwipeBack';
 import { USER_STATUS_OPTIONS } from '@/config/user-status.config';
 import { hasNativeMediaPicker, pickNativeMedia } from '@/services/media-picker';
 import { type UserStatus, socialApi } from '@/services/social-api';
 import { AuthEventType } from '@/xstate/machines/auth/types';
 
 const router = useRouter();
+const swipeBack = useSwipeBack({ onBack: () => router.push('/dashboard') });
 const { t } = useI18n();
 const { accessToken, currentUser, isAuthenticated, isCheckingSession, send } = useAuth();
 
@@ -279,7 +281,8 @@ onBeforeUnmount(() => {
 
 <template>
   <main
-    class="marketing-font relative h-[calc(100dvh-84px)] overflow-y-auto overscroll-contain bg-white text-harbor-ink"
+    v-bind="swipeBack"
+    class="marketing-font relative h-[calc(100dvh-84px)] touch-pan-y overflow-y-auto overscroll-contain bg-white text-harbor-ink"
   >
     <div v-if="isCheckingSession" class="flex min-h-[calc(100dvh-132px)] items-center justify-center">
       <LoadingRipple class="size-8 text-harbor-icon" />

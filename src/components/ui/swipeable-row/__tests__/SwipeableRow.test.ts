@@ -113,6 +113,15 @@ describe('SwipeableRow', () => {
     expect(wrapper.findComponent(SwipeableRow).emitted('dragging')).toBeUndefined();
   });
 
+  it('claims rightward drags only while it has leading actions or is open', async () => {
+    const plain = mountRow({ leadingWidth: 0, fullSwipeLeading: false });
+    expect(plain.get('[data-swipeable-row]').attributes('data-claims-swipe-right')).toBeUndefined();
+    await swipe(plain, -60);
+    expect(plain.get('[data-swipeable-row]').attributes('data-claims-swipe-right')).toBe('true');
+
+    expect(mountRow().get('[data-swipeable-row]').attributes('data-claims-swipe-right')).toBe('true');
+  });
+
   it('hides closed action panes completely, so no sliver shows at the row edges', () => {
     const wrapper = mountRow();
 
@@ -126,7 +135,7 @@ describe('SwipeableRow', () => {
     await swipe(wrapper, 60);
 
     expect(contentOffset(wrapper)).toBe('translate3d(80px, 0, 0)');
-    expect(wrapper.get('[data-swipe-pane="leading"]').attributes('aria-hidden')).toBe('false');
+    expect(wrapper.get('[data-swipe-pane="leading"]').attributes('inert')).toBeUndefined();
     expect(wrapper.emitted('full-swipe-leading')).toBeUndefined();
   });
 

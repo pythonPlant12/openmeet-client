@@ -114,7 +114,7 @@ const emit = defineEmits<{
   (event: 'react', message: ConversationMessage, emoji: string): void;
   (event: 'load-group-members'): void;
   (event: 'search-gifs', query: string): void;
-  (event: 'load-gif-preview', gif: GifSearchResult): void;
+  (event: 'load-gif-previews', gifs: GifSearchResult[]): void;
   (event: 'select-gif', gif: GifSearchResult): void;
 }>();
 const content = defineModel<string>('content', { required: true });
@@ -698,7 +698,7 @@ watch(
 watch(
   [gifPickerOpen, () => props.gifResults],
   ([open, results]) => {
-    if (open) results.forEach((gif) => emit('load-gif-preview', gif));
+    if (open && results.length) emit('load-gif-previews', results);
   },
   { immediate: true },
 );
@@ -1091,7 +1091,6 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
             aria-autocomplete="list"
             aria-label="Message"
             class="max-h-32 min-h-[2.625rem] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 pr-1 text-[0.9375rem] leading-[1.375rem] text-harbor-ink [field-sizing:content] placeholder:text-harbor-muted focus-visible:outline-none"
-            :aria-hidden="voiceRecorderActive || undefined"
             @input="updateComposerCaret"
             @click="updateComposerCaret"
             @keyup="updateComposerCaret"

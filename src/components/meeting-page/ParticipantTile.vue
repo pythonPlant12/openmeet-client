@@ -1,22 +1,18 @@
 <script setup lang="ts">
-import { MaximizeAnimated, MinimizeAnimated, PinAnimated, PinOffAnimated } from '@respeak/lucide-motion-vue';
 import { useElementBounding, useWindowSize } from '@vueuse/core';
-import { Eye, EyeOff, MonitorUp } from 'lucide-vue-next';
+import { MonitorUp } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ParticipantMenuItems from '@/components/meeting-page/ParticipantMenuItems.vue';
 import ParticipantNameTag from '@/components/meeting-page/ParticipantNameTag.vue';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import LiquidMenuIcon from '@/components/ui/liquid-menu/LiquidMenuIcon.vue';
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { LoadingRipple } from '@/components/ui/loading';
 import { useElementVisibility } from '@/composables/useOwnWindowObservers';
 import { userStatusOption } from '@/config/user-status.config';
 import { localCameraMirrored } from '@/lib/camera-facing';
+import { TILE_LONG_PRESS_MS } from '@/lib/meeting-layout';
 import type { UserStatus } from '@/services/social-api';
 import type { Participant } from '@/xstate/machines/webrtc/types';
 
@@ -39,7 +35,10 @@ interface Props {
   dark?: boolean;
   /** Full screen's main tile runs edge to edge, without corners, border, or shadow. */
   bleed?: boolean;
-  /** The name tag opens a menu with pin, full screen, and the participant's options. */
+  /**
+   * The name tag, and a right-click or long-press on the tile, open a menu with pin, full screen, and the
+   * participant's sound.
+   */
   showActions?: boolean;
   /** This tile is the one shown in full screen, so its menu offers to leave full screen. */
   isFullscreen?: boolean;
@@ -88,6 +87,9 @@ const emit = defineEmits<{
   (e: 'togglePin'): void;
   (e: 'toggleFullscreen'): void;
   (e: 'toggleName'): void;
+  /** Your own tile's menu turns your microphone on or off. */
+  (e: 'toggleMicrophone'): void;
+  (e: 'muteForEveryone'): void;
 }>();
 
 // The tile shrinks slightly while pressed, so a touch visibly lands; pointer events work on every platform.
@@ -191,6 +193,20 @@ const statusLabel = computed(() =>
   props.status === 'offline' ? t('meeting.participant.offline') : (statusOption.value?.label ?? ''),
 );
 const isCompact = computed(() => props.size === 'sidebar' || props.size === 'mobile');
+const menuProps = computed(() => ({
+  participant: props.participant,
+  isExpanded: props.isExpanded,
+  isFullscreen: props.isFullscreen,
+  nameToggle: props.nameToggle,
+  showNameTag: props.showNameTag,
+}));
+const menuListeners = {
+  togglePin: () => emit('togglePin'),
+  toggleFullscreen: () => emit('toggleFullscreen'),
+  toggleName: () => emit('toggleName'),
+  toggleMicrophone: () => emit('toggleMicrophone'),
+  muteForEveryone: () => emit('muteForEveryone'),
+};
 // What sits inside the tile's 2px border is rounded to the border's inner curve, so the speaking border hugs the
 // video with no gap at the corners. Phone webviews do not always clip a video to its parent's corners, so the
 // video and the layers over it carry the curve themselves.
@@ -270,105 +286,113 @@ onMounted(async () => {
     :data-speaking="speaking"
     :data-pressed="pressed || undefined"
   >
-    <component
-      :is="interactive ? 'button' : 'div'"
-      :type="interactive ? 'button' : undefined"
-      :class="[
-        'relative size-full overflow-hidden text-left transition-[border-color,box-shadow,transform] duration-300',
-        bleed ? 'rounded-none border-0' : 'rounded-[1.4rem] border-2 shadow-[0_16px_40px_rgba(16,47,53,0.12)]',
-        surfaceClass,
-        speaking
-          ? 'border-harbor-accent ring-[3px] ring-harbor-accent/25'
-          : dark
-            ? 'border-transparent'
-            : 'border-harbor-line',
-        interactive
-          ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-faint'
-          : '',
-        pressed ? 'scale-[0.97] duration-100' : '',
-      ]"
-      :style="outerRadiusStyle"
-      data-participant-surface
-      :aria-label="
-        interactive
-          ? t(isExpanded ? 'meeting.participant.unpin' : 'meeting.participant.pin', { name: participant.name })
-          : undefined
-      "
-      :aria-pressed="interactive ? isExpanded : undefined"
-      @pointerdown="pressed = interactive"
-      @pointerup="pressed = false"
-      @pointercancel="pressed = false"
-      @pointerleave="pressed = false"
-      @click="interactive && emit('click')"
-    >
-      <!-- The camera, hidden while it is off. Muted: everyone's audio plays from CallAudio. -->
-      <video
-        v-if="participant.stream"
-        ref="videoRef"
-        data-testid="participant-video"
-        :data-participant-id="participant.id"
-        :data-participant-local="participant.isLocal"
-        autoplay
-        playsinline
-        :muted="true"
-        @loadedmetadata="
-          reportAspect();
-          playAttachedVideo();
-        "
-        @canplay="playAttachedVideo"
-        @loadeddata="markVideoFrames"
-        @playing="markVideoFrames"
-        @resize="markVideoFrames"
-        :class="[
-          'w-full h-full',
-          innerRadiusClass,
-          surfaceClass,
-          objectFitClass,
-          { hidden: !showsVideo, '-scale-x-100': isMirrored },
-        ]"
-        :style="innerRadiusStyle"
-      />
-
-      <!-- Avatar (shown when no stream or video disabled) -->
-      <div
-        v-if="!participant.stream || !showsVideo"
-        data-participant-avatar
-        class="absolute inset-0 flex items-center justify-center"
-        :class="[surfaceClass, innerRadiusClass]"
-        :style="innerRadiusStyle"
-      >
-        <div
+    <ContextMenu :press-open-delay="TILE_LONG_PRESS_MS">
+      <ContextMenuTrigger as-child :disabled="!showActions">
+        <component
+          :is="interactive ? 'button' : 'div'"
+          :type="interactive ? 'button' : undefined"
           :class="[
-            'flex items-center justify-center overflow-hidden rounded-full bg-harbor-accent font-bold text-harbor-app shadow-[0_8px_24px_rgba(16,47,53,0.25)]',
-            size === 'sidebar' || size === 'mobile' ? 'w-12 h-12 text-xl' : 'w-28 h-28 text-4xl',
+            'relative size-full overflow-hidden text-left transition-[border-color,box-shadow,transform] duration-300',
+            bleed ? 'rounded-none border-0' : 'rounded-[1.4rem] border-2 shadow-[0_16px_40px_rgba(16,47,53,0.12)]',
+            surfaceClass,
+            speaking
+              ? 'border-harbor-accent ring-[3px] ring-harbor-accent/25'
+              : dark
+                ? 'border-transparent'
+                : 'border-harbor-line',
+            interactive
+              ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-faint'
+              : '',
+            pressed ? 'scale-[0.97] duration-100' : '',
           ]"
+          :style="outerRadiusStyle"
+          data-participant-surface
+          :aria-label="
+            interactive
+              ? t(isExpanded ? 'meeting.participant.unpin' : 'meeting.participant.pin', { name: participant.name })
+              : undefined
+          "
+          :aria-pressed="interactive ? isExpanded : undefined"
+          @pointerdown="pressed = interactive"
+          @pointerup="pressed = false"
+          @pointercancel="pressed = false"
+          @pointerleave="pressed = false"
+          @click="interactive && emit('click')"
         >
-          <MonitorUp v-if="isScreen" :class="size === 'sidebar' || size === 'mobile' ? 'size-5' : 'size-10'" />
-          <img v-else-if="avatarUrl" :src="avatarUrl" alt="" class="size-full object-cover" />
-          <template v-else>{{ initials }}</template>
-        </div>
-      </div>
+          <!-- The camera, hidden while it is off. Muted: everyone's audio plays from CallAudio. -->
+          <video
+            v-if="participant.stream"
+            ref="videoRef"
+            data-testid="participant-video"
+            :data-participant-id="participant.id"
+            :data-participant-local="participant.isLocal"
+            autoplay
+            playsinline
+            :muted="true"
+            @loadedmetadata="
+              reportAspect();
+              playAttachedVideo();
+            "
+            @canplay="playAttachedVideo"
+            @loadeddata="markVideoFrames"
+            @playing="markVideoFrames"
+            @resize="markVideoFrames"
+            :class="[
+              'w-full h-full',
+              innerRadiusClass,
+              surfaceClass,
+              objectFitClass,
+              { hidden: !showsVideo, '-scale-x-100': isMirrored },
+            ]"
+            :style="innerRadiusStyle"
+          />
 
-      <!-- Media loading: shown until a remote camera renders its first frame -->
-      <div
-        v-if="isMediaLoading"
-        data-participant-loading
-        class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-harbor-accent backdrop-blur-[2px]"
-        :class="[dark ? 'bg-[#161C1E]/70' : 'bg-harbor-line/70', innerRadiusClass]"
-        :style="innerRadiusStyle"
-        role="status"
-      >
-        <LoadingRipple :size="isCompact ? 'sm' : 'lg'" />
-        <span v-if="!isCompact" class="text-sm font-semibold text-harbor-ink-soft">{{
-          t('meeting.participant.connecting')
-        }}</span>
-        <span v-else class="sr-only">{{ t('meeting.participant.connecting') }}</span>
-      </div>
-    </component>
+          <!-- Avatar (shown when no stream or video disabled) -->
+          <div
+            v-if="!participant.stream || !showsVideo"
+            data-participant-avatar
+            class="absolute inset-0 flex items-center justify-center"
+            :class="[surfaceClass, innerRadiusClass]"
+            :style="innerRadiusStyle"
+          >
+            <div
+              :class="[
+                'flex items-center justify-center overflow-hidden rounded-full bg-harbor-accent font-bold text-harbor-app shadow-[0_8px_24px_rgba(16,47,53,0.25)]',
+                size === 'sidebar' || size === 'mobile' ? 'w-12 h-12 text-xl' : 'w-28 h-28 text-4xl',
+              ]"
+            >
+              <MonitorUp v-if="isScreen" :class="size === 'sidebar' || size === 'mobile' ? 'size-5' : 'size-10'" />
+              <img v-else-if="avatarUrl" :src="avatarUrl" alt="" class="size-full object-cover" />
+              <template v-else>{{ initials }}</template>
+            </div>
+          </div>
+
+          <!-- Media loading: shown until a remote camera renders its first frame -->
+          <div
+            v-if="isMediaLoading"
+            data-participant-loading
+            class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-harbor-accent backdrop-blur-[2px]"
+            :class="[dark ? 'bg-[#161C1E]/70' : 'bg-harbor-line/70', innerRadiusClass]"
+            :style="innerRadiusStyle"
+            role="status"
+          >
+            <LoadingRipple :size="isCompact ? 'sm' : 'lg'" />
+            <span v-if="!isCompact" class="text-sm font-semibold text-harbor-ink-soft">{{
+              t('meeting.participant.connecting')
+            }}</span>
+            <span v-else class="sr-only">{{ t('meeting.participant.connecting') }}</span>
+          </div>
+        </component>
+      </ContextMenuTrigger>
+      <ContextMenuContent v-if="showActions" class="w-60 max-w-[calc(100vw-1.5rem)]">
+        <ParticipantMenuItems context v-bind="menuProps" v-on="menuListeners" />
+      </ContextMenuContent>
+    </ContextMenu>
 
     <ParticipantNameTag v-if="showsNameTag && !showActions" v-bind="nameTagProps" :style="nameTagStyle" />
 
-    <!-- Per-person actions open from the name tag; tiles carry no other buttons. -->
+    <!-- Per-person actions open from the name tag, or from a right-click or long-press on the tile; tiles carry no
+             other buttons. -->
     <DropdownMenu v-if="showActions" v-model:open="isOptionsOpen" :modal="false">
       <DropdownMenuTrigger as-child>
         <ParticipantNameTag
@@ -381,22 +405,7 @@ onMounted(async () => {
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" :side-offset="6" class="w-60 max-w-[calc(100vw-1.5rem)]">
-        <DropdownMenuItem @select="emit('togglePin')">
-          <LiquidMenuIcon v-if="isExpanded" :animated="PinOffAnimated" />
-          <LiquidMenuIcon v-else :animated="PinAnimated" />
-          <span class="min-w-0 flex-1 truncate">{{
-            t(isExpanded ? 'meeting.participant.unpin' : 'meeting.participant.pin', { name: participant.name })
-          }}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem @select="emit('toggleFullscreen')">
-          <LiquidMenuIcon v-if="isFullscreen" :animated="MinimizeAnimated" />
-          <LiquidMenuIcon v-else :animated="MaximizeAnimated" />
-          {{ t(isFullscreen ? 'meeting.actions.exitFullscreen' : 'meeting.actions.fullscreen') }}
-        </DropdownMenuItem>
-        <DropdownMenuItem v-if="nameToggle" @select="emit('toggleName')">
-          <LiquidMenuIcon :fallback="showNameTag ? EyeOff : Eye" />
-          {{ t(showNameTag ? 'meeting.participant.hideName' : 'meeting.participant.showName') }}
-        </DropdownMenuItem>
+        <ParticipantMenuItems v-bind="menuProps" v-on="menuListeners" />
       </DropdownMenuContent>
     </DropdownMenu>
   </div>

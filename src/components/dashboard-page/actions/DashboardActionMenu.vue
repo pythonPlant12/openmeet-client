@@ -76,7 +76,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
         class="min-h-11 cursor-pointer rounded-xl px-3 py-2.5 font-semibold text-harbor-accent focus:bg-harbor-hover focus:text-harbor-accent-hover"
         @select="emit('createMeeting')"
       >
-        <Video class="size-4" aria-hidden="true" />
+        <Video class="size-4" />
         {{ t('dashboard.newMeeting') }}
       </component>
 
@@ -86,7 +86,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
       </component>
 
       <component :is="MenuItem" v-if="isLoading" disabled class="min-h-11 rounded-xl px-3 py-2.5 text-harbor-muted">
-        <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+        <LoaderCircle class="size-4 animate-spin" />
         {{ t('dashboard.actions.loadingFriends') }}
       </component>
       <component
@@ -95,7 +95,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
         disabled
         class="min-h-11 rounded-xl px-3 py-2.5 text-harbor-muted"
       >
-        <Users class="size-4" aria-hidden="true" />
+        <Users class="size-4" />
         {{ t('dashboard.noFriends') }}
       </component>
       <component
@@ -111,11 +111,10 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
         <span
           class="size-2.5 shrink-0 rounded-full ring-2 ring-white"
           :class="friend.isOnline ? 'bg-[#29A899]' : 'bg-harbor-waveform'"
-          aria-hidden="true"
         />
         <span class="min-w-0 flex-1 truncate">{{ friend.name }}</span>
-        <LoaderCircle v-if="callingFriendId === friend.id" class="size-4 animate-spin" aria-hidden="true" />
-        <PhoneCall v-else class="size-4 text-harbor-accent" aria-hidden="true" />
+        <LoaderCircle v-if="callingFriendId === friend.id" class="size-4 animate-spin" />
+        <PhoneCall v-else class="size-4 text-harbor-accent" />
         <span class="sr-only">
           {{ friend.isOnline ? t('dashboard.online') : t('dashboard.offline') }}
         </span>
@@ -128,7 +127,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
         class="min-h-11 cursor-pointer rounded-xl px-3 py-2.5 font-semibold text-harbor-danger focus:bg-harbor-danger-soft focus:text-harbor-danger-strong"
       >
         <a :href="reportUrl" target="_blank" rel="noreferrer">
-          <Bug class="size-4" aria-hidden="true" />
+          <Bug class="size-4" />
           {{ t('dashboard.actions.reportBug') }}
         </a>
       </component>

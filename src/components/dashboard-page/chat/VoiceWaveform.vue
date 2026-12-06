@@ -156,7 +156,6 @@ function onKeydown(event: KeyboardEvent) {
     <span
       v-if="seekable || playing"
       data-voice-thumb
-      aria-hidden="true"
       class="pointer-events-none absolute top-1/2 z-10 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-150 ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-125"
       :class="[playedClass, { 'scale-125': dragProgress !== null }]"
       :style="{ left: `${Math.min(100, Math.max(0, shownProgress * 100))}%` }"

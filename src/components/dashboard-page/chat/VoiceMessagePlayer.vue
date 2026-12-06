@@ -91,7 +91,6 @@ function togglePlayback() {
       <span
         v-else-if="!url"
         class="flex size-9 items-center justify-center rounded-full border-2 border-current"
-        aria-hidden="true"
         ><ArrowDown class="size-[1.125rem]" :stroke-width="2.5"
       /></span>
       <Pause v-else-if="playback.playing.value" class="size-6 fill-current" />
@@ -119,7 +118,7 @@ function togglePlayback() {
         <time v-if="sentAt && formatTime" :datetime="sentAt" class="shrink-0">{{ formatTime(sentAt) }}</time>
       </p>
     </div>
-    <span v-if="avatar" data-voice-avatar class="relative ml-1 shrink-0" aria-hidden="true">
+    <span v-if="avatar" data-voice-avatar class="relative ml-1 shrink-0">
       <span
         class="flex size-12 items-center justify-center overflow-hidden rounded-full bg-harbor-avatar text-sm font-semibold text-harbor-icon"
         ><img v-if="avatar.url" :src="avatar.url" alt="" class="size-full object-cover" /><template v-else>{{

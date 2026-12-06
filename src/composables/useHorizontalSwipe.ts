@@ -4,7 +4,7 @@ import type { Ref } from 'vue';
 export type SwipeDirection = 'next' | 'previous';
 
 // Drags that start on these keep their own gestures: typing, text selection, and media scrubbing.
-const IGNORED_TARGETS = 'input, textarea, video, iframe, [data-no-swipe]';
+export const SWIPE_IGNORED_TARGETS = 'input, textarea, video, iframe, [data-no-swipe]';
 
 /** Reports a horizontal drag over `target`: a leftward one is `next`, a rightward one is `previous`. */
 export function useHorizontalSwipe(
@@ -18,7 +18,7 @@ export function useHorizontalSwipe(
 
   useEventListener(target, 'pointerdown', (event: PointerEvent) => {
     down.add(event.pointerId);
-    const ignored = (event.target as Element | null)?.closest(IGNORED_TARGETS);
+    const ignored = (event.target as Element | null)?.closest(SWIPE_IGNORED_TARGETS);
     start =
       down.size > 1 || options.disabled?.() || ignored
         ? null
