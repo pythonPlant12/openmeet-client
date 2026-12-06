@@ -268,8 +268,9 @@ function loadMessageAttachment(path: string) {
   void messageAttachmentCache.ensure([path]);
 }
 
-function loadGifPreview(gif: GifSearchResult) {
-  void gifPreviewCache.ensure([socialApi.gifImagePath(gif.id, 'preview')]);
+// One batch, so the cache loads a few at a time: the server refuses Giphy requests past its limit at once.
+function loadGifPreviews(gifs: GifSearchResult[]) {
+  void gifPreviewCache.ensure(gifs.map((gif) => socialApi.gifImagePath(gif.id, 'preview')));
 }
 
 let gifSearchRequest = 0;
@@ -1690,9 +1691,23 @@ function loadGroupProfile(conversation?: Conversation) {
   return promise;
 }
 
+// Group info has to select its group to load it. Opened from the chats list, it closes back to what was shown
+// before (the list, or another chat), not to the group's chat; its Chat and Call buttons still go to the group.
+let groupInfoReturn: { groupId: string; conversation: Conversation | null; pendingFriend: Friend | null } | null =
+  null;
+watch(isGroupProfileDialogOpen, (open) => {
+  const back = groupInfoReturn;
+  if (open || !back) return;
+  groupInfoReturn = null;
+  if (selectedConversation.value?.id !== back.groupId) return;
+  selectedConversation.value = back.conversation;
+  pendingDirectFriend.value = back.pendingFriend;
+});
+
 function openGroupProfile(conversation?: Conversation) {
   const group = conversation ?? selectedConversation.value;
   if (!group || group.kind !== 'group') return;
+  groupInfoReturn = null;
   if (selectedConversation.value?.id !== group.id) selectConversation(group);
   else if (!groupInfo.value && !isGroupProfileLoading.value) loadGroupProfile(group);
   isGroupProfileDialogOpen.value = true;
@@ -1710,6 +1725,7 @@ function openNonMemberGroupInfo(groupId: string, unlocked?: GroupInfo) {
   if (!token) return;
 
   const request = ++groupProfileRequest;
+  groupInfoReturn = null;
   groupInfo.value = null;
   groupMembers.value = [];
   groupMembersNextOffset.value = null;
@@ -1901,7 +1917,9 @@ onBeforeUnmount(() => {
 
 function openConversationDetails(conversation: Conversation) {
   if (conversation.kind === 'group') {
+    const shown = { conversation: selectedConversation.value, pendingFriend: pendingDirectFriend.value };
     openGroupProfile(conversation);
+    if (shown.conversation?.id !== conversation.id) groupInfoReturn = { groupId: conversation.id, ...shown };
     return;
   }
 
@@ -2313,6 +2331,7 @@ function groupInfoConversation() {
 function openGroupInfoChat() {
   const conversation = groupInfoConversation();
   if (!conversation) return;
+  groupInfoReturn = null;
   setGroupProfileDialogOpen(false);
   selectConversation(conversation);
 }
@@ -2320,6 +2339,7 @@ function openGroupInfoChat() {
 async function startGroupInfoCall() {
   const conversation = groupInfoConversation();
   if (!conversation || isCallLaunchActive.value) return;
+  groupInfoReturn = null;
   setGroupProfileDialogOpen(false);
   await startConversationCall(conversation);
 }
@@ -2794,7 +2814,7 @@ async function startConversationCall(conversation: Conversation) {
         @react="toggleMessageReaction"
         @load-group-members="loadAllGroupMembers"
         @search-gifs="searchGifs"
-        @load-gif-preview="loadGifPreview"
+        @load-gif-previews="loadGifPreviews"
         @select-gif="selectGif"
         @dismiss-notifications="dismissNotificationWarning"
       />

@@ -378,7 +378,6 @@ onBeforeUnmount(() => {
       <span
         class="size-2 shrink-0 rounded-full bg-harbor-danger"
         :class="{ 'animate-pulse': recording && !prefersReducedMotion }"
-        aria-hidden="true"
       />
       <span ref="timer" data-voice-recorder-time class="w-[4.25rem] shrink-0 font-semibold tabular-nums">0:00,00</span>
       <canvas
@@ -458,7 +457,6 @@ onBeforeUnmount(() => {
     <div
       data-voice-lock-hint
       :data-visible="state === 'holding'"
-      aria-hidden="true"
       class="pointer-events-none absolute bottom-[calc(100%+2rem)] left-0 z-30 w-11 transition-[opacity,transform,visibility] duration-150 ease-out motion-reduce:transition-none"
       :class="layer(state === 'holding')"
     >

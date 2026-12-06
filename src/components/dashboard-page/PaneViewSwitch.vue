@@ -44,7 +44,7 @@ const iconMotion = computed(() =>
   <RoundButton :aria-label="label" :title="label" @click="emit('click')">
     <AnimatePresence mode="popLayout" :initial="false">
       <motion.span :key="viewKey" v-bind="iconMotion" class="flex">
-        <component :is="icon" :size="20" :stroke-width="1.9" :animate="playing" aria-hidden="true" />
+        <component :is="icon" :size="20" :stroke-width="1.9" :animate="playing" />
       </motion.span>
     </AnimatePresence>
   </RoundButton>

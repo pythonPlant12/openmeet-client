@@ -152,6 +152,12 @@ export const joinRoomActor = fromCallback<SFUEvents, JoinRoomInput>(({ sendBack,
     }
   });
 
+  signalingService.on('mutedBy', (message) => {
+    if (message.type === 'mutedBy') {
+      sendBack({ type: 'MUTED_BY', participantName: message.participantName });
+    }
+  });
+
   // Setup remote track handler
   webrtcService.setOnRemoteTrack((streamId, stream) => {
     console.log('[webrtcMachine] Remote track received:', streamId);

@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { LoadingRipple } from '@/components/ui/loading';
 import { PresenceDot } from '@/components/ui/presence-dot';
+import { useSwipeBack } from '@/composables/useSwipeBack';
 import { userStatusOption } from '@/config/user-status.config';
 import { showsLiveCallRing } from '@/lib/live-call';
 import type { Conversation, ConversationMessage, Friend, GifSearchResult, GroupMember } from '@/services/social-api';
@@ -83,7 +84,7 @@ const emit = defineEmits<{
   (event: 'react', message: ConversationMessage, emoji: string): void;
   (event: 'load-group-members'): void;
   (event: 'search-gifs', query: string): void;
-  (event: 'load-gif-preview', gif: GifSearchResult): void;
+  (event: 'load-gif-previews', gifs: GifSearchResult[]): void;
   (event: 'select-gif', gif: GifSearchResult): void;
 }>();
 
@@ -132,14 +133,16 @@ const HEADER_FADE_OVERLAP = 28;
 const messagesTop = computed(() =>
   headerHeight.value ? `${Math.max(0, headerHeight.value - HEADER_FADE_OVERLAP)}px` : undefined,
 );
-let edgeSwipeDistance = 0;
-let edgeSwipe: { pointerId: number; startX: number; startY: number; axis: 'x' | 'y' | null } | null = null;
 // Mobile back gesture: a right swipe anywhere in the chat goes back, except on messages that can be
 // quoted, where the same swipe starts a reply. Fields stay excluded so text selection keeps working, and
 // sliders (a voice message's waveform) so dragging them right moves the slider instead of going back.
 const BACK_SWIPE_EXCLUDED =
   '[data-repliable="true"], textarea, input, button, a, [role="slider"], [data-reaction-picker]';
-const EDGE_SWIPE_BACK_DISTANCE = 96;
+const swipeBack = useSwipeBack({
+  onBack: () => emit('back'),
+  excluded: BACK_SWIPE_EXCLUDED,
+  disabled: () => props.isDesktop,
+});
 const initial = computed(() => (props.prefersReducedMotion ? false : { opacity: 0, x: 16 }));
 const exit = computed(() => (props.prefersReducedMotion ? undefined : { opacity: 0, x: -16 }));
 const directConversationLabel = computed(() =>
@@ -157,34 +160,6 @@ function initials(name?: string | null) {
       .map((part) => part.charAt(0).toUpperCase())
       .join('') || '?'
   );
-}
-
-function onEdgePointerDown(event: PointerEvent) {
-  if (props.isDesktop || event.pointerType === 'mouse') return;
-  if ((event.target as Element | null)?.closest(BACK_SWIPE_EXCLUDED)) return;
-  edgeSwipe = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, axis: null };
-}
-
-function onEdgePointerMove(event: PointerEvent) {
-  if (!edgeSwipe || event.pointerId !== edgeSwipe.pointerId) return;
-  const dx = event.clientX - edgeSwipe.startX;
-  const dy = event.clientY - edgeSwipe.startY;
-  if (!edgeSwipe.axis) {
-    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-    edgeSwipe.axis = dx > Math.abs(dy) ? 'x' : 'y';
-  }
-  if (edgeSwipe.axis !== 'x') return;
-  event.stopPropagation();
-  edgeSwipeDistance = Math.max(0, dx);
-}
-
-function onEdgePointerEnd(event: PointerEvent) {
-  if (!edgeSwipe || event.pointerId !== edgeSwipe.pointerId) return;
-  const shouldGoBack = edgeSwipe.axis === 'x' && edgeSwipeDistance >= EDGE_SWIPE_BACK_DISTANCE;
-  edgeSwipe = null;
-  edgeSwipeDistance = 0;
-  // The pane stays still during the swipe, so going back plays exactly the back arrow's transition.
-  if (shouldGoBack) emit('back');
 }
 
 // The dashboard can ask for the newest messages before a conversation's thread exists; the request
@@ -212,12 +187,9 @@ defineExpose({
 <template>
   <!-- On mobile the browser never takes horizontal pans here, so swipe-back works even where nothing scrolls. -->
   <section
+    v-bind="swipeBack"
     data-chat-pane
     class="flex h-full min-h-0 min-w-0 touch-pan-y flex-col bg-white transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:touch-auto"
-    @pointerdown.capture="onEdgePointerDown"
-    @pointermove.capture="onEdgePointerMove"
-    @pointerup.capture="onEdgePointerEnd"
-    @pointercancel.capture="onEdgePointerEnd"
     :class="
       conversation || pendingFriend
         ? 'relative translate-x-0 opacity-100'
@@ -241,7 +213,7 @@ defineExpose({
           class="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pb-12 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-5"
         >
           <!-- The header lets touches through, so it marks its fade for the status bar colour to find. -->
-          <span class="harbor-chat-header-fade absolute inset-0 -z-10" aria-hidden="true" data-system-bar-layer />
+          <span class="harbor-chat-header-fade absolute inset-0 -z-10" data-system-bar-layer />
           <div class="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -475,7 +447,7 @@ defineExpose({
           @react="(message, emoji) => emit('react', message, emoji)"
           @load-group-members="emit('load-group-members')"
           @search-gifs="(query) => emit('search-gifs', query)"
-          @load-gif-preview="(gif) => emit('load-gif-preview', gif)"
+          @load-gif-previews="(gifs) => emit('load-gif-previews', gifs)"
           @select-gif="(gif) => emit('select-gif', gif)"
         >
         </ChatThread>

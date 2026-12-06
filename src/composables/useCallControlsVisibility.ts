@@ -12,7 +12,7 @@ const isHeld = () => !!document.querySelector(HOLD_SELECTOR);
 /**
  * Whether the call controls (top bar, controls bar, "Add people" card, and full name tags) are shown.
  * With `autoHide` (desktop) they show on any mouse movement and hide after `AUTO_HIDE_MS` without one. Without it
- * (phones) they stay until a long-press toggles them. Menus open in portals outside the page, so the document is
+ * (phones) they stay until hidden, such as by a swipe down in full screen. Menus open in portals outside the page, so the document is
  * watched rather than the page.
  */
 export function useCallControlsVisibility(autoHide: Ref<boolean>) {
@@ -38,13 +38,6 @@ export function useCallControlsVisibility(autoHide: Ref<boolean>) {
     isShown.value = false;
   }
 
-  /** A long-press on the video area. */
-  function toggle() {
-    if (isShown.value) {
-      if (!isHeld()) hide();
-    } else show();
-  }
-
   watch(autoHide, () => show(), { immediate: true });
 
   useEventListener(
@@ -58,5 +51,5 @@ export function useCallControlsVisibility(autoHide: Ref<boolean>) {
 
   onScopeDispose(() => window.clearTimeout(timer));
 
-  return { shown: computed(() => isShown.value), show, hide, toggle };
+  return { shown: computed(() => isShown.value), show, hide };
 }

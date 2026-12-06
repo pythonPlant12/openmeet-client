@@ -12,6 +12,7 @@ import {
   DEFAULT_TILE_ASPECT,
   type MeetingViewMode,
   PHONE_GRID_PAGE_SIZE,
+  TILE_LONG_PRESS_MS,
   callFormFactor,
   fitGridColumns,
   fitTilesInRows,
@@ -64,8 +65,10 @@ const props = withDefaults(
 const emit = defineEmits<{
   togglePin: [participantId: string];
   toggleFullscreen: [];
-  /** A touch held on the video area, which hides or shows the call controls. */
-  longPress: [];
+  /** Your own tile's menu turns your microphone on or off. */
+  toggleMicrophone: [];
+  /** A tile's menu mutes that person's microphone for everyone. */
+  muteForEveryone: [participantId: string];
   /** A vertical swipe on the video area, such as to show or hide the controls in full screen. */
   swipe: [direction: 'up' | 'down'];
   /** A tap on the big tile of a phone in portrait, which shows everyone in the grid. */
@@ -87,8 +90,6 @@ const MIN_STRIP_TILE_HEIGHT = 64;
 const STRIP_GAP = 8;
 /** Two taps this close together are a double tap, which toggles full screen instead of pinning. */
 const DOUBLE_TAP_MS = 280;
-/** A touch held this long is a long-press, which hides or shows the call controls instead of pinning. */
-const LONG_PRESS_MS = 500;
 /** A finger that moves further than this is scrolling or dragging, not long-pressing. */
 const LONG_PRESS_SLOP_PX = 10;
 /** A finger that travels at least this far, mostly up or down, is a swipe. */
@@ -353,7 +354,8 @@ const selfViewStyle = computed(() => {
 
 // One tap on a tile acts on that person (see `tapTile`); a double tap anywhere toggles full screen. The single tap waits
 // a moment so a double tap does not also pin. Keyboard presses (no pointer detail) act at once. A touch held
-// still for `LONG_PRESS_MS` anywhere on the video area is a long-press instead, so its click does nothing.
+// still for `TILE_LONG_PRESS_MS` is a long-press instead, which opens a tile's menu (ParticipantTile), so its click does
+// nothing.
 let lastTapAt = 0;
 let pendingTap: number | undefined;
 let longPressTimer: number | undefined;
@@ -373,8 +375,7 @@ function handleCanvasPointerDown(event: PointerEvent) {
     longPressTimer = undefined;
     longPressStart = null;
     longPressFired = true;
-    emit('longPress');
-  }, LONG_PRESS_MS);
+  }, TILE_LONG_PRESS_MS);
 }
 function handleCanvasPointerMove(event: PointerEvent) {
   if (!longPressStart) return;
@@ -561,6 +562,8 @@ function toggleName(participantId: string) {
                 @aspect="setAspect(participant.id, $event)"
                 @toggle-pin="emit('togglePin', participant.id)"
                 @toggle-fullscreen="showTileFullscreen(participant)"
+                @toggle-microphone="emit('toggleMicrophone')"
+                @mute-for-everyone="emit('muteForEveryone', participant.id)"
               />
             </div>
           </div>
@@ -628,6 +631,8 @@ function toggleName(participantId: string) {
               @aspect="setAspect(selfViewMain.id, $event)"
               @toggle-pin="emit('togglePin', selfViewMain.id)"
               @toggle-fullscreen="showTileFullscreen(selfViewMain)"
+              @toggle-microphone="emit('toggleMicrophone')"
+              @mute-for-everyone="emit('muteForEveryone', selfViewMain.id)"
             />
             <div
               v-if="selfViewSelf"
@@ -687,6 +692,8 @@ function toggleName(participantId: string) {
               @aspect="setAspect(speakerParticipant.id, $event)"
               @toggle-pin="emit('togglePin', speakerParticipant.id)"
               @toggle-fullscreen="showTileFullscreen(speakerParticipant)"
+              @toggle-microphone="emit('toggleMicrophone')"
+              @mute-for-everyone="emit('muteForEveryone', speakerParticipant.id)"
             />
           </div>
 
@@ -745,6 +752,8 @@ function toggleName(participantId: string) {
                     @aspect="setAspect(participant.id, $event)"
                     @toggle-pin="emit('togglePin', participant.id)"
                     @toggle-fullscreen="showTileFullscreen(participant)"
+                    @toggle-microphone="emit('toggleMicrophone')"
+                    @mute-for-everyone="emit('muteForEveryone', participant.id)"
                     @toggle-name="toggleName(participant.id)"
                   />
                 </div>

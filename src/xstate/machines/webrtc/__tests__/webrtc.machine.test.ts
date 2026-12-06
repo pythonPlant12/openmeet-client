@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createActor, fromCallback, fromPromise, waitFor } from 'xstate';
 
+import { toast } from '@/components/ui/toast';
+import { loadCallSettings } from '@/lib/call-settings';
+
 import { webrtcMachine } from '../index';
+
+vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }));
 
 describe('WebRTC Machine', () => {
   const createTestActor = () => {
@@ -316,6 +321,35 @@ describe('WebRTC Machine', () => {
       'Live message',
     ]);
     expect(actor.getSnapshot().context.chatMessages[1]?.replyTo?.id).toBe(1);
+    actor.stop();
+  });
+
+  it('turns the microphone off and says who did it when someone mutes you for everyone', async () => {
+    const microphone = { enabled: true };
+    const stream = { getTracks: () => [microphone], getAudioTracks: () => [microphone] } as unknown as MediaStream;
+    const actor = createActor(
+      webrtcMachine.provide({
+        actors: {
+          initMedia: fromPromise(async () => stream),
+          joinRoom: fromCallback(({ sendBack }) => {
+            sendBack({ type: 'JOINED', participantId: 'participant-1', participantName: 'Alice' });
+            sendBack({ type: 'CONNECTION_STATE_CHANGED', state: 'connected' });
+          }),
+        },
+      }),
+    );
+    actor.start();
+    actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches('mediaReady'));
+    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+
+    actor.send({ type: 'MUTED_BY', participantName: 'Bob' });
+
+    expect(microphone.enabled).toBe(false);
+    expect(actor.getSnapshot().context.participants.get('participant-1')?.audioEnabled).toBe(false);
+    expect(loadCallSettings().micOn).toBe(false);
+    expect(toast).toHaveBeenCalledWith({ title: expect.stringContaining('Bob') });
     actor.stop();
   });
 

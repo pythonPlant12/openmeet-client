@@ -59,7 +59,6 @@ function openMeeting() {
       <span
         v-if="isLive"
         class="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-white bg-[#2DA58F]"
-        aria-hidden="true"
       />
     </span>
     <span class="min-w-0 flex-1">
@@ -74,7 +73,7 @@ function openMeeting() {
       </span>
       <span class="mt-0.5 block truncate text-xs text-harbor-muted">{{ details }}</span>
     </span>
-    <span class="flex shrink-0 items-center gap-0.5 text-xs font-bold text-harbor-accent" aria-hidden="true"
+    <span class="flex shrink-0 items-center gap-0.5 text-xs font-bold text-harbor-accent"
       >{{ actionLabel }}<ChevronRight class="size-3.5"
     /></span>
   </button>

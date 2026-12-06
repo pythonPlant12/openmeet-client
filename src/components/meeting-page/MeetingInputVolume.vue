@@ -3,14 +3,16 @@ import { useEventListener } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-// The microphone's input volume slider and its live input level, shared by the desktop menu and the phone panel.
-const props = defineProps<{ volumePercent: number; levelPercent: number }>();
+// A volume slider: the microphone's input volume with its live level in the desktop menu and the phone panel, and
+// another person's volume, without a level, in their tile's menu.
+const props = defineProps<{ volumePercent: number; levelPercent?: number; label?: string }>();
 const emit = defineEmits<{ (event: 'change', percent: number): void }>();
 const { t } = useI18n();
 
 /** The level meter is a row of short bars; as many light up as the input is loud. */
 const LEVEL_SEGMENTS = 24;
-const litSegments = computed(() => Math.round((props.levelPercent / 100) * LEVEL_SEGMENTS));
+const litSegments = computed(() => Math.round(((props.levelPercent ?? 0) / 100) * LEVEL_SEGMENTS));
+const sliderLabel = computed(() => props.label ?? t('meeting.controls.inputVolume'));
 
 /** Width of the slider's round thumb, in rem; matches `.call-volume-slider`. */
 const THUMB_REM = 1.125;
@@ -57,7 +59,7 @@ function onInput(event: Event) {
   <!-- Arrow keys move the slider, not the menu's focus. -->
   <div class="space-y-4 px-2 pb-2 pt-1" @keydown.stop>
     <div class="space-y-2">
-      <p class="text-sm font-semibold text-harbor-ink">{{ t('meeting.controls.inputVolume') }}</p>
+      <p class="text-sm font-semibold text-harbor-ink">{{ sliderLabel }}</p>
       <div class="relative">
         <input
           ref="slider"
@@ -66,7 +68,7 @@ function onInput(event: Event) {
           max="100"
           step="1"
           :value="volumePercent"
-          :aria-label="t('meeting.controls.inputVolume')"
+          :aria-label="sliderLabel"
           class="call-volume-slider"
           :style="{ '--fill': `${volumePercent}%` }"
           data-input-volume
@@ -87,7 +89,7 @@ function onInput(event: Event) {
         >
       </div>
     </div>
-    <div class="space-y-2">
+    <div v-if="levelPercent !== undefined" class="space-y-2">
       <p class="text-sm font-semibold text-harbor-ink">{{ t('meeting.controls.inputLevel') }}</p>
       <div
         role="meter"

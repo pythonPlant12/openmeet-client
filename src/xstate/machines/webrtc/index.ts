@@ -1,6 +1,8 @@
 import { assign, setup } from 'xstate';
 
+import { toast } from '@/components/ui/toast';
 import { i18n } from '@/i18n';
+import { saveCallSettings } from '@/lib/call-settings';
 import type { SignalingChatReaction } from '@/services/signaling';
 import type { DeviceConstraints } from '@/services/webrtc-sfu';
 
@@ -231,6 +233,16 @@ export const webrtcMachine = setup({
 
     sendChatReaction: (_, params: { messageId: number; emoji: string }) => {
       getSignalingService()?.sendChatReaction(params.messageId, params.emoji);
+    },
+
+    muteParticipant: (_, params: { participantId: string }) => {
+      getSignalingService()?.sendMuteParticipant(params.participantId);
+    },
+
+    // Only you can turn your microphone back on, so the mute is kept like one from your own button.
+    announceMutedBy: (_, params: { participantName: string }) => {
+      saveCallSettings({ micOn: false });
+      toast({ title: i18n.global.t('meeting.participant.mutedYou', { name: params.participantName }) });
     },
 
     toggleLocalAudio: assign({
@@ -607,6 +619,18 @@ export const webrtcMachine = setup({
               type: 'sendChatReaction',
               params: ({ event }) => ({ messageId: event.messageId, emoji: event.emoji }),
             },
+          ],
+        },
+        MUTE_PARTICIPANT: {
+          actions: [{ type: 'muteParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
+        },
+        MUTED_BY: {
+          actions: [
+            {
+              type: 'toggleLocalAudio',
+              params: ({ context }) => ({ participantId: context.localParticipantId ?? '', enabled: false }),
+            },
+            { type: 'announceMutedBy', params: ({ event }) => ({ participantName: event.participantName }) },
           ],
         },
       },

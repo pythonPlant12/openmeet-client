@@ -73,6 +73,7 @@ export type SFUUserEvents =
   | { type: 'TOGGLE_VIDEO'; participantId: string; enabled: boolean }
   | { type: 'SEND_CHAT_MESSAGE'; message: string; replyToId?: number }
   | { type: 'SEND_CHAT_REACTION'; messageId: number; emoji: string }
+  | { type: 'MUTE_PARTICIPANT'; participantId: string }
   | { type: 'RETRY' };
 
 // Signaling events (from server via WebSocket)
@@ -85,6 +86,7 @@ export type SFUSignalingEvents =
   | ({ type: 'CHAT_MESSAGE_RECEIVED' } & ChatMessage)
   | { type: 'CHAT_HISTORY_RECEIVED'; messages: ChatMessage[] }
   | { type: 'CHAT_REACTIONS_CHANGED'; messageId: number; reactions: SignalingChatReaction[] }
+  | { type: 'MUTED_BY'; participantName: string }
   | { type: 'SERVER_ERROR'; message: string };
 
 // WebRTC events (from RTCPeerConnection)

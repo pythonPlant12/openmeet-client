@@ -28,6 +28,5 @@ onMounted(() => {
     initial-on-animate-end
     data-toast-icon
     :data-kind="kind"
-    aria-hidden="true"
   />
 </template>

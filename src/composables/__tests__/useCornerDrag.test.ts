@@ -2,8 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 
-import { type Corner } from '@/lib/meeting-layout';
 import { useCornerDrag } from '@/composables/useCornerDrag';
+import { type Corner } from '@/lib/meeting-layout';
 
 const AREA = { left: 0, top: 0, width: 390, height: 700 };
 // Where the picture sits in each corner, as the layout would place it.

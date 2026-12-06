@@ -84,6 +84,9 @@ const isFullSwipeArmed = computed(
 const isTrailingFullSwipeArmed = computed(
   () => props.fullSwipeTrailing && offset.value <= -fullSwipeThreshold(props.trailingWidth),
 );
+// A rightward drag reveals leading actions or closes open trailing ones; on a closed row without leading actions
+// it does nothing, so a page's swipe back (useSwipeBack) may use it.
+const claimsSwipeRight = computed(() => !props.disabled && (props.leadingWidth > 0 || offset.value !== 0));
 // The side a row rests on, not the live offset: spring overshoot past zero must not count as opening the other side.
 const openSide = computed(() => (isDragging.value ? null : restingSide.value));
 // Panes and content both read the same offset, so they always move together.
@@ -280,6 +283,7 @@ defineExpose({ close });
     ref="root"
     data-swipeable-row
     data-list-item
+    :data-claims-swipe-right="claimsSwipeRight || undefined"
     class="relative touch-pan-y"
     :class="[clipHorizontally ? 'harbor-clip-x' : 'overflow-hidden', { 'select-none': isDragging }]"
     @pointerdown="onPointerDown"
@@ -299,8 +303,7 @@ defineExpose({ close });
       class="absolute inset-y-0 left-0 flex gap-1 overflow-hidden pr-1 [&>*]:rounded-xl"
       :style="{ width: `${leadingPaneWidth}px` }"
       :class="{ invisible: leadingPaneWidth <= 0 }"
-      :inert="openSide !== 'leading'"
-      :aria-hidden="openSide !== 'leading'"
+      :inert="openSide !== 'leading' || undefined"
     >
       <slot name="leading" :armed="isFullSwipeArmed" :close="close" />
     </div>
@@ -310,8 +313,7 @@ defineExpose({ close });
       class="absolute inset-y-0 right-0 flex gap-1 overflow-hidden pl-1 [&>*]:rounded-xl"
       :style="{ width: `${trailingPaneWidth}px` }"
       :class="{ invisible: trailingPaneWidth <= 0 }"
-      :inert="openSide !== 'trailing'"
-      :aria-hidden="openSide !== 'trailing'"
+      :inert="openSide !== 'trailing' || undefined"
     >
       <slot name="trailing" :armed="isTrailingFullSwipeArmed" :close="close" />
     </div>

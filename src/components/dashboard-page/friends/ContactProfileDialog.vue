@@ -254,7 +254,7 @@ async function copyNickname(nickname: string) {
           <div
             class="mt-1 flex items-center justify-center gap-1 text-base text-harbor-muted"
             :class="{ invisible: !profile.nickname }"
-            :aria-hidden="!profile.nickname"
+            :inert="!profile.nickname || undefined"
           >
             <span class="truncate">@{{ profile.nickname || 'nickname' }}</span>
             <button

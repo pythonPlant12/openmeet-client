@@ -111,7 +111,7 @@ function initials(name: string) {
       <template #trailing>
         <RoundButton tone="accent" aria-label="Start a meeting" title="Start a meeting" @click="emit('start-meeting')">
           <!-- A new call: the handset with a plus in its empty top-right corner. -->
-          <span class="relative inline-flex" aria-hidden="true"
+          <span class="relative inline-flex"
             ><Phone class="!size-5" /><Plus class="absolute -right-1 -top-1 !size-3" :stroke-width="3"
           /></span>
         </RoundButton>
@@ -121,7 +121,7 @@ function initials(name: string) {
     <div
       class="min-h-0 flex-1 overflow-y-auto px-2 pb-[calc(0.75rem+var(--sidebar-bottom-inset,0px))]"
       :class="expanded ? 'opacity-100' : 'pointer-events-none opacity-0'"
-      :aria-hidden="!expanded"
+      :inert="!expanded || undefined"
       data-calls-list
     >
       <div v-if="isLoading && !meetings.length" class="flex h-16 items-center justify-center">
@@ -199,10 +199,10 @@ function initials(name: string) {
             <template #subtitle>
               <template v-if="meeting.missed"
                 ><span data-call-missed class="flex items-center gap-1"
-                  ><PhoneMissed class="size-3.5 shrink-0" aria-hidden="true" />Missed</span
+                  ><PhoneMissed class="size-3.5 shrink-0" />Missed</span
                 ></template
               ><template v-else
-                ><component :is="meetingType(meeting).icon" class="size-3.5 shrink-0" aria-hidden="true" /><span
+                ><component :is="meetingType(meeting).icon" class="size-3.5 shrink-0" /><span
                   class="truncate"
                   >{{ detailOf(meeting) }}</span
                 ></template

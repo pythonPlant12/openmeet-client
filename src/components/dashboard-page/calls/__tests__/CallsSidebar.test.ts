@@ -60,7 +60,7 @@ const missedCall: MeetingSession = { ...meetings[0]!, id: 'meeting-2', missed: t
 describe('CallsSidebar', () => {
   it('hides the list while collapsed and keeps the heading static', async () => {
     const wrapper = mountSidebar();
-    expect(wrapper.get('[data-calls-list]').attributes('aria-hidden')).toBe('true');
+    expect(wrapper.get('[data-calls-list]').attributes('inert')).toBeDefined();
     expect(wrapper.get('#calls-heading').attributes('role')).toBeUndefined();
 
     await wrapper.get('#calls-heading').trigger('click');
@@ -74,7 +74,7 @@ describe('CallsSidebar', () => {
 
   it('lists calls when expanded and opens one on press', async () => {
     const wrapper = mountSidebar({ panel: 'top' });
-    expect(wrapper.get('[data-calls-list]').attributes('aria-hidden')).toBe('false');
+    expect(wrapper.get('[data-calls-list]').attributes('inert')).toBeUndefined();
     expect(wrapper.text()).toContain('Recent');
     expect(wrapper.text()).toContain('Bob Chen');
 

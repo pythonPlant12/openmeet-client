@@ -109,6 +109,5 @@ onUnmounted(() => {
           }
         : undefined
     "
-    aria-hidden="true"
   />
 </template>

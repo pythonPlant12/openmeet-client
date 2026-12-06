@@ -131,7 +131,7 @@ function formatFileSize(byteSize: number) {
       @full-swipe-trailing="emit('open-reactions')"
     >
       <template v-if="canReply" #leading="{ armed }">
-        <span class="flex flex-1 items-center justify-start pl-2" aria-hidden="true">
+        <span class="flex flex-1 items-center justify-start pl-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
             :class="armed ? 'scale-110 bg-harbor-icon text-white' : 'bg-white text-harbor-icon shadow-sm'"
@@ -140,7 +140,7 @@ function formatFileSize(byteSize: number) {
         </span>
       </template>
       <template #trailing="{ armed }">
-        <span class="flex flex-1 items-center justify-end pr-2" aria-hidden="true">
+        <span class="flex flex-1 items-center justify-end pr-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
             :class="armed ? 'scale-110 bg-harbor-icon text-white' : 'bg-white text-harbor-icon shadow-sm'"

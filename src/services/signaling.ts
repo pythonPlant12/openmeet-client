@@ -51,6 +51,8 @@ export type SignalingMessage =
   | { type: 'chatReaction'; messageId: number; emoji: string }
   | { type: 'chatReactionsChanged'; messageId: number; reactions: SignalingChatReaction[] }
   | { type: 'chatHistory'; messages: SignalingChatMessage[] }
+  | { type: 'muteParticipant'; targetId: string }
+  | { type: 'mutedBy'; participantId: string; participantName: string }
   | { type: 'error'; message: string };
 
 type MessageHandler = (message: SignalingMessage) => void;
@@ -229,6 +231,10 @@ export class SignalingService {
 
   sendChatReaction(messageId: number, emoji: string): void {
     this.send({ type: 'chatReaction', messageId, emoji });
+  }
+
+  sendMuteParticipant(targetId: string): void {
+    this.send({ type: 'muteParticipant', targetId });
   }
 
   onConnectionChange(handler: ConnectionHandler): () => void {
