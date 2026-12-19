@@ -234,7 +234,7 @@ function initials(name: string) {
             </template>
           </ListRow>
         </SwipeableRow>
-        <div v-if="hasMore" class="flex justify-center py-3">
+        <div v-if="hasMore" data-rail-hidden class="flex justify-center py-3">
           <button
             type="button"
             class="harbor-ghost-action inline-flex h-9 items-center rounded-full bg-harbor-hover px-4 text-sm font-semibold text-harbor-ink"

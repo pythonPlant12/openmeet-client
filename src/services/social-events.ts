@@ -4,7 +4,7 @@ import { cookieUtils } from '@/utils';
 const SOCIAL_EVENTS_URL =
   import.meta.env.VITE_SOCIAL_EVENTS_WS_URL || `${API_BASE_URL.replace(/^http/, 'ws')}/social/events`;
 
-export type SocialEventResource = 'calls' | 'conversations' | 'friends' | 'notifications';
+export type SocialEventResource = 'calls' | 'conversations' | 'friends' | 'notifications' | 'segments';
 
 /** Which endpoint answers the call. Conversation call sessions are the only kind; the native app contract still carries it. */
 export type AlertCallKind = 'session';

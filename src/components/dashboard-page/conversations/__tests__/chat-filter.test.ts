@@ -36,6 +36,13 @@ describe('chat filter', () => {
     expect(filterConversations(conversations, 'all', ' BO ', nameOf).map(({ id }) => id)).toEqual(['2', '3']);
   });
 
+  it("limits the list to the chosen segment's conversations", () => {
+    const segment = new Set(['1', '4', 'left-group']);
+    expect(filterConversations(conversations, 'all', '', nameOf, segment).map(({ id }) => id)).toEqual(['1', '4']);
+    expect(filterConversations(conversations, 'direct', '', nameOf, segment).map(({ id }) => id)).toEqual(['4']);
+    expect(filterConversations(conversations, 'all', '', nameOf, null)).toHaveLength(4);
+  });
+
   it('has distinct titles, labels and empty texts per view', () => {
     expect(CHAT_FILTER_VIEWS.all.title).toBe('Chats');
     expect(CHAT_FILTER_VIEWS.groups.title).toBe('Group chats');

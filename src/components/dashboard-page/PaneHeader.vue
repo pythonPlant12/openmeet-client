@@ -62,9 +62,9 @@ defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) })
 <template>
   <!-- The top of each sidebar pane: the search or a leading button, the centered title with its badge, the
        trailing button, and an optional row below. -->
-  <div class="shrink-0 px-3 pb-2 pt-3 lg:px-4 lg:pt-4">
+  <div data-pane-header class="shrink-0 px-3 pb-2 pt-3 lg:px-4 lg:pt-4">
     <div class="relative flex h-11 items-center justify-between gap-2">
-      <div v-if="props.searchLabel" class="relative z-[1] h-11 min-w-0 flex-1">
+      <div v-if="props.searchLabel" data-pane-header-start class="relative z-[1] h-11 min-w-0 flex-1">
         <label
           ref="field"
           data-pane-search
@@ -98,9 +98,10 @@ defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) })
           </button>
         </label>
       </div>
-      <div v-else class="relative z-[1] flex"><slot name="leading" /></div>
+      <div v-else data-pane-header-start class="relative z-[1] flex"><slot name="leading" /></div>
       <h1
         :id="headingId"
+        data-pane-title
         :data-hidden="String(!!props.searchLabel && expanded)"
         class="pointer-events-none absolute inset-x-0 flex items-center justify-center gap-2 text-[1.0625rem] font-semibold text-harbor-ink transition-opacity duration-200"
         :class="{ 'opacity-0': props.searchLabel && expanded }"
@@ -111,6 +112,6 @@ defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) })
       </h1>
       <div class="relative z-[1] flex shrink-0"><slot name="trailing" /></div>
     </div>
-    <div v-if="$slots.default" class="mt-3"><slot /></div>
+    <div v-if="$slots.default" data-pane-header-row class="mt-3"><slot /></div>
   </div>
 </template>

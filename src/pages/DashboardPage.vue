@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDebounceFn, useMediaQuery, useNow } from '@vueuse/core';
+import { Trash2 } from 'lucide-vue-next';
 import { motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -14,6 +15,7 @@ import {
   shareDecodedVoiceMessage,
 } from '@/components/dashboard-page/chat/voice-message';
 import ConversationsSidebar from '@/components/dashboard-page/conversations/ConversationsSidebar.vue';
+import SegmentNameDialog from '@/components/dashboard-page/conversations/SegmentNameDialog.vue';
 import { type ChatFilter, filterConversations } from '@/components/dashboard-page/conversations/chat-filter';
 import DetailsPane from '@/components/dashboard-page/details/DetailsPane.vue';
 import ContactProfileDialog from '@/components/dashboard-page/friends/ContactProfileDialog.vue';
@@ -23,15 +25,18 @@ import CreateGroupDialog from '@/components/dashboard-page/groups/CreateGroupDia
 import GroupInfoDialog from '@/components/dashboard-page/groups/GroupInfoDialog.vue';
 import GroupPasswordDialog from '@/components/dashboard-page/groups/GroupPasswordDialog.vue';
 import JoinGroupDialog from '@/components/dashboard-page/groups/JoinGroupDialog.vue';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LoadingRipple } from '@/components/ui/loading';
 import { toast } from '@/components/ui/toast';
 import { useAttachmentCache } from '@/composables/useAttachmentCache';
 import { useAuth } from '@/composables/useAuth';
 import { useAvatarCache } from '@/composables/useAvatarCache';
 import { useCallHistory } from '@/composables/useCallHistory';
+import { useChatSegments } from '@/composables/useChatSegments';
 import { useIncomingCalls } from '@/composables/useIncomingCalls';
 import { useMeetingNavigation } from '@/composables/useMeetingNavigation';
 import { useOwnProfile } from '@/composables/useOwnProfile';
+import { SIDEBAR_COLLAPSED_WIDTH, useSidebarResize } from '@/composables/useSidebarResize';
 import { useWebrtc } from '@/composables/useWebrtc';
 import { askToLeaveActiveCall } from '@/lib/leave-call-prompt';
 import { formatListTime } from '@/lib/list-time';
@@ -58,6 +63,7 @@ import { playHaptic } from '@/services/haptics';
 import { getSystemNotificationPermission, requestSystemNotificationPermission } from '@/services/notifications';
 import {
   type BadgeCounts,
+  type ChatSegment,
   type ContactProfile,
   type Conversation,
   type ConversationMessage,
@@ -141,6 +147,7 @@ const groupInvitations = ref<GroupInvitation[]>([]);
 const activeGroupInvitation = ref<GroupInvitation | null>(null);
 const searchQuery = ref('');
 const chatFilter = ref<ChatFilter>('all');
+const chatSegments = useChatSegments(accessToken);
 const isConversationSearchOpen = ref(false);
 const peopleSearchQuery = ref('');
 const isPeopleSearchOpen = ref(false);
@@ -408,6 +415,10 @@ let isUnmounted = false;
 
 const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
 const isDesktop = useMediaQuery('(min-width: 1024px)');
+// On desktop the sidebar's edge drags to resize it, or almost fully left to collapse it to a rail of pictures.
+const sidebar = ref<HTMLElement | null>(null);
+const sidebarSize = useSidebarResize(computed(() => sidebar.value?.parentElement));
+const isSidebarCollapsed = computed(() => isDesktop.value && sidebarSize.collapsed.value);
 // On a phone the workspace always reaches under the status bar, and the sidebar pads for it. An open chat covers
 // that area too, so covering it only while a chat was open resized the app's web view on every open and back,
 // which made the list and the chat jump in the middle of their transitions.
@@ -424,8 +435,28 @@ const canRequestNotificationPermission = computed(() => notificationPermission.v
 const friendById = computed(() => new Map(friends.value.map((friend) => [friend.id, friend])));
 const groupConversations = computed(() => conversations.value.filter((conversation) => conversation.kind === 'group'));
 const filteredConversations = computed(() =>
-  filterConversations(conversations.value, chatFilter.value, searchQuery.value, conversationName),
+  filterConversations(
+    conversations.value,
+    chatFilter.value,
+    searchQuery.value,
+    conversationName,
+    chatSegments.activeConversationIds.value,
+  ),
 );
+// A segment chip counts its chats that need attention, as the Chats badge does for every chat.
+const segmentUnreadCounts = computed(() => {
+  const unread = new Set(
+    conversations.value
+      .filter((conversation) => unreadCount(conversation) > 0 || conversation.markedUnread)
+      .map(({ id }) => id),
+  );
+  return Object.fromEntries(
+    chatSegments.segments.value.map((segment) => [
+      segment.id,
+      segment.conversationIds.filter((id) => unread.has(id)).length,
+    ]),
+  );
+});
 const filteredFriends = computed(() => {
   const query = peopleSearchQuery.value.trim().toLocaleLowerCase();
 
@@ -1260,6 +1291,56 @@ function startDashboard() {
   if (hasStartedDashboard || !accessToken.value) return;
   hasStartedDashboard = true;
   void loadWorkspace();
+  void chatSegments.load();
+}
+
+// Segments: one dialog names a new segment or renames one, and deleting one asks first.
+const segmentDialog = reactive<{
+  open: boolean;
+  mode: 'create' | 'rename';
+  segment: ChatSegment | null;
+  conversation: Conversation | null;
+  busy: boolean;
+}>({ open: false, mode: 'create', segment: null, conversation: null, busy: false });
+const segmentToDelete = ref<ChatSegment | null>(null);
+const isDeletingSegment = ref(false);
+
+function openCreateSegment(conversation?: Conversation) {
+  Object.assign(segmentDialog, { open: true, mode: 'create', segment: null, conversation: conversation ?? null });
+}
+
+function openRenameSegment(segment: ChatSegment) {
+  Object.assign(segmentDialog, { open: true, mode: 'rename', segment, conversation: null });
+}
+
+async function submitSegmentDialog(title: string) {
+  segmentDialog.busy = true;
+  try {
+    const saved =
+      segmentDialog.mode === 'rename' && segmentDialog.segment
+        ? await chatSegments.rename(segmentDialog.segment.id, title)
+        : await chatSegments.create(title, segmentDialog.conversation?.id);
+    if (saved) {
+      segmentDialog.open = false;
+      if (segmentDialog.conversation)
+        toast({ title: `Added ${conversationName(segmentDialog.conversation)} to ${title}.` });
+    }
+  } finally {
+    segmentDialog.busy = false;
+  }
+}
+
+async function confirmDeleteSegment() {
+  const segment = segmentToDelete.value;
+  if (!segment) return;
+  isDeletingSegment.value = true;
+  await chatSegments.remove(segment.id);
+  isDeletingSegment.value = false;
+  segmentToDelete.value = null;
+}
+
+function toggleConversationSegment(segment: ChatSegment, conversation: Conversation) {
+  void chatSegments.toggleConversation(segment.id, conversation.id);
 }
 
 watch(
@@ -1693,8 +1774,7 @@ function loadGroupProfile(conversation?: Conversation) {
 
 // Group info has to select its group to load it. Opened from the chats list, it closes back to what was shown
 // before (the list, or another chat), not to the group's chat; its Chat and Call buttons still go to the group.
-let groupInfoReturn: { groupId: string; conversation: Conversation | null; pendingFriend: Friend | null } | null =
-  null;
+let groupInfoReturn: { groupId: string; conversation: Conversation | null; pendingFriend: Friend | null } | null = null;
 watch(isGroupProfileDialogOpen, (open) => {
   const back = groupInfoReturn;
   if (open || !back) return;
@@ -2621,6 +2701,7 @@ async function startConversationCall(conversation: Conversation) {
   <main
     v-else-if="isAuthenticated"
     class="marketing-font w-full max-w-full overflow-hidden overscroll-none bg-harbor-app text-harbor-ink sm:px-5 sm:pb-3 sm:pt-0"
+    :style="{ '--sidebar-width': `${sidebarSize.shownWidth.value}px` }"
     :class="
       hasSelectedConversation
         ? // Below lg an open chat fills the screen; tablets keep the floating top tabs, so it starts under them,
@@ -2634,9 +2715,15 @@ async function startConversationCall(conversation: Conversation) {
       :initial="{ y: 10 }"
       :animate="{ y: 0 }"
       :transition="{ duration: 0.35 }"
-      class="relative mx-auto h-full max-w-[1600px] overflow-hidden bg-white sm:rounded-[1.75rem] sm:border sm:border-harbor-line sm:shadow-[0_20px_70px_rgba(17,27,33,0.08)] lg:grid lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]"
+      class="relative mx-auto h-full max-w-[1600px] overflow-hidden bg-white sm:rounded-[1.75rem] sm:border sm:border-harbor-line sm:shadow-[0_20px_70px_rgba(17,27,33,0.08)] lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
+      :class="
+        !sidebarSize.isResizing.value &&
+        'lg:transition-[grid-template-columns] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
+      "
     >
       <aside
+        ref="sidebar"
+        :data-sidebar-collapsed="isSidebarCollapsed || undefined"
         class="flex h-full min-h-0 flex-col bg-white transition-[opacity,transform] max-sm:pt-[env(safe-area-inset-top)] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:border-r lg:border-harbor-line"
         :class="
           hasSelectedConversation
@@ -2650,6 +2737,9 @@ async function startConversationCall(conversation: Conversation) {
           <ConversationsSidebar
             v-model:query="searchQuery"
             v-model:filter="chatFilter"
+            v-model:segment="chatSegments.activeSegmentId.value"
+            :segments="chatSegments.segments.value"
+            :segment-unread-counts="segmentUnreadCounts"
             :active-context-menu-id="activeContextMenuId"
             :conversations="filteredConversations"
             :context-menu-key="contextMenuKey"
@@ -2692,6 +2782,10 @@ async function startConversationCall(conversation: Conversation) {
             @decline-group-invitation="declineGroupInvitation"
             @group-invitation-details="openGroupInvitationInfo"
             @toggle-read="toggleConversationRead"
+            @create-segment="openCreateSegment"
+            @rename-segment="openRenameSegment"
+            @delete-segment="segmentToDelete = $event"
+            @toggle-segment="toggleConversationSegment"
           />
         </div>
         <FriendsSidebar
@@ -2758,6 +2852,32 @@ async function startConversationCall(conversation: Conversation) {
           @load-more="callHistory.loadMore"
         />
       </aside>
+      <!-- The sidebar's resize handle: a thin strip over its edge. Hover shows a faint accent line; pressing or
+           dragging turns it solid teal, so the grab shows at once. -->
+      <div
+        v-if="isDesktop"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        aria-label="Resize chat list"
+        :aria-valuenow="sidebarSize.shownWidth.value"
+        :aria-valuemin="SIDEBAR_COLLAPSED_WIDTH"
+        :aria-valuemax="sidebarSize.maxWidth.value"
+        :aria-valuetext="isSidebarCollapsed ? 'Collapsed' : `${sidebarSize.shownWidth.value} pixels`"
+        :title="isSidebarCollapsed ? 'Drag right to open the chat list' : 'Drag to resize the chat list'"
+        data-sidebar-resize-handle
+        :data-resizing="sidebarSize.isResizing.value || undefined"
+        class="group/resize absolute inset-y-0 left-[var(--sidebar-width)] z-20 w-3 -translate-x-1/2 cursor-col-resize touch-none outline-none"
+        :class="
+          !sidebarSize.isResizing.value &&
+          'transition-[left] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
+        "
+        v-on="sidebarSize.handlers"
+      >
+        <span
+          class="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-harbor-accent opacity-0 transition-opacity duration-150 ease-out group-focus-visible/resize:opacity-100 group-data-[resizing]/resize:!opacity-100 motion-reduce:transition-none [@media(hover:hover)]:group-hover/resize:opacity-60"
+        />
+      </div>
       <ChatPane
         ref="chatPane"
         v-model:content="messageContent"
@@ -2882,6 +3002,26 @@ async function startConversationCall(conversation: Conversation) {
       @submit="createGroup"
     />
     <JoinRoomDialog v-model:open="isJoinRoomDialogOpen" />
+    <SegmentNameDialog
+      :open="segmentDialog.open"
+      :mode="segmentDialog.mode"
+      :initial-title="segmentDialog.segment?.title"
+      :chat-name="segmentDialog.conversation ? conversationName(segmentDialog.conversation) : undefined"
+      :busy="segmentDialog.busy"
+      @update:open="segmentDialog.open = $event"
+      @submit="submitSegmentDialog"
+    />
+    <ConfirmDialog
+      :open="segmentToDelete !== null"
+      :title="`Delete ${segmentToDelete?.title ?? 'segment'}?`"
+      description="Its chats stay in your chat list."
+      action-label="Delete segment"
+      :icon="Trash2"
+      :busy="isDeletingSegment"
+      busy-label="Deleting"
+      @update:open="!$event && !isDeletingSegment && (segmentToDelete = null)"
+      @confirm="confirmDeleteSegment"
+    />
     <JoinGroupDialog
       :open="isJoinGroupDialogOpen"
       :code="joinGroupCode"

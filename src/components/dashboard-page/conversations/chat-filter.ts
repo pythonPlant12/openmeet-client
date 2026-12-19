@@ -57,17 +57,22 @@ export function previousChatFilter(filter: ChatFilter): ChatFilter {
   return ORDER[(ORDER.indexOf(filter) + ORDER.length - 1) % ORDER.length]!;
 }
 
-/** Keeps the conversations of the view whose name contains the query, in their current order. */
+/**
+ * Keeps the conversations of the view whose name contains the query, in their current order. `segmentIds`, when
+ * given, also limits them to the chosen segment's conversations.
+ */
 export function filterConversations(
   conversations: Conversation[],
   filter: ChatFilter,
   query: string,
   nameOf: (conversation: Conversation) => string,
+  segmentIds: ReadonlySet<string> | null = null,
 ): Conversation[] {
   const needle = query.trim().toLocaleLowerCase();
   return conversations.filter(
     (conversation) =>
       (filter === 'all' || conversation.kind === (filter === 'groups' ? 'group' : 'direct')) &&
+      (!segmentIds || segmentIds.has(conversation.id)) &&
       (!needle || nameOf(conversation).toLocaleLowerCase().includes(needle)),
   );
 }

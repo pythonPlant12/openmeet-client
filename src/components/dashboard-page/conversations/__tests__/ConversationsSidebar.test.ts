@@ -51,6 +51,9 @@ function mountSidebar(props: Record<string, unknown> = {}, options: { attachTo?:
       isGroupAvatarLoading: () => false,
       directInitials: () => 'A',
       contextMenuKey: (id: string) => id,
+      segment: null,
+      segments: [],
+      segmentUnreadCounts: {},
       ...props,
     },
     global: { stubs: { LoadingRipple: { template: '<span data-loading />' } } },
@@ -123,7 +126,13 @@ describe('ConversationsSidebar', () => {
     // A group with people in its call.
     const liveGroup = mountSidebar({
       conversations: [
-        { ...conversation, kind: 'group', title: 'Team', otherUserId: null, liveCall: { id: 'call-1', memberIds: ['ada'] } },
+        {
+          ...conversation,
+          kind: 'group',
+          title: 'Team',
+          otherUserId: null,
+          liveCall: { id: 'call-1', memberIds: ['ada'] },
+        },
       ],
     });
     expect(avatarOf(liveGroup).classList).toContain('harbor-live-call-ring');
@@ -348,5 +357,35 @@ describe('ConversationsSidebar', () => {
     const wrapper = mountSidebar({ filter: 'groups' });
     await wrapper.get('[data-create-group]').trigger('click');
     expect(wrapper.emitted('create-group')).toHaveLength(1);
+  });
+
+  describe('segments', () => {
+    const segments = [
+      { id: 'work', title: 'Work', conversationIds: ['conversation-1'] },
+      { id: 'family', title: 'Family', conversationIds: [] },
+    ];
+
+    it('shows All chats, each segment with its unread count, and a new segment button', () => {
+      const wrapper = mountSidebar({ segments, segmentUnreadCounts: { work: 2 } });
+      const chips = wrapper.findAll('[data-segment-chip]');
+      expect(chips.map((chip) => chip.text())).toEqual(['All chats', 'Work2', 'Family']);
+      expect(chips[0]!.attributes('aria-pressed')).toBe('true');
+      expect(wrapper.find('[data-segment-create]').exists()).toBe(true);
+    });
+
+    it('picks a segment from its chip and creates one from the plus button', async () => {
+      const wrapper = mountSidebar({ segments });
+      await wrapper.findAll('[data-segment-chip]')[2]!.trigger('click');
+      expect(wrapper.emitted('update:segment')).toEqual([['family']]);
+      expect(playHaptic).toHaveBeenCalledWith('selection');
+      await wrapper.get('[data-segment-create]').trigger('click');
+      expect(wrapper.emitted('create-segment')).toEqual([[]]);
+    });
+
+    it('marks the chosen segment and explains how to fill an empty one', () => {
+      const wrapper = mountSidebar({ segments, segment: 'family', conversations: [] });
+      expect(wrapper.findAll('[data-segment-chip]')[2]!.attributes('aria-pressed')).toBe('true');
+      expect(wrapper.text()).toContain("No chats in Family yet. Add one with Add to segment in a chat's menu.");
+    });
   });
 });
