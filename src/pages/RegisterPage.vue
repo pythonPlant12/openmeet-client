@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 
 import AuthVisual from '@/components/auth/AuthVisual.vue';
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton.vue';
 import SplitText from '@/components/marketing/SplitText.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +21,8 @@ const branding = useBranding();
 const router = useRouter();
 const { t } = useI18n();
 const { createMeeting } = useMeetingNavigation();
-const { isRegistering, isCheckingSession, hasRegisterError, errorMessage, send } = useAuth();
+const { isRegistering, isAuthenticating, isCheckingSession, hasRegisterError, hasLoginError, errorMessage, send } =
+  useAuth();
 
 const name = ref('');
 const nickname = ref('');
@@ -68,8 +70,13 @@ const handleRetry = () => {
   send({ type: AuthEventType.RETRY });
 };
 
+// Google sign-up lands in the login flow, so its errors show here as login errors.
+const handleGoogleCredential = (credential: string) => {
+  send({ type: AuthEventType.GOOGLE_LOGIN, credential });
+};
+
 const goToLogin = () => {
-  if (hasRegisterError.value) send({ type: AuthEventType.RETRY });
+  if (hasRegisterError.value || hasLoginError.value) send({ type: AuthEventType.RETRY });
   router.push('/login');
 };
 </script>
@@ -236,7 +243,7 @@ const goToLogin = () => {
           </div>
 
           <div
-            v-if="passwordMismatch || hasRegisterError"
+            v-if="passwordMismatch || hasRegisterError || hasLoginError"
             role="alert"
             class="flex items-start gap-2.5 rounded-xl bg-[#fff0ef] p-3.5 text-sm text-[#a62f2f]"
           >
@@ -266,6 +273,13 @@ const goToLogin = () => {
             {{ t('common.retry') }}
           </Button>
         </form>
+
+        <GoogleSignInButton
+          class="mt-6"
+          text="signup_with"
+          :disabled="isRegistering || isAuthenticating"
+          @credential="handleGoogleCredential"
+        />
 
         <div
           class="mt-6 flex flex-col gap-3 border-t border-[#D8E7E3] pt-6 text-sm sm:flex-row sm:items-center sm:justify-between"

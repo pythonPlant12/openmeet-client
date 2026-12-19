@@ -7,6 +7,9 @@ export interface User {
   name: string;
   nickname: string;
   role: 'user' | 'admin';
+  email_verified: boolean;
+  /** False for an account that signs in only through Google, until it sets a password. */
+  has_password: boolean;
 }
 
 export interface AuthResponse {
@@ -41,20 +44,41 @@ class AuthApiError extends Error {
   }
 }
 
-async function handleResponse<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const errorKeys: Record<number, string> = {
-      400: 'errors.invalidRequest',
-      401: 'errors.unauthorized',
-      403: 'errors.forbidden',
-      409: 'errors.accountExists',
-      429: 'errors.tooManyRequests',
-    };
-    const key = response.status >= 500 ? 'errors.serviceUnavailable' : errorKeys[response.status];
-    const message = key ? i18n.global.t(key) : i18n.global.t('errors.requestFailed', { status: response.status });
-    throw new AuthApiError(message, response.status);
-  }
+// Status codes map to translated messages. An endpoint can override the default for a status whose
+// meaning differs there, such as 401 on Google sign-in.
+type ErrorKeys = Partial<Record<number, string>>;
+
+const DEFAULT_ERROR_KEYS: ErrorKeys = {
+  400: 'errors.invalidRequest',
+  401: 'errors.unauthorized',
+  403: 'errors.forbidden',
+  409: 'errors.accountExists',
+  429: 'errors.tooManyRequests',
+};
+
+async function checkResponse(response: Response, errorKeys: ErrorKeys = {}): Promise<void> {
+  if (response.ok) return;
+  const key =
+    errorKeys[response.status] ??
+    (response.status >= 500 ? 'errors.serviceUnavailable' : DEFAULT_ERROR_KEYS[response.status]);
+  const message = key ? i18n.global.t(key) : i18n.global.t('errors.requestFailed', { status: response.status });
+  throw new AuthApiError(message, response.status);
+}
+
+async function handleResponse<T>(response: Response, errorKeys?: ErrorKeys): Promise<T> {
+  await checkResponse(response, errorKeys);
   return response.json();
+}
+
+function postJson(path: string, body: unknown, accessToken?: string): Promise<Response> {
+  return fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
 }
 
 export const authApi = {
@@ -74,6 +98,39 @@ export const authApi = {
       body: JSON.stringify(data),
     });
     return handleResponse<AuthResponse>(response);
+  },
+
+  /** Signs in or signs up with the ID token from Google Identity Services. */
+  async googleSignIn(credential: string): Promise<AuthResponse> {
+    const response = await postJson('/auth/google', { credential });
+    return handleResponse<AuthResponse>(response, {
+      401: 'errors.googleSignInFailed',
+      403: 'errors.googleEmailUnverified',
+      409: 'errors.googleAccountConflict',
+      503: 'errors.googleUnavailable',
+    });
+  },
+
+  async verifyEmail(token: string): Promise<void> {
+    await checkResponse(await postJson('/auth/email/verify', { token }), { 400: 'errors.invalidEmailLink' });
+  },
+
+  async resendVerificationEmail(accessToken: string): Promise<void> {
+    await checkResponse(await postJson('/auth/email/verification', {}, accessToken), {
+      409: 'errors.emailAlreadyVerified',
+      429: 'errors.emailRateLimited',
+    });
+  },
+
+  /** Always succeeds for a well-formed email, whether or not an account exists. */
+  async forgotPassword(email: string): Promise<void> {
+    await checkResponse(await postJson('/auth/password/forgot', { email }));
+  },
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    await checkResponse(await postJson('/auth/password/reset', { token, password }), {
+      400: 'errors.invalidResetLink',
+    });
   },
 
   async refresh(refreshToken: string): Promise<TokenResponse> {

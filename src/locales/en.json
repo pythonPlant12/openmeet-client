@@ -180,7 +180,8 @@
       "submitting": "Logging in...",
       "newUser": "New to {appName}?",
       "createAccount": "Create an account",
-      "guestMeeting": "Or start a meeting without logging in"
+      "guestMeeting": "Or start a meeting without logging in",
+      "forgotPassword": "Forgot password?"
     },
     "register": {
       "visualTitle": "An account is optional. Connection is not.",
@@ -199,6 +200,54 @@
       "submitting": "Creating account...",
       "alreadyRegistered": "Already registered?",
       "skip": "Skip registration"
+    },
+    "google": {
+      "divider": "or"
+    },
+    "forgot": {
+      "visualTitle": "Locked out happens.",
+      "visualDescription": "We will email you a link to choose a new password, and you will be back in a minute.",
+      "eyebrow": "Password help",
+      "title": "Reset your password",
+      "description": "Enter the email address you use for {appName}. We will send you a link to choose a new password.",
+      "submit": "Send reset link",
+      "submitting": "Sending...",
+      "sentTitle": "Check your inbox",
+      "sent": "If an account exists for {email}, a reset link is on its way. It expires in 1 hour.",
+      "useAnotherEmail": "Use another email",
+      "backToLogin": "Back to log in"
+    },
+    "reset": {
+      "visualTitle": "A fresh start for your account.",
+      "visualDescription": "Choose a new password. Every other device signs in again afterwards.",
+      "eyebrow": "Password help",
+      "title": "Choose a new password",
+      "description": "After the change, your other devices are signed out.",
+      "password": "New password",
+      "passwordPlaceholder": "6 to 128 characters",
+      "confirmPassword": "Confirm new password",
+      "confirmPasswordPlaceholder": "Repeat the new password",
+      "passwordMismatch": "Passwords do not match",
+      "passwordLength": "Use 6 to 128 characters.",
+      "submit": "Save new password",
+      "submitting": "Saving...",
+      "success": "Password updated",
+      "successDescription": "Log in with your new password.",
+      "missingToken": "This reset link is incomplete. Request a new one.",
+      "requestNewLink": "Request a new link"
+    },
+    "verify": {
+      "visualTitle": "One quick confirmation.",
+      "visualDescription": "A verified email lets you recover your account if you ever lose your password.",
+      "eyebrow": "Email verification",
+      "verifying": "Confirming your email address...",
+      "successTitle": "Email confirmed",
+      "success": "Thanks. Your email address is verified.",
+      "failureTitle": "This link does not work",
+      "failure": "The link is invalid, already used, or expired. You can send a new one from your profile.",
+      "missingToken": "This verification link is incomplete. Open the link from the newest email, or send a new one from your profile.",
+      "goToDashboard": "Go to dashboard",
+      "goToProfile": "Open your profile"
     }
   },
   "account": {
@@ -213,7 +262,26 @@
     "updatesUnavailable": "Profile editing will be available once the server supports profile updates.",
     "save": "Save changes",
     "profileUnavailable": "Live profile details could not be loaded. Showing account details instead.",
-    "backToDashboard": "Back to dashboard"
+    "backToDashboard": "Back to dashboard",
+    "security": {
+      "title": "Sign-in and security",
+      "verified": "Verified",
+      "unverified": "Not verified",
+      "unverifiedTitle": "Verify your email address",
+      "unverifiedDescription": "We sent a confirmation link to {email}. Verify your address so you can recover your account if you lose your password.",
+      "resend": "Resend email",
+      "resending": "Sending...",
+      "resent": "Verification email sent",
+      "resentDescription": "Open the link we sent to {email}.",
+      "passwordTitle": "Password",
+      "passwordDescription": "We email you a link to choose a new password.",
+      "noPasswordDescription": "You sign in with Google. Set a password to also log in with your email address.",
+      "sendReset": "Send reset link",
+      "setPassword": "Set a password",
+      "resetSent": "Check your inbox",
+      "resetSentDescription": "We sent a password link to {email}. It expires in 1 hour.",
+      "actionFailed": "Could not send the email"
+    }
   },
   "dashboard": {
     "workspace": "Your OpenMeet space",
@@ -571,6 +639,14 @@
     "mediaDevicesBusy": "Camera or microphone is already in use by another application.",
     "mediaConstraints": "The selected camera or microphone is not available.",
     "mediaUnavailable": "Camera and microphone access is unavailable in this browser.",
-    "meetingServer": "The meeting server could not complete this request."
+    "meetingServer": "The meeting server could not complete this request.",
+    "googleSignInFailed": "Google sign-in failed. Please try again.",
+    "googleEmailUnverified": "Your Google account has no verified email address.",
+    "googleAccountConflict": "This Google account could not be linked. Try again, or log in with your password.",
+    "googleUnavailable": "Google sign-in is not available right now.",
+    "invalidEmailLink": "This verification link is invalid or has expired.",
+    "invalidResetLink": "This reset link is invalid or has expired. Request a new one.",
+    "emailAlreadyVerified": "Your email address is already verified.",
+    "emailRateLimited": "Wait a minute before asking for another email."
   }
 }

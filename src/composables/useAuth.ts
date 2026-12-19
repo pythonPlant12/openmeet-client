@@ -10,7 +10,9 @@ export function useAuth() {
   const state = computed(() => authActor.snapshot.value);
   const context = computed(() => authActor.snapshot.value.context);
 
-  const isAuthenticating = computed(() => state.value.value === 'authenticating');
+  const isAuthenticating = computed(
+    () => state.value.value === 'authenticating' || state.value.value === 'authenticatingWithGoogle',
+  );
   const isRegistering = computed(() => state.value.value === 'registering');
   const isAuthenticated = computed(() => state.value.value === 'authenticated');
   const isCheckingSession = computed(

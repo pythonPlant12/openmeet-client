@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 
 import AuthVisual from '@/components/auth/AuthVisual.vue';
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton.vue';
 import SplitText from '@/components/marketing/SplitText.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,6 +54,10 @@ const handleLoginKeydown = (event: KeyboardEvent) => {
 
 const handleRetry = () => {
   send({ type: AuthEventType.RETRY });
+};
+
+const handleGoogleCredential = (credential: string) => {
+  send({ type: AuthEventType.GOOGLE_LOGIN, credential });
 };
 
 const goToRegister = () => {
@@ -124,6 +129,13 @@ const goToRegister = () => {
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-4">
               <Label for="password" class="text-[#27595D]">{{ t('auth.password') }}</Label>
+              <RouterLink
+                to="/forgot-password"
+                class="rounded text-sm font-semibold text-[#0B7A75] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75]"
+                data-forgot-password
+              >
+                {{ t('auth.login.forgotPassword') }}
+              </RouterLink>
             </div>
             <div class="relative">
               <Input
@@ -186,6 +198,13 @@ const goToRegister = () => {
             {{ t('common.retry') }}
           </Button>
         </form>
+
+        <GoogleSignInButton
+          class="mt-6"
+          text="signin_with"
+          :disabled="isAuthenticating"
+          @credential="handleGoogleCredential"
+        />
 
         <p class="mt-8 text-sm text-[#61777B]">
           <span class="mr-2">{{ t('auth.login.newUser', { appName: branding.appName }) }}</span>
