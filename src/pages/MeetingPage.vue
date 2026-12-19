@@ -623,7 +623,6 @@ onUnmounted(() => {
   window.removeEventListener('openmeet:close-meeting-chat', closeMeetingChat);
   window.removeEventListener('pagehide', handlePageHide);
   window.removeEventListener('keydown', handleFullscreenKeydown);
-  if (isFullscreen.value) setFullscreen(false);
   coverScreenTop('call', false);
   document.documentElement.classList.remove('meeting-immersive');
   window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: false }));
@@ -816,10 +815,10 @@ const handleToggleChat = () => {
   });
 };
 
-// Full screen works in grid and speaker view alike: only the media shows, on a near-black background, and on
-// desktop it also takes the whole display. The call controls (top bar, controls, and full name tags) hide after
-// 3 s without mouse movement on desktop in full screen, and on a swipe down on a phone. Out of full screen on
-// desktop they stay.
+// Full screen works in grid and speaker view alike: only the media shows, on a near-black background. It stays
+// inside the page and never asks the browser for the display's full screen. The call controls (top bar, controls,
+// and full name tags) hide after 3 s without mouse movement on desktop in full screen, and on a swipe down on a
+// phone. Out of full screen on desktop they stay.
 const isFullscreen = ref(false);
 const callControls = useCallControlsVisibility(computed(() => !usesPhoneChrome.value && isFullscreen.value));
 const showsControls = callControls.shown;
@@ -897,22 +896,9 @@ async function flipCamera() {
   }
 }
 
-function setFullscreen(fullscreen: boolean) {
-  isFullscreen.value = fullscreen;
-  if (usesPhoneChrome.value) return;
-  if (fullscreen && !document.fullscreenElement) {
-    document.documentElement.requestFullscreen?.().catch(() => undefined);
-  } else if (!fullscreen && document.fullscreenElement) {
-    document.exitFullscreen().catch(() => undefined);
-  }
-}
-
-const handleToggleFullscreen = () => setFullscreen(!isFullscreen.value);
-
-// Leaving the display's full screen from the browser (Escape, or its own control) leaves the call's full screen too.
-useEventListener(document, 'fullscreenchange', () => {
-  if (!document.fullscreenElement && isFullscreen.value) isFullscreen.value = false;
-});
+const handleToggleFullscreen = () => {
+  isFullscreen.value = !isFullscreen.value;
+};
 
 // The call screen draws its own bars on phones and on desktop alike, so the navbar steps aside while it shows.
 watch(
@@ -935,7 +921,7 @@ watch(isFullscreen, (fullscreen) => {
 function handleFullscreenKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isFullscreen.value || event.defaultPrevented) return;
   if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-  setFullscreen(false);
+  isFullscreen.value = false;
 }
 
 // A device switch swaps tracks without the browser's track events, so availability is read again.

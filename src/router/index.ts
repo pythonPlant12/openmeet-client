@@ -2,13 +2,16 @@ import { createRouter, createWebHistory } from 'vue-router';
 
 import AccountPage from '@/pages/AccountPage.vue';
 import DashboardPage from '@/pages/DashboardPage.vue';
+import ForgotPasswordPage from '@/pages/ForgotPasswordPage.vue';
 import FreedomPage from '@/pages/FreedomPage.vue';
 import IdeaPage from '@/pages/IdeaPage.vue';
 import LoginPage from '@/pages/LoginPage.vue';
 import MeetingPage from '@/pages/MeetingPage.vue';
 import NotFoundPage from '@/pages/NotFoundPage.vue';
 import RegisterPage from '@/pages/RegisterPage.vue';
+import ResetPasswordPage from '@/pages/ResetPasswordPage.vue';
 import TechnologiesPage from '@/pages/TechnologiesPage.vue';
+import VerifyEmailPage from '@/pages/VerifyEmailPage.vue';
 
 import { cookieUtils, jwtUtils } from '../utils';
 
@@ -74,6 +77,26 @@ const router = createRouter({
       meta: { requiresAuth: false, isAuthPage: true, showMarketingNav: true },
     },
     {
+      path: '/forgot-password',
+      name: 'forgot-password',
+      component: ForgotPasswordPage,
+      meta: { requiresAuth: false, isAuthPage: true, showMarketingNav: true },
+    },
+    // Emailed links can open in a signed-in browser, so these two keep the auth layout without sending
+    // signed-in users to the dashboard.
+    {
+      path: '/reset-password',
+      name: 'reset-password',
+      component: ResetPasswordPage,
+      meta: { requiresAuth: false, isAuthPage: true, allowsSignedIn: true, isPublicPage: true },
+    },
+    {
+      path: '/verify-email',
+      name: 'verify-email',
+      component: VerifyEmailPage,
+      meta: { requiresAuth: false, isAuthPage: true, allowsSignedIn: true, isPublicPage: true },
+    },
+    {
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardPage,
@@ -113,7 +136,7 @@ router.beforeEach((to, from, next) => {
   const conversation = to.query.conversation;
   const isConversationCall =
     to.name === 'meeting' && typeof conversation === 'string' && conversation.trim().length > 0;
-  const isAuthPage = to.matched.some((record) => record.meta.isAuthPage);
+  const isAuthPage = to.matched.some((record) => record.meta.isAuthPage && !record.meta.allowsSignedIn);
 
   const hasValidAccessToken = accessToken && jwtUtils.isValid(accessToken);
   // Refresh token is UUID, not JWT - can only check existence, backend validates it

@@ -6,6 +6,7 @@ import { DialogClose, DialogContent, DialogOverlay, DialogPortal, useForwardProp
 import type { HTMLAttributes } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useOverlayFocusReturn } from '@/lib/overlay-focus';
 import { cn } from '@/lib/utils';
 
 // The portal is the root, so attributes such as data-* go onto the content element itself.
@@ -18,6 +19,8 @@ const { t } = useI18n();
 const delegatedProps = reactiveOmit(props, 'class');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+// Focus returns to the trigger only for keyboard users; see lib/overlay-focus.ts.
+const focusReturn = useOverlayFocusReturn();
 </script>
 
 <template>
@@ -33,6 +36,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
           )
         "
         v-bind="{ ...forwarded, ...$attrs }"
+        @open-auto-focus="focusReturn.onOpenAutoFocus"
+        @close-auto-focus="focusReturn.onCloseAutoFocus"
         @pointer-down-outside="
           (event) => {
             const originalEvent = event.detail.originalEvent;

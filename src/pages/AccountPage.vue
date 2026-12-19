@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { ArrowLeft, Camera, Check, Copy, Eye, LogOut, Trash2 } from 'lucide-vue-next';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Camera,
+  Check,
+  Copy,
+  Eye,
+  KeyRound,
+  LogOut,
+  MailWarning,
+  Trash2,
+} from 'lucide-vue-next';
 import { motion } from 'motion-v';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -21,6 +32,7 @@ import { useAuth } from '@/composables/useAuth';
 import { useFullAvatar } from '@/composables/useFullAvatar';
 import { useSwipeBack } from '@/composables/useSwipeBack';
 import { USER_STATUS_OPTIONS } from '@/config/user-status.config';
+import { authApi } from '@/services/auth-api';
 import { hasNativeMediaPicker, pickNativeMedia } from '@/services/media-picker';
 import { type UserStatus, socialApi } from '@/services/social-api';
 import { AuthEventType } from '@/xstate/machines/auth/types';
@@ -47,6 +59,11 @@ const fullAvatarUrl = useFullAvatar(
   () => isAvatarPreviewOpen.value,
 );
 const isLoadingProfile = ref(false);
+const isSendingVerification = ref(false);
+const isSendingPasswordLink = ref(false);
+// Unknown until the session loads, so the warning does not flash for verified users.
+const isEmailUnverified = computed(() => currentUser.value?.email_verified === false);
+const hasPassword = computed(() => currentUser.value?.has_password !== false);
 const isSaving = ref(false);
 const profileError = ref('');
 let profileRequest = 0;
@@ -272,6 +289,55 @@ async function removeAvatar() {
   }
 }
 
+async function resendVerificationEmail() {
+  if (!accessToken.value || isSendingVerification.value) return;
+  isSendingVerification.value = true;
+  try {
+    await authApi.resendVerificationEmail(accessToken.value);
+    toast({
+      title: t('account.security.resent'),
+      description: t('account.security.resentDescription', { email: email.value }),
+      variant: 'success',
+    });
+  } catch (error) {
+    console.error('[Account] Failed to resend verification email:', error);
+    // Verified in another tab since this page loaded: show the current state instead of an error.
+    if ((error as { status?: number }).status === 409 && currentUser.value) {
+      send({ type: AuthEventType.USER_UPDATED, user: { ...currentUser.value, email_verified: true } });
+    }
+    toast({
+      title: t('account.security.actionFailed'),
+      description: error instanceof Error ? error.message : undefined,
+      variant: 'destructive',
+    });
+  } finally {
+    isSendingVerification.value = false;
+  }
+}
+
+// The reset link doubles as "set a password" for accounts created with Google.
+async function sendPasswordLink() {
+  if (!email.value || isSendingPasswordLink.value) return;
+  isSendingPasswordLink.value = true;
+  try {
+    await authApi.forgotPassword(email.value);
+    toast({
+      title: t('account.security.resetSent'),
+      description: t('account.security.resetSentDescription', { email: email.value }),
+      variant: 'success',
+    });
+  } catch (error) {
+    console.error('[Account] Failed to send password link:', error);
+    toast({
+      title: t('account.security.actionFailed'),
+      description: error instanceof Error ? error.message : undefined,
+      variant: 'destructive',
+    });
+  } finally {
+    isSendingPasswordLink.value = false;
+  }
+}
+
 onBeforeUnmount(() => {
   window.removeEventListener('openmeet:profile-updated', refreshStatus);
   window.clearTimeout(nicknameCopiedTimer);
@@ -373,6 +439,31 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        <section
+          v-if="isEmailUnverified"
+          role="alert"
+          data-email-unverified
+          class="flex flex-col gap-4 rounded-[1.4rem] bg-harbor-danger-soft p-4 text-harbor-danger-strong sm:flex-row sm:items-center sm:p-5"
+        >
+          <div class="flex min-w-0 flex-1 items-start gap-3">
+            <MailWarning class="mt-0.5 size-5 shrink-0" />
+            <div class="min-w-0 space-y-1">
+              <p class="font-semibold">{{ t('account.security.unverifiedTitle') }}</p>
+              <p class="text-sm leading-6">{{ t('account.security.unverifiedDescription', { email }) }}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-resend-verification
+            :disabled="isSendingVerification"
+            class="harbor-pill-button inline-flex shrink-0 items-center justify-center gap-2 px-5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-subtle disabled:opacity-60"
+            @click="resendVerificationEmail"
+          >
+            <LoadingRipple v-if="isSendingVerification" size="sm" />
+            {{ isSendingVerification ? t('account.security.resending') : t('account.security.resend') }}
+          </button>
+        </section>
+
         <form class="space-y-6" @submit.prevent="handleProfileSave">
           <section class="grid gap-5 rounded-[1.4rem] bg-harbor-app p-4 sm:grid-cols-2 sm:p-5">
             <div class="space-y-2">
@@ -394,7 +485,18 @@ onBeforeUnmount(() => {
               />
             </div>
             <div class="space-y-2 sm:col-span-2">
-              <Label for="account-email" class="text-harbor-ink-soft">{{ t('account.email') }}</Label>
+              <div class="flex items-center justify-between gap-3">
+                <Label for="account-email" class="text-harbor-ink-soft">{{ t('account.email') }}</Label>
+                <span
+                  v-if="currentUser"
+                  data-email-verification-status
+                  class="inline-flex items-center gap-1 text-xs font-semibold"
+                  :class="isEmailUnverified ? 'text-harbor-danger-strong' : 'text-harbor-accent'"
+                >
+                  <MailWarning v-if="isEmailUnverified" class="size-3.5" /><BadgeCheck v-else class="size-3.5" />
+                  {{ isEmailUnverified ? t('account.security.unverified') : t('account.security.verified') }}
+                </span>
+              </div>
               <Input
                 id="account-email"
                 v-model="email"
@@ -455,6 +557,35 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </form>
+        <section class="space-y-4 rounded-[1.4rem] bg-harbor-app p-4 sm:p-5" data-account-security>
+          <h3 class="text-sm font-medium text-harbor-ink-soft">{{ t('account.security.title') }}</h3>
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex min-w-0 items-start gap-3">
+              <KeyRound class="mt-0.5 size-5 shrink-0 text-harbor-icon" />
+              <div class="min-w-0">
+                <p class="font-semibold text-harbor-ink">{{ t('account.security.passwordTitle') }}</p>
+                <p class="text-sm leading-6 text-harbor-muted">
+                  {{
+                    hasPassword
+                      ? t('account.security.passwordDescription')
+                      : t('account.security.noPasswordDescription')
+                  }}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-send-password-link
+              :disabled="isSendingPasswordLink || !email"
+              class="harbor-pill-button inline-flex shrink-0 items-center justify-center gap-2 px-5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-subtle disabled:opacity-60"
+              @click="sendPasswordLink"
+            >
+              <LoadingRipple v-if="isSendingPasswordLink" size="sm" />
+              {{ hasPassword ? t('account.security.sendReset') : t('account.security.setPassword') }}
+            </button>
+          </div>
+        </section>
+
         <!-- Leaving the account sits apart from the profile form. -->
         <button
           type="button"
@@ -476,7 +607,7 @@ onBeforeUnmount(() => {
           v-if="avatarUrl"
           :src="fullAvatarUrl ?? avatarUrl"
           alt="Your profile avatar"
-          class="max-h-[78dvh] max-w-[min(88dvw,42rem)] rounded-[28%] object-contain shadow-[0_24px_70px_rgba(16,47,53,0.35)]"
+          class="max-h-[78dvh] max-w-[min(88dvw,42rem)] rounded-[2rem] object-contain shadow-[0_24px_70px_rgba(16,47,53,0.35)]"
         />
       </HarborDialogContent>
     </Dialog>

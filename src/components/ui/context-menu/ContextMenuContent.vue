@@ -5,6 +5,7 @@ import { ContextMenuContent, ContextMenuPortal, useForwardPropsEmits } from 'rek
 import type { HTMLAttributes } from 'vue';
 
 import LiquidMenuHighlight from '@/components/ui/liquid-menu/LiquidMenuHighlight.vue';
+import { useOverlayFocusReturn } from '@/lib/overlay-focus';
 import { cn } from '@/lib/utils';
 
 // The portal is the root, so attributes such as data-* go onto the menu element itself.
@@ -21,12 +22,16 @@ const props = withDefaults(defineProps<ContextMenuContentProps & { class?: HTMLA
 const emits = defineEmits<ContextMenuContentEmits>();
 const delegatedProps = reactiveOmit(props, 'class');
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+// Focus returns to the trigger only for keyboard users; see lib/overlay-focus.ts.
+const focusReturn = useOverlayFocusReturn();
 </script>
 
 <template>
   <ContextMenuPortal>
     <ContextMenuContent
       v-bind="{ ...forwarded, ...$attrs }"
+      @open-auto-focus="focusReturn.onOpenAutoFocus"
+      @close-auto-focus="focusReturn.onCloseAutoFocus"
       :class="
         cn(
           'liquid-menu relative z-[2000] max-h-[var(--reka-context-menu-content-available-height)] max-w-[var(--reka-context-menu-content-available-width)] harbor-menu-surface min-w-52 overflow-y-auto overflow-x-hidden border data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95 data-[state=open]:slide-in-from-top-2 data-[state=closed]:slide-out-to-top-2 data-[state=open]:duration-200 data-[state=closed]:duration-150 data-[state=open]:ease-out data-[state=closed]:ease-in data-[state=open]:fill-mode-both data-[state=closed]:fill-mode-both motion-reduce:animate-none',

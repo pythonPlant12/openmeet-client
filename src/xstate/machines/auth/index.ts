@@ -10,6 +10,10 @@ const loginActor = fromPromise<AuthResponse, { email: string; password: string }
   return authApi.login(input);
 });
 
+const googleLoginActor = fromPromise<AuthResponse, { credential: string }>(async ({ input }) => {
+  return authApi.googleSignIn(input.credential);
+});
+
 const registerActor = fromPromise<AuthResponse, { email: string; name: string; nickname: string; password: string }>(
   async ({ input }) => {
     return authApi.register(input);
@@ -46,6 +50,7 @@ export const authMachine = setup({
 
   actors: {
     loginActor,
+    googleLoginActor,
     registerActor,
     checkSessionActor,
     refreshTokenActor,
@@ -70,6 +75,10 @@ export const authMachine = setup({
         return output.newAccessToken ?? context.accessToken;
       },
       error: null,
+    }),
+
+    setUpdatedUser: assign({
+      user: ({ event }) => (event as Extract<AuthEvents, { type: 'USER_UPDATED' }>).user,
     }),
 
     setAccessToken: assign({
@@ -224,6 +233,9 @@ export const authMachine = setup({
         LOGIN: {
           target: 'authenticating',
         },
+        GOOGLE_LOGIN: {
+          target: 'authenticatingWithGoogle',
+        },
         REGISTER: {
           target: 'registering',
         },
@@ -258,11 +270,35 @@ export const authMachine = setup({
       },
     },
 
+    authenticatingWithGoogle: {
+      description: 'Signing in or signing up with a Google credential',
+      invoke: {
+        src: 'googleLoginActor',
+        input: ({ event }) => ({
+          credential: (event as Extract<AuthEvents, { type: 'GOOGLE_LOGIN' }>).credential,
+        }),
+        onDone: {
+          target: 'authenticated',
+          actions: ['setAuthFromResponse', 'saveTokensToStorage', 'navigateToDashboard'],
+        },
+        onError: {
+          target: 'authenticationFailed',
+          actions: 'setError',
+        },
+      },
+    },
+
     authenticationFailed: {
       description: 'Login failed - show error',
       on: {
         LOGIN: {
           target: 'authenticating',
+        },
+        GOOGLE_LOGIN: {
+          target: 'authenticatingWithGoogle',
+        },
+        REGISTER: {
+          target: 'registering',
         },
         RETRY: {
           target: 'unauthenticated',
@@ -305,6 +341,9 @@ export const authMachine = setup({
         REGISTER: {
           target: 'registering',
         },
+        GOOGLE_LOGIN: {
+          target: 'authenticatingWithGoogle',
+        },
         RETRY: {
           target: 'unauthenticated',
           actions: 'clearError',
@@ -327,6 +366,9 @@ export const authMachine = setup({
         },
         ACCESS_TOKEN_REFRESHED: {
           actions: ['setRefreshedAccessToken', 'saveAccessTokenToStorage'],
+        },
+        USER_UPDATED: {
+          actions: 'setUpdatedUser',
         },
       },
     },

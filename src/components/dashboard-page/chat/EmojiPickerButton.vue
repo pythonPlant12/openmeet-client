@@ -7,6 +7,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { Button } from '@/components/ui/button';
 import { LoadingRipple } from '@/components/ui/loading';
+import { useOverlayFocusReturn } from '@/lib/overlay-focus';
 
 const props = defineProps<{
   prefersReducedMotion: boolean;
@@ -84,6 +85,9 @@ onBeforeUnmount(() => {
   picker?.remove();
   void database?.close().catch((cause) => console.error('[EmojiPickerButton] Failed to close emoji database:', cause));
 });
+
+// Focus returns to the emoji button only for keyboard users; see lib/overlay-focus.ts.
+const focusReturn = useOverlayFocusReturn();
 </script>
 
 <template>
@@ -117,7 +121,8 @@ onBeforeUnmount(() => {
             ? ''
             : 'origin-[var(--reka-popover-content-transform-origin)] data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:duration-200 data-[state=closed]:duration-150'
         "
-        @open-auto-focus.prevent
+        @open-auto-focus.prevent="focusReturn.onOpenAutoFocus"
+        @close-auto-focus="focusReturn.onCloseAutoFocus"
         @focus-outside.prevent
       >
         <div v-if="isLoading" class="flex min-h-64 items-center justify-center">

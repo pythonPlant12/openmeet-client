@@ -28,7 +28,15 @@ vi.mock('@/services/auth-api', () => ({
     login: vi.fn().mockImplementation(async ({ email, password }) => {
       if (email === 'test@test.com' && password === 'password') {
         return {
-          user: { id: '1', email, name: 'Test User', nickname: 'test_user', role: 'user' },
+          user: {
+            id: '1',
+            email,
+            name: 'Test User',
+            nickname: 'test_user',
+            role: 'user',
+            email_verified: true,
+            has_password: true,
+          },
           access_token: 'mock-access-token',
           refresh_token: 'mock-refresh-token',
         };
@@ -36,15 +44,41 @@ vi.mock('@/services/auth-api', () => ({
       throw new Error('Invalid credentials');
     }),
     register: vi.fn().mockImplementation(async ({ email, name }) => ({
-      user: { id: '1', email, name, nickname: 'test_user', role: 'user' },
+      user: { id: '1', email, name, nickname: 'test_user', role: 'user', email_verified: true, has_password: true },
       access_token: 'mock-access-token',
       refresh_token: 'mock-refresh-token',
     })),
     me: vi.fn().mockImplementation(async (accessToken: string, _refreshToken?: string) => {
       if (accessToken === 'mock-access-token') {
-        return { id: '1', email: 'test@test.com', name: 'Test User', nickname: 'test_user', role: 'user' };
+        return {
+          id: '1',
+          email: 'test@test.com',
+          name: 'Test User',
+          nickname: 'test_user',
+          role: 'user',
+          email_verified: true,
+          has_password: true,
+        };
       }
       throw new Error('Invalid token');
+    }),
+    googleSignIn: vi.fn().mockImplementation(async (credential: string) => {
+      if (credential === 'valid-google-credential') {
+        return {
+          user: {
+            id: '2',
+            email: 'ada@gmail.com',
+            name: 'Ada Lovelace',
+            nickname: 'ada',
+            role: 'user',
+            email_verified: true,
+            has_password: false,
+          },
+          access_token: 'google-access-token',
+          refresh_token: 'google-refresh-token',
+        };
+      }
+      throw new Error('Google sign-in failed. Please try again.');
     }),
     refresh: vi.fn().mockResolvedValue({ access_token: 'new-access-token' }),
     logout: vi.fn().mockResolvedValue(undefined),
@@ -123,6 +157,8 @@ describe('Auth Machine', () => {
         name: 'Test User',
         nickname: 'test_user',
         role: 'user',
+        email_verified: true,
+        has_password: true,
       });
       expect(snapshot.context.accessToken).toBe('mock-access-token');
     });
@@ -142,6 +178,8 @@ describe('Auth Machine', () => {
         name: 'Test User',
         nickname: 'test_user',
         role: 'user',
+        email_verified: true,
+        has_password: true,
         newAccessToken: 'new-access-token',
       });
       actor = createActor(authMachine, {
@@ -187,6 +225,8 @@ describe('Auth Machine', () => {
         name: string;
         nickname: string;
         role: 'user';
+        email_verified: boolean;
+        has_password: boolean;
         newAccessToken: string;
       }) => void;
       vi.mocked(authApi.me).mockImplementationOnce(
@@ -206,6 +246,8 @@ describe('Auth Machine', () => {
         name: 'Test User',
         nickname: 'test_user',
         role: 'user',
+        email_verified: true,
+        has_password: true,
         newAccessToken: 'new-access-token',
       });
 
@@ -222,7 +264,15 @@ describe('Auth Machine', () => {
         if (name === 'refreshToken') return 'refresh-token';
         return null;
       });
-      let resolveSession!: (value: { id: string; email: string; name: string; nickname: string; role: 'user' }) => void;
+      let resolveSession!: (value: {
+        id: string;
+        email: string;
+        name: string;
+        nickname: string;
+        role: 'user';
+        email_verified: true;
+        has_password: true;
+      }) => void;
       vi.mocked(authApi.me).mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -240,6 +290,8 @@ describe('Auth Machine', () => {
         name: 'Test User',
         nickname: 'test_user',
         role: 'user',
+        email_verified: true,
+        has_password: true,
       });
 
       await waitFor(actor, (state) => state.matches(AuthState.UNAUTHENTICATED), { timeout: 2000 });
@@ -276,6 +328,8 @@ describe('Auth Machine', () => {
         name: 'Test User',
         nickname: 'test_user',
         role: 'user',
+        email_verified: true,
+        has_password: true,
       });
       rejectSession(new Error('Invalid token'));
 
@@ -325,6 +379,8 @@ describe('Auth Machine', () => {
         name: 'Test User',
         nickname: 'test_user',
         role: 'user',
+        email_verified: true,
+        has_password: true,
       });
       expect(snapshot.context.accessToken).toBe('mock-access-token');
       expect(snapshot.context.error).toBeNull();
@@ -400,6 +456,79 @@ describe('Auth Machine', () => {
 
       await waitFor(actor, (state) => state.matches(AuthState.AUTHENTICATED), { timeout: 2000 });
       expect(actor.getSnapshot().value).toBe(AuthState.AUTHENTICATED);
+    });
+  });
+
+  describe('Google Sign-In', () => {
+    beforeEach(() => {
+      actor = createActor(authMachine, {
+        input: { initialAccessToken: null, initialRefreshToken: null, router: mockRouter },
+      });
+      actor.start();
+    });
+
+    it('signs in with a Google credential, stores the tokens, and opens the dashboard', async () => {
+      await waitFor(actor, (state) => state.matches(AuthState.UNAUTHENTICATED));
+
+      actor.send({ type: AuthEventType.GOOGLE_LOGIN, credential: 'valid-google-credential' });
+
+      await waitFor(actor, (state) => state.matches(AuthState.AUTHENTICATED), { timeout: 2000 });
+      const { context } = actor.getSnapshot();
+      expect(authApi.googleSignIn).toHaveBeenCalledWith('valid-google-credential');
+      expect(context.user).toMatchObject({ email: 'ada@gmail.com', email_verified: true, has_password: false });
+      expect(cookieUtils.set).toHaveBeenCalledWith('accessToken', 'google-access-token', 1);
+      expect(cookieUtils.set).toHaveBeenCalledWith('refreshToken', 'google-refresh-token', 7);
+      expect(mockRouter.push).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('shows a failed Google sign-in as a login error and can retry', async () => {
+      await waitFor(actor, (state) => state.matches(AuthState.UNAUTHENTICATED));
+
+      actor.send({ type: AuthEventType.GOOGLE_LOGIN, credential: 'rejected' });
+
+      await waitFor(actor, (state) => state.matches(AuthState.AUTHENTICATION_FAILED), { timeout: 2000 });
+      expect(actor.getSnapshot().context.error).toBe('Google sign-in failed. Please try again.');
+
+      actor.send({ type: AuthEventType.GOOGLE_LOGIN, credential: 'valid-google-credential' });
+      await waitFor(actor, (state) => state.matches(AuthState.AUTHENTICATED), { timeout: 2000 });
+      expect(actor.getSnapshot().context.error).toBeNull();
+    });
+
+    it('accepts a Google credential after a failed registration', async () => {
+      await waitFor(actor, (state) => state.matches(AuthState.UNAUTHENTICATED));
+      vi.mocked(authApi.register).mockRejectedValueOnce(new Error('An account with this email already exists.'));
+      actor.send({
+        type: AuthEventType.REGISTER,
+        email: 'ada@gmail.com',
+        name: 'Ada',
+        nickname: 'ada',
+        password: 'password',
+      });
+      await waitFor(actor, (state) => state.matches(AuthState.REGISTRATION_FAILED), { timeout: 2000 });
+
+      actor.send({ type: AuthEventType.GOOGLE_LOGIN, credential: 'valid-google-credential' });
+
+      await waitFor(actor, (state) => state.matches(AuthState.AUTHENTICATED), { timeout: 2000 });
+    });
+  });
+
+  describe('User Updates', () => {
+    it('replaces the signed-in user, for example after email verification', async () => {
+      actor = createActor(authMachine, {
+        input: {
+          initialAccessToken: 'mock-access-token',
+          initialRefreshToken: 'mock-refresh-token',
+          router: mockRouter,
+        },
+      });
+      actor.start();
+      await waitFor(actor, (state) => state.matches(AuthState.AUTHENTICATED), { timeout: 2000 });
+      const user = actor.getSnapshot().context.user!;
+
+      actor.send({ type: AuthEventType.USER_UPDATED, user: { ...user, email_verified: false } });
+
+      expect(actor.getSnapshot().value).toBe(AuthState.AUTHENTICATED);
+      expect(actor.getSnapshot().context.user?.email_verified).toBe(false);
     });
   });
 
@@ -496,6 +625,8 @@ describe('Auth Machine', () => {
         name: 'Test User',
         nickname: 'test_user',
         role: 'user',
+        email_verified: true,
+        has_password: true,
       });
       resolveLogout();
 

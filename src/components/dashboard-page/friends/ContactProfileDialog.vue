@@ -321,7 +321,7 @@ async function copyNickname(nickname: string) {
         v-if="profile && avatarUrls[profile.id]"
         :src="fullAvatarUrl ?? avatarUrls[profile.id]"
         :alt="`${profile.name}'s profile picture`"
-        class="max-h-[78dvh] max-w-[min(88dvw,42rem)] rounded-[28%] object-contain shadow-[0_24px_70px_rgba(16,47,53,0.35)]"
+        class="max-h-[78dvh] max-w-[min(88dvw,42rem)] rounded-[2rem] object-contain shadow-[0_24px_70px_rgba(16,47,53,0.35)]"
       />
     </HarborDialogContent> </Dialog
   ><ConfirmDialog

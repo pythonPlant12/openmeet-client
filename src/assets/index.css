@@ -1336,6 +1336,46 @@
   border-bottom-color: transparent;
 }
 
+/* The workspace sidebar collapsed to a rail (DashboardPage) shows only pictures and icons. Row text stays for
+   screen readers; search, titles, headings, notes, and segment chips come back when the sidebar opens. */
+[data-sidebar-collapsed] [data-list-row-divider] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+[data-sidebar-collapsed] [data-list-row] > :first-child {
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+}
+
+[data-sidebar-collapsed] [data-pane-header] > :first-child {
+  justify-content: center;
+}
+
+[data-sidebar-collapsed]
+  :is(
+    [data-list-row-end],
+    [data-list-row-actions],
+    [data-list-heading],
+    [data-pane-header-start],
+    [data-pane-title],
+    [data-pane-header-row],
+    [data-rail-hidden],
+    p
+  ) {
+  display: none !important;
+}
+
+[data-sidebar-collapsed] [data-rail-unread] {
+  display: flex;
+}
+
 .harbor-pill-button {
   height: 2.75rem;
   border-radius: 999px;
@@ -1372,6 +1412,46 @@
   .harbor-pill-button-danger:not(:disabled):hover,
   .harbor-pill-button-danger:not(:disabled):hover > svg {
     color: rgb(var(--harbor-danger));
+  }
+}
+
+/* Segment chips above the chat list: gray pills, and the chosen one in the soft accent. */
+.harbor-segment-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 2rem;
+  padding: 0 0.875rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(var(--harbor-ink-soft));
+  background: rgb(var(--harbor-hover));
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    transform 0.15s;
+}
+
+.harbor-segment-chip[aria-pressed='true'] {
+  color: rgb(var(--harbor-accent-hover));
+  background: rgb(var(--harbor-accent-soft));
+}
+
+.harbor-segment-chip:active {
+  transform: scale(0.97);
+}
+
+.harbor-segment-chip:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(var(--harbor-subtle));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .harbor-segment-chip:not([aria-pressed='true']):hover {
+    color: rgb(var(--harbor-ink));
+    background: rgb(var(--harbor-line));
   }
 }
 
