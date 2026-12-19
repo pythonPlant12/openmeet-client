@@ -9,6 +9,7 @@ import type { HTMLAttributes } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { keepOpenForToasts } from '@/components/ui/toast/store';
+import { useOverlayFocusReturn } from '@/lib/overlay-focus';
 import { cn } from '@/lib/utils';
 
 interface SheetContentProps extends DialogContentProps {
@@ -31,6 +32,8 @@ const { t } = useI18n();
 const delegatedProps = reactiveOmit(props, 'class', 'overlayClass', 'showOverlay', 'hideClose', 'side');
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+// Focus returns to the trigger only for keyboard users; see lib/overlay-focus.ts.
+const focusReturn = useOverlayFocusReturn();
 </script>
 
 <template>
@@ -48,6 +51,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       :class="cn(sheetVariants({ side }), props.class)"
       v-bind="{ ...forwarded, ...$attrs }"
       @interact-outside="keepOpenForToasts"
+      @open-auto-focus="focusReturn.onOpenAutoFocus"
+      @close-auto-focus="focusReturn.onCloseAutoFocus"
     >
       <slot />
 
