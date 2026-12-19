@@ -62,7 +62,7 @@ const props = withDefaults(
           ><span class="flex min-w-0 flex-1 items-center gap-1 truncate text-sm leading-5 text-harbor-muted"
             ><slot name="subtitle" /></span
           ><slot name="trailing" /></span></span
-      ><slot name="end" />
+      ><span v-if="$slots.end" data-list-row-end class="contents"><slot name="end" /></span>
     </component>
     <!-- Hover actions sit beside the button, not inside it, so they stay separate controls. -->
     <div

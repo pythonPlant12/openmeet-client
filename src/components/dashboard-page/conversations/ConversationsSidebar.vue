@@ -3,6 +3,8 @@ import {
   Check,
   ChevronDown,
   CircleUserRound,
+  FolderMinus,
+  FolderPlus,
   LockKeyhole,
   LogOut,
   Mail,
@@ -19,6 +21,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import PaneHeader from '@/components/dashboard-page/PaneHeader.vue';
 import SectionBadge from '@/components/dashboard-page/SectionBadge.vue';
 import ChatFilterControls from '@/components/dashboard-page/conversations/ChatFilterControls.vue';
+import SegmentChips from '@/components/dashboard-page/conversations/SegmentChips.vue';
 import {
   CHAT_FILTER_VIEWS,
   type ChatFilter,
@@ -31,6 +34,9 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { ListHeading, ListRow } from '@/components/ui/list-row';
@@ -43,7 +49,13 @@ import { usePaneTitleSwap } from '@/composables/usePaneTitleSwap';
 import { userStatusOption } from '@/config/user-status.config';
 import { showsLiveCallRing } from '@/lib/live-call';
 import { playHaptic } from '@/services/haptics';
-import type { Conversation, DirectMessageRequest, GroupInvitation, UserStatus } from '@/services/social-api';
+import type {
+  ChatSegment,
+  Conversation,
+  DirectMessageRequest,
+  GroupInvitation,
+  UserStatus,
+} from '@/services/social-api';
 
 const props = defineProps<{
   activeContextMenuId: string | null;
@@ -70,6 +82,9 @@ const props = defineProps<{
   /** Time of the last activity: the clock today, then a weekday, then a date. */
   activityTime?: (conversation: Conversation) => string;
   contextMenuKey: (id: string) => string;
+  segments: ChatSegment[];
+  /** Chats that need attention in each segment, by segment ID. */
+  segmentUnreadCounts: Record<string, number>;
 }>();
 
 const emit = defineEmits<{
@@ -91,13 +106,21 @@ const emit = defineEmits<{
   (event: 'decline-group-invitation', invitation: GroupInvitation): void;
   (event: 'group-invitation-details', invitation: GroupInvitation): void;
   (event: 'toggle-read', conversation: Conversation): void;
+  /** A new segment, starting with `conversation` when it comes from a chat's menu. */
+  (event: 'create-segment', conversation?: Conversation): void;
+  (event: 'rename-segment', segment: ChatSegment): void;
+  (event: 'delete-segment', segment: ChatSegment): void;
+  /** Adds the chat to the segment, or takes it out when it is already in. */
+  (event: 'toggle-segment', segment: ChatSegment, conversation: Conversation): void;
 }>();
 
 const SWIPE_ACTION_WIDTH = 80;
 
 const query = defineModel<string>('query', { required: true });
 const filter = defineModel<ChatFilter>('filter', { required: true });
+const segmentId = defineModel<string | null>('segment', { required: true });
 const view = computed(() => CHAT_FILTER_VIEWS[filter.value]);
+const activeSegment = computed(() => props.segments.find(({ id }) => id === segmentId.value) ?? null);
 const headerRef = ref<HTMLElement | null>(null);
 // The header shows one chat view at a time and blurs between them (see usePaneTitleSwap).
 const { shown: shownFilter, titleMotion } = usePaneTitleSwap(filter);
@@ -175,6 +198,10 @@ function canDeleteOrLeave(conversation: Conversation) {
   return conversation.kind === 'direct' || conversation.role !== 'creator';
 }
 
+function inSegment(segment: ChatSegment, conversation: Conversation) {
+  return segment.conversationIds.includes(conversation.id);
+}
+
 function canManageGroup(conversation: Conversation) {
   return conversation.kind === 'group' && (conversation.role === 'creator' || conversation.role === 'admin');
 }
@@ -205,6 +232,14 @@ onBeforeUnmount(clearLongPress);
       </template>
     </PaneHeader>
   </div>
+  <SegmentChips
+    v-model:active="segmentId"
+    :segments="segments"
+    :unread-counts="segmentUnreadCounts"
+    @create="emit('create-segment')"
+    @rename="emit('rename-segment', $event)"
+    @delete="emit('delete-segment', $event)"
+  />
   <div
     class="flex min-h-0 flex-col overflow-hidden transition-[flex-grow,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
     :class="expanded ? 'flex-1 opacity-100' : 'pointer-events-none flex-none basis-0 opacity-0'"
@@ -301,7 +336,13 @@ onBeforeUnmount(clearLongPress);
         <LoadingRipple class="size-6 text-harbor-icon" /><span class="sr-only">Loading conversations</span>
       </div>
       <p v-else-if="!conversations.length" class="px-3 py-8 text-center text-sm text-harbor-muted">
-        {{ query ? view.noMatchText : view.emptyText }}
+        {{
+          query
+            ? view.noMatchText
+            : activeSegment
+              ? `No chats in ${activeSegment.title} yet. Add one with Add to segment in a chat's menu.`
+              : view.emptyText
+        }}
       </p>
       <nav v-else aria-label="Persistent conversations">
         <SwipeableRow
@@ -419,8 +460,16 @@ onBeforeUnmount(clearLongPress);
                       surface="directMessages"
                       :online="conversation.kind === 'direct' && isDirectOnline(conversation)"
                       :status="directStatus(conversation)"
-                      class="size-3.5 border-[3px] border-white" /></span
-                ></template>
+                      class="size-3.5 border-[3px] border-white"
+                    /><span
+                      v-if="isUnread(conversation)"
+                      data-rail-unread
+                      aria-hidden="true"
+                      class="absolute -right-1 -top-1 hidden h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-harbor-accent px-1 text-[10px] font-semibold text-white"
+                      >{{ unreadCount(conversation) > 99 ? '99+' : unreadCount(conversation) || '' }}</span
+                    ></span
+                  ></template
+                >
                 {{ conversationName(conversation) }}
                 <template v-if="activityTime" #meta
                   ><time
@@ -463,6 +512,30 @@ onBeforeUnmount(clearLongPress);
                 ><MailOpen v-if="isUnread(conversation)" /><Mail v-else />{{
                   isUnread(conversation) ? 'Mark as read' : 'Mark as unread'
                 }}</ContextMenuItem
+              ><ContextMenuSub
+                ><ContextMenuSubTrigger data-segment-menu><FolderPlus />Add to segment</ContextMenuSubTrigger
+                ><ContextMenuSubContent class="min-w-48"
+                  ><ContextMenuItem
+                    v-for="segment in segments"
+                    :key="segment.id"
+                    data-segment-option
+                    :aria-checked="inSegment(segment, conversation)"
+                    role="menuitemcheckbox"
+                    @select="emit('toggle-segment', segment, conversation)"
+                    ><Check :class="inSegment(segment, conversation) ? 'opacity-100' : 'opacity-0'" /><span
+                      class="truncate"
+                      >{{ segment.title }}</span
+                    ></ContextMenuItem
+                  ><ContextMenuSeparator v-if="segments.length" /><ContextMenuItem
+                    data-segment-new
+                    @select="emit('create-segment', conversation)"
+                    ><Plus />New segment</ContextMenuItem
+                  ></ContextMenuSubContent
+                ></ContextMenuSub
+              ><ContextMenuItem
+                v-if="activeSegment && inSegment(activeSegment, conversation)"
+                @select="emit('toggle-segment', activeSegment, conversation)"
+                ><FolderMinus /><span class="truncate">Remove from {{ activeSegment.title }}</span></ContextMenuItem
               ><ContextMenuSeparator /><ContextMenuItem @select="emit('details', conversation)"
                 ><CircleUserRound v-if="conversation.kind === 'direct'" /><UsersRound v-else />{{
                   conversation.kind === 'direct' ? 'See profile' : 'Group info'

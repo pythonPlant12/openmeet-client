@@ -53,6 +53,13 @@ export interface UpdateCurrentUserProfileRequest {
   statusMessage: string;
 }
 
+/** A user's own named set of conversations, shown as a chip above the chat list. */
+export interface ChatSegment {
+  id: string;
+  title: string;
+  conversationIds: string[];
+}
+
 export interface FriendRequest {
   id: string;
   user: Friend;
@@ -758,6 +765,31 @@ export const socialApi = {
 
   listConversations(accessToken: string) {
     return request<Conversation[]>('/conversations', accessToken);
+  },
+
+  listSegments(accessToken: string) {
+    return request<ChatSegment[]>('/segments', accessToken);
+  },
+
+  createSegment(accessToken: string, title: string, conversationIds: string[] = []) {
+    return request<ChatSegment>('/segments', accessToken, {
+      method: 'POST',
+      body: JSON.stringify({ title, conversationIds }),
+    });
+  },
+
+  renameSegment(accessToken: string, segmentId: string, title: string) {
+    return request<void>(`/segments/${segmentId}`, accessToken, { method: 'PATCH', body: JSON.stringify({ title }) });
+  },
+
+  deleteSegment(accessToken: string, segmentId: string) {
+    return request<void>(`/segments/${segmentId}`, accessToken, { method: 'DELETE' });
+  },
+
+  setSegmentConversation(accessToken: string, segmentId: string, conversationId: string, included: boolean) {
+    return request<void>(`/segments/${segmentId}/conversations/${conversationId}`, accessToken, {
+      method: included ? 'POST' : 'DELETE',
+    });
   },
 
   listGroups(accessToken: string) {

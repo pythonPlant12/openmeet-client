@@ -427,6 +427,7 @@ function handleSocialEvent(resource: SocialEventResource) {
   if (resource === 'notifications') void pollNotifications();
   if (resource === 'friends') window.dispatchEvent(new Event('openmeet:social-friends-updated'));
   if (resource === 'conversations') window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+  if (resource === 'segments') window.dispatchEvent(new Event('openmeet:social-segments-updated'));
 }
 
 function refreshSocialState() {
@@ -434,6 +435,7 @@ function refreshSocialState() {
   void pollNotifications();
   window.dispatchEvent(new Event('openmeet:social-friends-updated'));
   window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+  window.dispatchEvent(new Event('openmeet:social-segments-updated'));
   window.dispatchEvent(new Event('openmeet:social-calls-updated'));
 }
 
