@@ -154,7 +154,7 @@ const candidates = computed(() => {
         <DialogFooter
           ><Button type="button" variant="pill" size="pill" :disabled="creating" @click="emit('update:open', false)"
             >Cancel</Button
-          ><Button type="submit" variant="accent" size="pill" :disabled="creating">{{
+          ><Button type="submit" variant="pill-accent" size="pill" :disabled="creating">{{
             creating ? 'Creating...' : 'Create group'
           }}</Button></DialogFooter
         ></motion.form

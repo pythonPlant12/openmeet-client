@@ -18,8 +18,11 @@ export const buttonVariants = cva(
         danger: 'liquid-glass-danger',
         ghost: 'harbor-ghost-action',
         link: 'text-primary underline-offset-4 hover:underline',
-        // White pill with a soft shadow and a gray icon; `pill-danger` dims the text and icon red.
+        // Dialog and confirmation actions: one white pill with a soft shadow. Cancel stays ink with a gray icon;
+        // `pill-accent` turns the primary action teal and `pill-danger` a destructive one red. Nothing else differs, so
+        // a dialog's buttons never vary in weight, size, or shape.
         pill: 'harbor-pill-button',
+        'pill-accent': 'harbor-pill-button harbor-pill-button-accent',
         'pill-danger': 'harbor-pill-button harbor-pill-button-danger',
       },
       size: {
@@ -28,7 +31,7 @@ export const buttonVariants = cva(
         sm: 'h-8 rounded-md px-3 text-xs',
         lg: 'h-10 rounded-md px-8',
         // The 44px pill for dialog and confirmation actions; the radius comes from the variant.
-        pill: 'h-11 px-5',
+        pill: 'h-11 px-5 font-semibold',
         icon: 'h-9 w-9',
         'icon-sm': 'size-8',
         'icon-lg': 'size-10',

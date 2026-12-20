@@ -92,13 +92,35 @@ describe('CallsSidebar', () => {
     expect(answered!.find('[data-call-missed]').exists()).toBe(false);
   });
 
-  it('offers only call details on a swipe, with no read or unread action', async () => {
+  it('offers only a call back on a swipe, with no details or read action', async () => {
     const wrapper = mountSidebar({ panel: 'top', meetings: [missedCall] });
     expect(wrapper.find('[data-call-read-action]').exists()).toBe(false);
     expect(wrapper.find('[aria-label="Mark call unread"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Call details"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Show call info"]').exists()).toBe(false);
 
-    await wrapper.get('[aria-label="Call details"]').trigger('click');
-    expect(wrapper.emitted('open')?.[0]).toEqual([missedCall]);
+    await wrapper.get('[data-swipe-action][aria-label="Call again"]').trigger('click');
+    expect(wrapper.emitted('call')?.[0]).toEqual([missedCall]);
+    expect(wrapper.emitted('open')).toBeUndefined();
+  });
+
+  it('calls straight away on a full swipe left', async () => {
+    const wrapper = mountSidebar({ panel: 'top', meetings: [missedCall] });
+    wrapper.getComponent({ name: 'SwipeableRow' }).vm.$emit('full-swipe-trailing');
+    expect(wrapper.emitted('call')?.[0]).toEqual([missedCall]);
+  });
+
+  it('does not swipe a call with nobody to call back', () => {
+    const solo: MeetingSession = { ...meetings[0]!, participants: [], participantCount: 1 };
+    const wrapper = mountSidebar({ panel: 'top', meetings: [solo] });
+    expect(wrapper.find('[data-swipe-action]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Call again"]').exists()).toBe(false);
+  });
+
+  it('does not start a second call while one is starting', async () => {
+    const wrapper = mountSidebar({ panel: 'top', meetings: [missedCall], callingId: 'meeting-1' });
+    wrapper.getComponent({ name: 'SwipeableRow' }).vm.$emit('full-swipe-trailing');
+    expect(wrapper.emitted('call')).toBeUndefined();
   });
 
   it('searches from the round button beside the title', () => {

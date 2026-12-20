@@ -29,6 +29,7 @@ import {
   previousChatFilter,
 } from '@/components/dashboard-page/conversations/chat-filter';
 import { Avatar } from '@/components/ui/avatar';
+import { CountBadge } from '@/components/ui/count-badge';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -461,13 +462,12 @@ onBeforeUnmount(clearLongPress);
                       :online="conversation.kind === 'direct' && isDirectOnline(conversation)"
                       :status="directStatus(conversation)"
                       class="size-3.5 border-[3px] border-white"
-                    /><span
+                    /><CountBadge
                       v-if="isUnread(conversation)"
                       data-rail-unread
                       aria-hidden="true"
-                      class="absolute -right-1 -top-1 hidden h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-harbor-accent px-1 text-[10px] font-semibold text-white"
-                      >{{ unreadCount(conversation) > 99 ? '99+' : unreadCount(conversation) || '' }}</span
-                    ></span
+                      :count="unreadCount(conversation)"
+                      class="absolute -right-1 -top-1 hidden border-2 border-white px-1 text-[10px]" /></span
                   ></template
                 >
                 {{ conversationName(conversation) }}
@@ -483,11 +483,7 @@ onBeforeUnmount(clearLongPress);
                   ><LockKeyhole
                     v-if="conversation.accessPolicy === 'password'"
                     class="size-4 shrink-0 text-harbor-subtle"
-                    aria-label="Password protected" /><span
-                    v-if="unreadCount(conversation)"
-                    class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-harbor-accent px-1.5 text-[11px] font-semibold text-white"
-                    >{{ unreadCount(conversation) > 99 ? '99+' : unreadCount(conversation) }}</span
-                  ><span
+                    aria-label="Password protected" /><CountBadge v-if="unreadCount(conversation)" :count="unreadCount(conversation)" /><span
                     v-else-if="conversation.markedUnread"
                     data-marked-unread
                     class="size-3 shrink-0 rounded-full bg-harbor-accent"

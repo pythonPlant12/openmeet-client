@@ -10,6 +10,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { CountBadge } from '@/components/ui/count-badge';
 import { playHaptic } from '@/services/haptics';
 import type { ChatSegment } from '@/services/social-api';
 
@@ -79,10 +80,6 @@ function revealActiveChip() {
 
 watch([activeId, () => props.segments.length], () => nextTick(revealActiveChip));
 onMounted(revealActiveChip);
-
-function countText(count: number) {
-  return count > 99 ? '99+' : String(count);
-}
 </script>
 
 <template>
@@ -115,12 +112,13 @@ function countText(count: number) {
             @click="select(segment.id)"
           >
             {{ segment.title
-            }}<span
+            }}<CountBadge
               v-if="unreadCounts[segment.id]"
-              class="ml-1.5 inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-harbor-accent px-1 text-[10px] font-semibold text-white"
+              size="sm"
+              :count="unreadCounts[segment.id]!"
+              class="ml-1.5"
               :aria-label="`${unreadCounts[segment.id]} unread`"
-              >{{ countText(unreadCounts[segment.id]!) }}</span
-            >
+            />
           </button></ContextMenuTrigger
         >
         <ContextMenuContent class="min-w-48"

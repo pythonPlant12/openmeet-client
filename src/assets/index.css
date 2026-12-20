@@ -1398,6 +1398,11 @@
   transform: scale(0.97);
 }
 
+.harbor-pill-button-accent,
+.harbor-pill-button-accent > svg {
+  color: rgb(var(--harbor-accent));
+}
+
 .harbor-pill-button-danger,
 .harbor-pill-button-danger > svg {
   color: rgb(var(--harbor-danger) / 0.85);
@@ -1407,6 +1412,11 @@
   .harbor-pill-button:not(:disabled):hover {
     background: rgb(var(--harbor-app));
     box-shadow: var(--harbor-shadow-raised);
+  }
+
+  .harbor-pill-button-accent:not(:disabled):hover,
+  .harbor-pill-button-accent:not(:disabled):hover > svg {
+    color: rgb(var(--harbor-accent-hover));
   }
 
   .harbor-pill-button-danger:not(:disabled):hover,

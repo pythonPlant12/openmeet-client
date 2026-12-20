@@ -139,7 +139,7 @@ const handleJoin = () => {
 
       <DialogFooter>
         <Button type="button" variant="pill" size="pill" @click="emit('cancel')">{{ t('common.cancel') }}</Button>
-        <Button type="button" variant="accent" size="pill" :disabled="!canJoin" @click="handleJoin">
+        <Button type="button" variant="pill-accent" size="pill" :disabled="!canJoin" @click="handleJoin">
           <LoadingRipple v-if="joining" size="sm" />
           <template v-else>{{ t('meeting.join.title') }}</template>
         </Button>

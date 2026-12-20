@@ -35,7 +35,7 @@ const isNative = canOpenSystemSettings();
         <Button
           v-if="isNative"
           type="button"
-          variant="accent"
+          variant="pill-accent"
           size="pill"
           data-open-settings
           @click="openSystemSettings"

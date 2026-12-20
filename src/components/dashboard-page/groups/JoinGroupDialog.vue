@@ -120,7 +120,7 @@ const emit = defineEmits<{
           ><Button
             v-if="preview"
             type="submit"
-            variant="accent"
+            variant="pill-accent"
             size="pill"
             :disabled="joining || (!preview.canJoin && !preview.isMember)"
             >{{ joining ? 'Joining...' : preview.isMember ? 'Open group' : 'Join group' }}</Button

@@ -192,18 +192,13 @@ watch(
         </div>
 
         <div class="flex flex-wrap justify-end gap-2">
-          <Button
-            v-if="!shown.endedAt"
-            variant="ghost"
-            class="harbor-ghost-action h-10 rounded-full px-4 font-semibold text-harbor-accent"
-            @click="emit('join', shown)"
-          >
+          <Button v-if="!shown.endedAt" variant="pill" size="pill" @click="emit('join', shown)">
             <Video class="size-4" />Join
           </Button>
           <Button
             data-call-again
-            variant="accent"
-            class="h-10 px-5"
+            variant="pill-accent"
+            size="pill"
             :disabled="!canCallAgain || calling"
             :title="detail && !canCallAgain ? 'No registered participants to call' : undefined"
             @click="detail && emit('call', detail)"

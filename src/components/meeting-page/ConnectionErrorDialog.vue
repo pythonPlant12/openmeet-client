@@ -63,7 +63,7 @@ const handleClose = () => {
         }}</Button
         ><Button
           type="button"
-          variant="accent"
+          variant="pill-accent"
           size="pill"
           data-testid="connection-error-reload"
           @click="handleReload"

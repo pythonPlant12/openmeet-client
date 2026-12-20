@@ -10,6 +10,7 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { CountBadge } from '@/components/ui/count-badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 import CallInviteMenuItems from './CallInviteMenuItems.vue';
@@ -128,12 +129,12 @@ const chatAriaLabel = computed(() => {
         @click="emit('toggle-chat')"
       >
         <MessageSquare />
-        <span
+        <CountBadge
           v-if="unreadCount > 0 && !isChatOpen"
-          class="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-harbor-accent text-[0.6875rem] font-bold text-harbor-app"
-        >
-          {{ unreadCount > 9 ? '9+' : unreadCount }}
-        </span>
+          :count="unreadCount"
+          :max="9"
+          class="absolute -right-0.5 -top-0.5 px-1 font-bold text-harbor-app"
+        />
       </button>
     </div>
   </div>

@@ -78,7 +78,7 @@ function submit() {
         <DialogFooter
           ><Button type="button" variant="pill" size="pill" :disabled="busy" @click="emit('update:open', false)"
             >Cancel</Button
-          ><Button type="submit" variant="accent" size="pill" :disabled="busy || !title.trim()"
+          ><Button type="submit" variant="pill-accent" size="pill" :disabled="busy || !title.trim()"
             ><LoadingRipple v-if="busy" size="sm" />{{ mode === 'create' ? 'Create' : 'Save' }}</Button
           ></DialogFooter
         >
