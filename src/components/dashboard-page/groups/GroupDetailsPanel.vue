@@ -941,7 +941,7 @@ defineExpose({
         ></AnimatePresence>
         <DialogFooter
           ><Button type="button" variant="pill" size="pill" @click="setSettingsOpen(false)">Cancel</Button
-          ><Button type="submit" variant="accent" size="pill" :disabled="isSavingSettings || !settingsTitle.trim()">{{
+          ><Button type="submit" variant="pill-accent" size="pill" :disabled="isSavingSettings || !settingsTitle.trim()">{{
             isSavingSettings ? 'Saving...' : 'Save settings'
           }}</Button></DialogFooter
         >
@@ -1039,7 +1039,7 @@ defineExpose({
       <DialogFooter
         ><Button variant="pill" size="pill" @click="setAddMembersOpen(false)">Cancel</Button
         ><Button
-          variant="accent"
+          variant="pill-accent"
           size="pill"
           :disabled="!selectedCandidateIds.length || isAddingMembers"
           @click="addSelectedMembers"

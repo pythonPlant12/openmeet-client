@@ -19,10 +19,18 @@ describe('Button', () => {
     expect(button.classes()).not.toContain('liquid-glass-primary');
   });
 
-  it.each(['default', 'ghost', 'pill', 'pill-danger'] as const)('keeps the %s variant flat', (variant) => {
+  it.each(['default', 'ghost', 'pill', 'pill-accent', 'pill-danger'] as const)('keeps the %s variant flat', (variant) => {
     const button = mount(Button, { props: { variant } });
 
     expect(button.classes()).not.toContain('liquid-glass-primary');
     expect(button.classes()).not.toContain('liquid-glass-danger');
+  });
+
+  // A dialog's Cancel and its action share one pill: only the text colour may differ, never the weight or size.
+  it.each(['pill', 'pill-accent', 'pill-danger'] as const)('gives the %s variant the shared dialog pill', (variant) => {
+    const button = mount(Button, { props: { variant, size: 'pill' } });
+
+    expect(button.classes()).toEqual(expect.arrayContaining(['harbor-pill-button', 'h-11', 'font-semibold']));
+    expect(button.classes()).not.toContain('font-medium');
   });
 });

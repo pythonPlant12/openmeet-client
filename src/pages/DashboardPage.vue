@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useDebounceFn, useMediaQuery, useNow } from '@vueuse/core';
-import { Trash2 } from 'lucide-vue-next';
+import { Trash2, UserX } from 'lucide-vue-next';
 import { motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -192,6 +192,8 @@ const { createMeeting } = useMeetingNavigation();
 const isGroupProfileDialogOpen = ref(false);
 const isContactProfileDialogOpen = ref(false);
 const isContactRemoveConfirmationOpen = ref(false);
+// The friend whose removal from the friends list waits for confirmation.
+const friendToRemove = ref<Friend | null>(null);
 const contactProfile = ref<ContactProfile | null>(null);
 const isContactProfileLoading = ref(false);
 const contactProfileError = ref('');
@@ -2177,6 +2179,13 @@ async function removeFriend(friend: Friend) {
   }
 }
 
+async function confirmRemoveFriend() {
+  const friend = friendToRemove.value;
+  if (!friend) return;
+  await removeFriend(friend);
+  if (friendToRemove.value?.id === friend.id) friendToRemove.value = null;
+}
+
 async function removeProfileFriend() {
   const friend = contactProfileFriend.value;
   const profileId = contactProfile.value?.id;
@@ -2826,7 +2835,7 @@ async function startConversationCall(conversation: Conversation) {
           @open="openFriendConversation"
           @profile="(friend) => openContactProfile(friend.id, friend.name)"
           @call="startFriendCall"
-          @remove="removeFriend"
+          @remove="friendToRemove = $event"
           @add="addFriend"
           @open-result="(result) => openContactProfile(result.id, result.name)"
           @respond="respondToFriendRequest"
@@ -3021,6 +3030,17 @@ async function startConversationCall(conversation: Conversation) {
       busy-label="Deleting"
       @update:open="!$event && !isDeletingSegment && (segmentToDelete = null)"
       @confirm="confirmDeleteSegment"
+    />
+    <ConfirmDialog
+      :open="friendToRemove !== null"
+      :icon="UserX"
+      :title="`Remove ${friendToRemove?.name ?? 'friend'}?`"
+      description="They leave your friends. You can send another request later."
+      action-label="Remove friend"
+      busy-label="Removing..."
+      :busy="isRemovingFriend !== null"
+      @update:open="!$event && isRemovingFriend === null && (friendToRemove = null)"
+      @confirm="confirmRemoveFriend"
     />
     <JoinGroupDialog
       :open="isJoinGroupDialogOpen"

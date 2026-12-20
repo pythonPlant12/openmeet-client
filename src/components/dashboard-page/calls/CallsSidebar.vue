@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Info, Phone, PhoneMissed, Plus, UserRound, UsersRound, Video } from 'lucide-vue-next';
+import { Phone, PhoneMissed, Plus, UserRound, UsersRound, Video } from 'lucide-vue-next';
 import { type Component, computed, ref } from 'vue';
 
 import PaneHeader from '@/components/dashboard-page/PaneHeader.vue';
@@ -84,6 +84,14 @@ const pictures = computed(() => {
   return { mosaics, singles };
 });
 
+function canCallBack(meeting: MeetingSession) {
+  return callAgainTargets(meeting).length > 0;
+}
+
+function callBack(meeting: MeetingSession) {
+  if (props.callingId === null) emit('call', meeting);
+}
+
 function detailOf(meeting: MeetingSession) {
   return `${meetingType(meeting).label} · ${formatDuration(meetingDuration(meeting.startedAt, meeting.endedAt, props.now))}`;
 }
@@ -149,28 +157,33 @@ function initials(name: string) {
       </p>
       <section v-else>
         <ListHeading class="pt-1">Recent</ListHeading>
-        <!-- A missed call reads in red; a swipe left shows the call's details. -->
+        <!-- A missed call reads in red. A tap shows the call's details; a swipe left shows Call, and a full swipe
+             calls straight away. Calls with nobody to call back do not swipe. -->
         <SwipeableRow
           v-for="meeting in visibleMeetings"
           :id="`call-${meeting.id}`"
           :key="meeting.id"
           :leading-width="0"
-          :trailing-width="SWIPE_ACTION_WIDTH"
+          :trailing-width="canCallBack(meeting) ? SWIPE_ACTION_WIDTH : 0"
+          :full-swipe-trailing="canCallBack(meeting)"
+          @full-swipe-trailing="callBack(meeting)"
         >
-          <template #trailing="{ close }">
+          <template v-if="canCallBack(meeting)" #trailing="{ armed, close }">
             <button
               type="button"
               data-swipe-action
-              class="flex h-full w-full items-center justify-end bg-harbor-hover text-harbor-ink"
-              aria-label="Call details"
+              class="flex h-full w-full items-center justify-end text-white transition-colors"
+              :class="armed ? 'bg-harbor-ink-soft' : 'bg-harbor-icon'"
+              aria-label="Call again"
+              :disabled="callingId !== null"
               @click="
                 close();
-                emit('open', meeting);
+                callBack(meeting);
               "
             >
               <span
                 class="flex w-[4.75rem] shrink-0 flex-col items-center justify-center gap-1 text-[11px] font-semibold"
-                ><Info class="size-4" />Info</span
+                ><Phone class="size-4" />Call</span
               >
             </button>
           </template>
@@ -211,25 +224,16 @@ function initials(name: string) {
             <template #trailing>
               <LoadingRipple v-if="callingId === meeting.id" class="size-4 text-harbor-icon" />
             </template>
-            <!-- Desktop only: call back and details on hover; touch opens the details, which can call back. -->
-            <template #actions>
+            <!-- Desktop only: call back on hover. A click opens the details, so they need no button of their own. -->
+            <template v-if="canCallBack(meeting)" #actions>
               <RoundButton
-                v-if="callAgainTargets(meeting).length"
                 tone="plain"
                 size="sm"
                 aria-label="Call again"
                 title="Call again"
                 :disabled="callingId !== null"
-                @click.stop="emit('call', meeting)"
+                @click.stop="callBack(meeting)"
                 ><Phone
-              /></RoundButton>
-              <RoundButton
-                tone="plain"
-                size="sm"
-                aria-label="Show call info"
-                title="Info"
-                @click.stop="emit('open', meeting)"
-                ><Info
               /></RoundButton>
             </template>
           </ListRow>

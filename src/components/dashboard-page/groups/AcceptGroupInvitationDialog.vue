@@ -111,7 +111,7 @@ async function accept() {
             >Cancel</Button
           ><Button
             type="submit"
-            variant="accent"
+            variant="pill-accent"
             size="pill"
             :disabled="isAccepting || (invitation?.accessPolicy === 'password' && !password)"
             ><LoadingRipple v-if="isAccepting" size="sm" />{{ isAccepting ? 'Joining...' : 'Join group' }}</Button

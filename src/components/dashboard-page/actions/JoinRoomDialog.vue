@@ -76,7 +76,7 @@ function handleJoin() {
           ><Button type="button" variant="pill" size="pill" @click="emit('update:open', false)">{{
             t('common.cancel')
           }}</Button
-          ><Button type="submit" variant="accent" size="pill" :disabled="!code.trim()">{{
+          ><Button type="submit" variant="pill-accent" size="pill" :disabled="!code.trim()">{{
             t('landing.joinRoom')
           }}</Button></DialogFooter
         >

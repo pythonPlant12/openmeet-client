@@ -62,7 +62,7 @@ const password = defineModel<string>('password', { required: true });
         <DialogFooter
           ><Button type="button" variant="pill" size="pill" :disabled="checking" @click="emit('update:open', false)"
             >Cancel</Button
-          ><Button type="submit" variant="accent" size="pill" :disabled="checking || !password"
+          ><Button type="submit" variant="pill-accent" size="pill" :disabled="checking || !password"
             ><LoadingRipple v-if="checking" size="sm" />{{ checking ? 'Checking' : 'Continue' }}</Button
           ></DialogFooter
         >

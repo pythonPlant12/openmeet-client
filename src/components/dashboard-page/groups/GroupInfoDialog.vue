@@ -449,7 +449,7 @@ watch(
           v-if="joinable && !info.isMember && info.canJoin"
           data-join-group
           type="button"
-          variant="accent"
+          variant="pill-accent"
           size="pill"
           class="w-full max-w-xs"
           :disabled="joining"
