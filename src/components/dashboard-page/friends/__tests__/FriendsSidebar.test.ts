@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FriendsSidebar from '@/components/dashboard-page/friends/FriendsSidebar.vue';
@@ -75,6 +75,8 @@ const otherGroup = {
   accessPolicy: 'password' as const,
   memberCount: 12,
 };
+
+enableAutoUnmount(afterEach);
 
 afterEach(() => {
   vi.clearAllMocks();

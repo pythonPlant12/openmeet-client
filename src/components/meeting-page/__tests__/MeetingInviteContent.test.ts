@@ -146,8 +146,12 @@ describe('MeetingInviteContent', () => {
   });
 });
 
-function press(type: string, clientY: number) {
-  return new MouseEvent(type, { bubbles: true, clientY });
+// jsdom stamps events with Date.now(), so two presses a millisecond apart would read as a fast flick. Each press
+// carries its own time instead.
+function press(type: string, clientY: number, timeStamp = 0) {
+  const event = new MouseEvent(type, { bubbles: true, clientY });
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+  return event;
 }
 
 describe('MeetingInviteDialog on a phone', () => {
@@ -185,12 +189,12 @@ describe('MeetingInviteDialog on a phone', () => {
     const wrapper = mountSheet();
     const sheet = () => wrapper.get<HTMLElement>('[data-meeting-invite]');
     const top = wrapper.get('[data-invite-drag-area]');
-    top.element.dispatchEvent(press('pointerdown', 300));
-    window.dispatchEvent(press('pointermove', 315));
+    top.element.dispatchEvent(press('pointerdown', 300, 0));
+    window.dispatchEvent(press('pointermove', 315, 100));
     await flushPromises();
     expect(sheet().element.style.transform).toBe('translateY(15px)');
 
-    window.dispatchEvent(press('pointerup', 315));
+    window.dispatchEvent(press('pointerup', 315, 100));
     await flushPromises();
     expect(sheet().element.style.transform).toBe('');
     expect(wrapper.emitted('update:open')).toBeUndefined();
