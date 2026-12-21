@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Copy, CornerUpLeft, Download, FileText, Reply, SmilePlus } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import {
   ContextMenu,
@@ -38,7 +38,7 @@ const props = defineProps<{
   attachmentUrls: Record<string, string>;
   isAttachmentLoading: (path: string) => boolean;
   hasAttachmentError: (path: string) => boolean;
-  loadAttachment: (path: string) => void;
+  loadAttachment: (path: string) => void | Promise<void>;
   /** The sender's picture, shown beside voice messages. */
   senderAvatar?: SenderAvatar;
 }>();
@@ -94,6 +94,18 @@ function isVideo(contentType: string) {
 
 function isPdf(contentType: string) {
   return contentType === 'application/pdf';
+}
+
+// A file card downloads on the first press: it loads the private file, then saves it under its original name.
+async function downloadAttachment(attachment: ConversationMessageAttachment) {
+  await props.loadAttachment(attachment.url);
+  await nextTick();
+  const url = props.attachmentUrls[attachment.url];
+  if (!url) return;
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = attachment.fileName;
+  link.click();
 }
 
 function fileExtension(fileName: string) {
@@ -251,6 +263,7 @@ function formatFileSize(byteSize: number) {
                     v-else-if="attachmentUrls[attachment.url]"
                     :href="attachmentUrls[attachment.url]"
                     :download="attachment.fileName"
+                    :aria-label="`Download ${attachment.fileName}`"
                     class="flex min-h-20 items-center gap-2 rounded-xl bg-harbor-ink/[0.05] px-2.5 py-2 text-left text-harbor-ink transition-colors [@media(hover:hover)]:hover:bg-harbor-ink/[0.08]"
                   >
                     <FileText class="size-5 shrink-0" />
@@ -266,13 +279,12 @@ function formatFileSize(byteSize: number) {
                     v-else
                     type="button"
                     class="flex min-h-20 items-center gap-2 rounded-xl bg-harbor-ink/[0.05] px-2.5 py-2 text-left text-harbor-ink"
-                    :aria-label="`Load ${attachment.fileName}`"
-                    @click="loadAttachment(attachment.url)"
+                    :aria-label="`${isPdf(attachment.contentType) ? 'Load' : 'Download'} ${attachment.fileName}`"
+                    @click="
+                      isPdf(attachment.contentType) ? loadAttachment(attachment.url) : downloadAttachment(attachment)
+                    "
                   >
-                    <LoadingRipple
-                      v-if="isPdf(attachment.contentType) && isAttachmentLoading(attachment.url)"
-                      class="size-5"
-                    />
+                    <LoadingRipple v-if="isAttachmentLoading(attachment.url)" class="size-5" />
                     <FileText v-else class="size-5 shrink-0" />
                     <span class="min-w-0 flex-1"
                       ><span class="block truncate text-xs font-semibold">{{ attachment.fileName }}</span
@@ -280,6 +292,7 @@ function formatFileSize(byteSize: number) {
                         >{{ fileExtension(attachment.fileName) }} · {{ formatFileSize(attachment.byteSize) }}</span
                       ></span
                     >
+                    <Download v-if="!isPdf(attachment.contentType)" class="size-4 shrink-0" />
                   </button>
                 </template>
                 <button
