@@ -6,7 +6,18 @@ import {
   PinOffAnimated,
   UserRoundPlusAnimated,
 } from '@respeak/lucide-motion-vue';
-import { Bug, Check, Code, MicOff, MonitorOff, MonitorUp, MoreVertical, ScanFace, Users } from 'lucide-vue-next';
+import {
+  Bug,
+  Check,
+  Code,
+  MicOff,
+  MonitorOff,
+  MonitorUp,
+  MoreVertical,
+  ScanFace,
+  SunMoon,
+  Users,
+} from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -23,6 +34,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -30,6 +43,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import LiquidMenuIcon from '@/components/ui/liquid-menu/LiquidMenuIcon.vue';
+import { CALL_SCREEN_APPEARANCES, type CallScreenAppearance, useAppearance } from '@/composables/useAppearance';
 import { useScreenShare } from '@/composables/useScreenShare';
 import { buildGitHubIssueUrl } from '@/lib/github-issue';
 import { qualityMenuLabel } from '@/lib/video-quality';
@@ -40,7 +54,7 @@ import CallInviteMenuItems from './CallInviteMenuItems.vue';
 import MeetingQualityOptions from './MeetingQualityOptions.vue';
 
 // The desktop controls bar's ⋮ menu, home of the rarer call actions: screen share, invite, layout, pin
-// participant, participants, dev tools and report bug. With `context` it is instead the tile area's layout menu.
+// participant, participants, the call screen's appearance, dev tools and report bug. With `context` it is instead the tile area's layout menu.
 const props = withDefaults(
   defineProps<{
     participants: Participant[];
@@ -88,6 +102,9 @@ const screenShare = useScreenShare();
 const screenQualityLabel = computed(() => qualityMenuLabel(screenShare.quality.value, screenShare.sentHeight.value));
 // Screen shares are pinnable tiles, but only people are listed as participants.
 const people = computed(() => props.participants.filter((participant) => !participant.screenShareOf));
+const { callScreenAppearance, setCallScreenAppearance } = useAppearance();
+const appearanceLabel = (appearance: CallScreenAppearance) =>
+  t(appearance === 'app' ? 'appearance.matchApp' : `appearance.${appearance}`);
 
 function handleOpenChange(open: boolean) {
   emit('openChange', open);
@@ -217,6 +234,30 @@ function handleOpenChange(open: boolean) {
               </span>
               <MicOff v-if="!participant.audioEnabled" class="size-4 shrink-0 text-harbor-danger" />
             </DropdownMenuLabel>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-menu-call-appearance>
+            <LiquidMenuIcon :fallback="SunMoon" />{{ t('appearance.title') }}
+            <span class="ml-auto truncate pl-2 text-xs font-normal text-harbor-muted">{{
+              appearanceLabel(callScreenAppearance)
+            }}</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent class="meeting-menu marketing-font w-56">
+            <DropdownMenuRadioGroup
+              :model-value="callScreenAppearance"
+              @update:model-value="(value) => setCallScreenAppearance(value as CallScreenAppearance)"
+            >
+              <DropdownMenuRadioItem
+                v-for="appearance in CALL_SCREEN_APPEARANCES"
+                :key="appearance"
+                :value="appearance"
+                :data-call-appearance-option="appearance"
+              >
+                {{ appearanceLabel(appearance) }}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
