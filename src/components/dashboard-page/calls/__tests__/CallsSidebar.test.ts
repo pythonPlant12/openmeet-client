@@ -123,6 +123,22 @@ describe('CallsSidebar', () => {
     expect(wrapper.emitted('call')).toBeUndefined();
   });
 
+  it("opens a meeting's chat from its row, but not a call's, which has its conversation", async () => {
+    const call: MeetingSession = {
+      ...meetings[0]!,
+      id: 'call-1',
+      callSessionId: 'session-1',
+      conversationId: 'chat-1',
+    };
+    const wrapper = mountSidebar({ panel: 'top', meetings: [meetings[0]!, call] });
+    const [meetingRow, callRow] = wrapper.findAll('[data-list-row]');
+
+    expect(callRow!.find('[aria-label="Open meeting chat"]').exists()).toBe(false);
+    await meetingRow!.get('[aria-label="Open meeting chat"]').trigger('click');
+    expect(wrapper.emitted('chat')?.[0]).toEqual([meetings[0]]);
+    expect(wrapper.emitted('open')).toBeUndefined();
+  });
+
   it('searches from the round button beside the title', () => {
     const wrapper = mountSidebar();
     expect(wrapper.find('[data-pane-search]').exists()).toBe(true);

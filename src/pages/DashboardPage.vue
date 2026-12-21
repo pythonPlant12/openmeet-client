@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router';
 import JoinRoomDialog from '@/components/dashboard-page/actions/JoinRoomDialog.vue';
 import CallDetailsDialog from '@/components/dashboard-page/calls/CallDetailsDialog.vue';
 import CallsSidebar from '@/components/dashboard-page/calls/CallsSidebar.vue';
+import MeetingChatDialog from '@/components/dashboard-page/calls/MeetingChatDialog.vue';
 import ChatPane from '@/components/dashboard-page/chat/ChatPane.vue';
 import { messageStatus } from '@/components/dashboard-page/chat/message-status';
 import {
@@ -2689,6 +2690,16 @@ function openCallDetails(meeting: MeetingSession) {
   isCallDetailsOpen.value = true;
 }
 
+// A meeting's chat from meeting history, read-only outside the meeting.
+const meetingChatRoomId = ref<string | null>(null);
+const isMeetingChatOpen = ref(false);
+
+function openMeetingChat(meeting: MeetingSession) {
+  isCallDetailsOpen.value = false;
+  meetingChatRoomId.value = meeting.roomId;
+  isMeetingChatOpen.value = true;
+}
+
 function openCallParticipantProfile(person: MeetingPerson) {
   if (!person.userId) return;
   isCallDetailsOpen.value = false;
@@ -2990,6 +3001,7 @@ async function startConversationCall(conversation: Conversation) {
           :avatar-for="callHistory.avatarFor"
           :calling-id="callingMeetingId"
           @open="openCallDetails"
+          @chat="openMeetingChat"
           @call="callAgain"
           @start-meeting="createMeeting"
           @load-more="callHistory.loadMore"
@@ -3126,7 +3138,14 @@ async function startConversationCall(conversation: Conversation) {
       :load-avatars="callHistory.loadAvatars"
       @call="callAgain"
       @join="joinLiveCall"
+      @chat="openMeetingChat"
       @profile="openCallParticipantProfile"
+    />
+    <MeetingChatDialog
+      v-model:open="isMeetingChatOpen"
+      :room-id="meetingChatRoomId"
+      :access-token="accessToken ?? ''"
+      :local-user-id="currentUser?.id ?? null"
     />
     <CreateGroupDialog
       :open="isGroupDialogOpen"
