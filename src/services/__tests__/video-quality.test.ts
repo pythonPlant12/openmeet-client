@@ -9,6 +9,7 @@ import {
   captureConstraints,
   maxLevelForAudience,
   nextAutoState,
+  simulcastEncodings,
 } from '@/services/video-quality';
 
 const good: QualitySample = { limitation: 'none', availableBitrate: null, lossRatio: 0, roundTripTime: 0.05 };
@@ -122,5 +123,67 @@ describe('4K screen sharing', () => {
     controller.stop();
     expect(controller.currentHeight()).toBe(720);
     expect(encodings[0]).toMatchObject({ scaleResolutionDownBy: 3 });
+  });
+});
+
+describe('simulcast layers', () => {
+  function fakeSender(encodings: RTCRtpEncodingParameters[], captureHeight: number) {
+    const state = { encodings };
+    const sender = {
+      getParameters: () => ({ encodings: state.encodings }),
+      setParameters: async (parameters: { encodings: RTCRtpEncodingParameters[] }) => {
+        state.encodings = parameters.encodings;
+      },
+    } as unknown as RTCRtpSender;
+    const track = {
+      applyConstraints: async () => undefined,
+      getSettings: () => ({ height: captureHeight }),
+    } as unknown as MediaStreamTrack;
+    return { state, sender, track };
+  }
+
+  const sentHeights = (encodings: RTCRtpEncodingParameters[], captureHeight: number) =>
+    Object.fromEntries(encodings.map((encoding) => [encoding.rid, captureHeight / encoding.scaleResolutionDownBy!]));
+
+  it('publishes a camera as full, half, and quarter height, and a screen as full and half', () => {
+    expect(simulcastEncodings('camera')).toEqual([
+      { rid: 'q', scaleResolutionDownBy: 4 },
+      { rid: 'h', scaleResolutionDownBy: 2 },
+      { rid: 'f', scaleResolutionDownBy: 1 },
+    ]);
+    expect(simulcastEncodings('screen')).toEqual([
+      { rid: 'h', scaleResolutionDownBy: 2 },
+      { rid: 'f', scaleResolutionDownBy: 1 },
+    ]);
+  });
+
+  it("caps a camera's top layer at the chosen quality and scales the lower layers from it", async () => {
+    const { state, sender, track } = fakeSender(simulcastEncodings('camera'), 1080);
+    const controller = new SenderQualityController(
+      CAMERA_LEVELS,
+      () => sender,
+      () => track,
+    );
+
+    await controller.setQuality('720p');
+    expect(sentHeights(state.encodings, 1080)).toEqual({ f: 720, h: 360, q: 180 });
+    expect(state.encodings.map((encoding) => encoding.maxBitrate)).toEqual([180_000, 540_000, 1_800_000]);
+
+    await controller.setQuality('1080p');
+    controller.stop();
+    expect(sentHeights(state.encodings, 1080)).toEqual({ f: 1080, h: 540, q: 270 });
+  });
+
+  it('sends a 4K screen share as 4K and half of it', async () => {
+    const { state, sender, track } = fakeSender(simulcastEncodings('screen'), 2160);
+    const controller = new SenderQualityController(
+      SCREEN_LEVELS,
+      () => sender,
+      () => track,
+    );
+
+    await controller.setQuality('2160p');
+    expect(sentHeights(state.encodings, 2160)).toEqual({ f: 2160, h: 1080 });
+    expect(state.encodings.map((encoding) => encoding.maxBitrate)).toEqual([1_800_000, 6_000_000]);
   });
 });

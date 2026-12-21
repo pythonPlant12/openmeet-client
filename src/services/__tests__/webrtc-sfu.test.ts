@@ -60,10 +60,16 @@ class FakePeerConnection {
     this.senders.push(sender);
     return sender;
   }
-  addTransceiver(kind: string) {
-    const sender = new FakeSender(null);
+  /** Simulcast RIDs each video sender was created with. */
+  videoLayers: string[][] = [];
+  addTransceiver(trackOrKind: FakeTrack | string, init?: RTCRtpTransceiverInit) {
+    const track = typeof trackOrKind === 'string' ? null : trackOrKind;
+    const sender = new FakeSender(track);
     this.senders.push(sender);
-    this.transceiverKinds.push(kind);
+    if (!track) this.transceiverKinds.push(trackOrKind as string);
+    if ((track?.kind ?? trackOrKind) === 'video') {
+      this.videoLayers.push((init?.sendEncodings ?? []).map((encoding) => encoding.rid ?? ''));
+    }
     return { sender };
   }
   getSenders = () => this.senders;
@@ -154,6 +160,24 @@ describe('WebRTCServiceSFU camera', () => {
     expect(microphone.enabled).toBe(true);
   });
 
+  it('publishes the camera as three simulcast layers', async () => {
+    await startCall();
+
+    expect(peerConnection.videoLayers).toEqual([['q', 'h', 'f']]);
+    expect(videoSender().track).toBe(camera);
+  });
+
+  it('publishes a screen share as two simulcast layers', () => {
+    const screen = new FakeTrack('video', 'screen-1');
+    const service = new WebRTCServiceSFU(signaling(), [], 'screen');
+    service.useLocalStream(new FakeStream([screen, new FakeTrack('audio', 'tab-1')]) as unknown as MediaStream, 'auto');
+
+    service.createPeerConnection();
+
+    expect(peerConnection.videoLayers).toEqual([['h', 'f']]);
+    expect(peerConnection.senders[0]!.track).toBe(screen);
+  });
+
   it('keeps a video sender for a camera that is off before the call connects', async () => {
     const service = new WebRTCServiceSFU(signaling(), []);
     await service.initializeMedia();
@@ -163,6 +187,7 @@ describe('WebRTCServiceSFU camera', () => {
     await service.setCameraEnabled(true);
 
     expect(peerConnection.transceiverKinds).toEqual(['video']);
+    expect(peerConnection.videoLayers).toEqual([['q', 'h', 'f']]);
     expect(videoSender().track).toBe(service.getLocalStream()!.getVideoTracks()[0]);
   });
 
@@ -195,7 +220,9 @@ describe('WebRTCServiceSFU camera', () => {
     service.createPeerConnection();
 
     expect(getUserMedia).toHaveBeenCalledTimes(1);
-    expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: expect.anything(), video: expect.anything() }));
+    expect(getUserMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ audio: expect.anything(), video: expect.anything() }),
+    );
     expect(camera.stop).toHaveBeenCalled();
     expect(service.isCameraOn()).toBe(false);
     expect(service.hasCamera()).toBe(true);
@@ -206,7 +233,9 @@ describe('WebRTCServiceSFU camera', () => {
     stubCameraPermission('granted');
     getUserMedia.mockImplementation(async (constraints: MediaStreamConstraints) =>
       constraints.video
-        ? new FakeStream([new FakeTrack('video', (constraints.video as { deviceId: { ideal: string } }).deviceId.ideal)])
+        ? new FakeStream([
+            new FakeTrack('video', (constraints.video as { deviceId: { ideal: string } }).deviceId.ideal),
+          ])
         : new FakeStream([microphone]),
     );
     const service = new WebRTCServiceSFU(signaling(), []);
