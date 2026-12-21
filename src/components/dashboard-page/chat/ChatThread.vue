@@ -81,6 +81,9 @@ const props = withDefaults(
     overlayHeader?: boolean;
     /** The sender's picture shown on voice messages. */
     senderAvatar?: (message: ConversationMessage) => SenderAvatar;
+    /** Only reading: the composer gives way to `readOnlyNote`, and messages take no replies or reactions. */
+    readOnly?: boolean;
+    readOnlyNote?: string;
   }>(),
   {
     loading: false,
@@ -105,6 +108,8 @@ const props = withDefaults(
     gifSearchError: '',
     gifPreviewUrls: () => ({}),
     isGifPreviewLoading: () => false,
+    readOnly: false,
+    readOnlyNote: 'This chat is read-only.',
   },
 );
 const emit = defineEmits<{
@@ -423,7 +428,7 @@ const isDraggingFiles = ref(false);
 let dragDepth = 0;
 
 function isFileDrag(event: DragEvent) {
-  return props.attachmentsEnabled && !!event.dataTransfer?.types.includes('Files');
+  return !props.readOnly && props.attachmentsEnabled && !!event.dataTransfer?.types.includes('Files');
 }
 
 function onFileDragEnter(event: DragEvent) {
@@ -843,6 +848,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               :has-attachment-error="hasAttachmentError"
               :load-attachment="loadAttachment"
               :sender-avatar="stableSenderAvatar(senderAvatar?.(message))"
+              :read-only="readOnly"
               @reply="startReply(message)"
               @react="(emoji) => react(message, emoji)"
               @open-reactions="reactionPickerSequence = message.sequence"
@@ -878,9 +884,17 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
       :attachment-urls="attachmentUrls"
       @close="previewAttachments = []"
     />
+    <p
+      v-if="readOnly"
+      data-chat-read-only
+      class="bg-harbor-canvas px-4 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.375rem))] pt-3 text-center text-xs text-harbor-muted"
+    >
+      {{ readOnlyNote }}
+    </p>
     <!-- The composer sits on the home indicator area, so it pads for it with a little room to spare, except while
          typing: the keyboard covers that area then, and the padding would only leave a gap above it. -->
     <div
+      v-else
       class="bg-harbor-canvas px-3 pt-2 sm:px-4"
       :class="isComposerFocused ? 'pb-2.5' : 'pb-[max(0.625rem,calc(env(safe-area-inset-bottom)+0.375rem))]'"
       data-composer-bar

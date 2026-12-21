@@ -41,6 +41,8 @@ const props = defineProps<{
   loadAttachment: (path: string) => void | Promise<void>;
   /** The sender's picture, shown beside voice messages. */
   senderAvatar?: SenderAvatar;
+  /** A chat the reader can only read, such as a meeting chat from meeting history: no replies or reactions. */
+  readOnly?: boolean;
 }>();
 const emit = defineEmits<{
   (event: 'reply'): void;
@@ -61,7 +63,7 @@ const myReactions = computed(
   () => new Set(reactions.value.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji)),
 );
 // Only other people's messages can be quoted.
-const canReply = computed(() => !props.local);
+const canReply = computed(() => !props.local && !props.readOnly);
 const isMenuOpen = ref(false);
 // A message lifts only for an open menu, reaction picker, or selected reply.
 const isLifted = computed(() => props.replySelected || props.reactionPickerOpen || isMenuOpen.value);
@@ -133,11 +135,11 @@ function formatFileSize(byteSize: number) {
       class="-mx-2 w-[calc(100%+1rem)] px-2"
       clip-horizontally
       :leading-width="canReply ? SWIPE_DISTANCE : 0"
-      :trailing-width="SWIPE_DISTANCE"
+      :trailing-width="readOnly ? 0 : SWIPE_DISTANCE"
       :full-swipe-distance="SWIPE_DISTANCE"
       :max-distance="MAX_SWIPE_DISTANCE"
       :full-swipe-leading="canReply"
-      full-swipe-trailing
+      :full-swipe-trailing="!readOnly"
       momentary
       @full-swipe-leading="emit('reply')"
       @full-swipe-trailing="emit('open-reactions')"
@@ -151,7 +153,7 @@ function formatFileSize(byteSize: number) {
           /></span>
         </span>
       </template>
-      <template #trailing="{ armed }">
+      <template v-if="!readOnly" #trailing="{ armed }">
         <span class="flex flex-1 items-center justify-end pr-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
@@ -315,7 +317,12 @@ function formatFileSize(byteSize: number) {
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent data-message-menu class="min-w-56">
-          <div class="flex items-center justify-between gap-1 px-1 pb-1" role="group" aria-label="React">
+          <div
+            v-if="!readOnly"
+            class="flex items-center justify-between gap-1 px-1 pb-1"
+            role="group"
+            aria-label="React"
+          >
             <ContextMenuItem v-for="emoji in QUICK_REACTIONS" :key="emoji" as-child @select="emit('react', emoji)">
               <button
                 type="button"
@@ -326,7 +333,7 @@ function formatFileSize(byteSize: number) {
               </button>
             </ContextMenuItem>
           </div>
-          <ContextMenuSeparator />
+          <ContextMenuSeparator v-if="!readOnly" />
           <ContextMenuItem v-if="canReply" @select="emit('reply')"><Reply />Reply</ContextMenuItem>
           <ContextMenuItem @select="emit('copy')"><Copy />Copy</ContextMenuItem>
         </ContextMenuContent>
@@ -372,11 +379,7 @@ function formatFileSize(byteSize: number) {
     </AnimatePresence>
     <!-- Reactions tuck under the bubble's edge. The row appears and leaves at once, so the messages around it
          move in one step instead of sliding while it grows or shrinks. -->
-    <div
-      v-if="reactions.length"
-      data-reaction-row
-      class="relative z-10 -mb-1 mt-[-10px] max-w-[82%] sm:max-w-[68%]"
-    >
+    <div v-if="reactions.length" data-reaction-row class="relative z-10 -mb-1 mt-[-10px] max-w-[82%] sm:max-w-[68%]">
       <div class="flex flex-wrap gap-1 px-2 pb-1 pt-1" :class="local ? 'justify-end' : 'justify-start'">
         <!-- popLayout lifts a leaving chip out of the flow at once, so the remaining chips glide over. -->
         <AnimatePresence mode="popLayout">
@@ -391,10 +394,9 @@ function formatFileSize(byteSize: number) {
             :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.5 }"
             :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 28 }"
             class="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums shadow-[0_1px_3px_rgba(16,47,53,0.12)] ring-2 ring-harbor-surface"
-            :class="
-              reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'
-            "
+            :class="reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'"
             :aria-pressed="reaction.reactedByMe"
+            :disabled="readOnly"
             :aria-label="`${reaction.emoji} ${reaction.count}${reaction.reactedByMe ? ', including you' : ''}`"
             @click="emit('react', reaction.emoji)"
           >
