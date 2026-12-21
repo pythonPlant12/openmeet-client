@@ -13,16 +13,18 @@ defineProps<{
 </script>
 
 <template>
-  <aside aria-hidden="true" class="relative hidden min-h-svh overflow-hidden bg-[#102F35] lg:block">
+  <aside aria-hidden="true" class="relative hidden min-h-svh overflow-hidden bg-harbor-shade lg:block">
     <img
       src="/images/auth-friends.webp"
       :alt="t('auth.visualAlt')"
       class="absolute inset-0 h-full w-full object-cover"
     />
-    <div class="absolute inset-0 bg-[#102F35]/45" />
-    <div class="absolute inset-y-0 right-0 w-56 bg-gradient-to-r from-transparent via-[#FBFCF8]/45 to-[#FBFCF8]" />
-    <div class="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#FBFCF8]/90 via-[#FBFCF8]/25 to-transparent" />
-    <div class="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#102F35]/90 via-[#102F35]/25 to-transparent" />
+    <div class="absolute inset-0 bg-harbor-shade/45" />
+    <div class="absolute inset-y-0 right-0 w-56 bg-gradient-to-r from-transparent via-harbor-app/45 to-harbor-app" />
+    <div class="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-harbor-app/90 via-harbor-app/25 to-transparent" />
+    <div
+      class="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-harbor-shade/90 via-harbor-shade/25 to-transparent"
+    />
 
     <div
       class="absolute left-10 top-10 flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-medium text-white backdrop-blur-md xl:left-16 xl:top-14"
@@ -33,7 +35,7 @@ defineProps<{
 
     <div class="absolute bottom-12 left-10 max-w-lg text-white xl:bottom-16 xl:left-16">
       <div class="mb-6 flex items-center gap-3">
-        <span class="flex size-11 items-center justify-center rounded-2xl bg-white text-[#0B7A75]">
+        <span class="flex size-11 items-center justify-center rounded-2xl bg-harbor-surface text-harbor-accent">
           <Video class="size-5" />
         </span>
         <span class="flex items-center gap-2 rounded-full bg-white/15 px-3 py-2 text-sm backdrop-blur-md">

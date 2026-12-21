@@ -19,8 +19,8 @@ import type { ChatMessage } from '@/xstate/machines/webrtc/types';
 
 interface Props {
   open: boolean;
-  /** The conversation the panel shows, such as the one a call started from. Without one, it shows the meeting's
-   * signaling chat (`roomId`, `messages`, `localParticipantId`). */
+  /** The conversation the panel shows: the one a call started from, or a meeting's meeting chat. Without one, it
+   * shows the meeting's signaling chat (`roomId`, `messages`, `localParticipantId`). */
   conversationId?: string | null;
   accessToken?: string | null;
   /** The reader's own ID in the conversation. */
@@ -81,9 +81,10 @@ const chatTitle = computed(() =>
     ? chat.conversation.value.title
     : t('meeting.chat.title'),
 );
-const chatSubtitle = computed(() =>
-  t(isConversation.value ? 'meeting.chat.conversationSubtitle' : 'meeting.chat.subtitle'),
-);
+const chatSubtitle = computed(() => {
+  if (!isConversation.value) return t('meeting.chat.subtitle');
+  return t(chat.isMeetingChat.value ? 'meeting.chat.meetingSubtitle' : 'meeting.chat.conversationSubtitle');
+});
 const notificationPermission = ref<SystemNotificationPermission>(getSystemNotificationPermission());
 const isDesktop = useMediaQuery('(min-width: 640px)');
 const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -273,10 +274,11 @@ watch(
         :loading="isLoadingConversation"
         :loading-older="isLoadingOlderConversation"
         :sending="isSendingConversation"
-        :show-sender="chat.isGroup.value"
+        :show-sender="chat.isGroup.value || chat.isMeetingChat.value"
         :prefers-reduced-motion="prefersReducedMotion"
         :should-animate="chat.shouldAnimate"
         :is-local="chat.isLocal"
+        :message-status="chat.messageStatus"
         :format-time="formatTime"
         :attachment-urls="attachmentUrls"
         :is-attachment-loading="chat.isAttachmentLoading"
@@ -298,6 +300,7 @@ watch(
         @search-gifs="chat.searchGifs"
         @load-gif-previews="chat.loadGifPreviews"
         @select-gif="chat.selectGif"
+        @retry="chat.retry"
       />
       <ChatThread
         v-else

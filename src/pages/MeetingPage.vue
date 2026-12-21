@@ -22,6 +22,7 @@ import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
 import { LoadingRipple } from '@/components/ui/loading';
 import { toast } from '@/components/ui/toast';
 import { useActiveSpeaker } from '@/composables/useActiveSpeaker';
+import { useAppearance } from '@/composables/useAppearance';
 import { useAuth } from '@/composables/useAuth';
 import { useAvatarCache } from '@/composables/useAvatarCache';
 import { useCallControlsVisibility } from '@/composables/useCallControlsVisibility';
@@ -31,6 +32,7 @@ import { useCallPopout } from '@/composables/useCallPopout';
 import { useConnectionHaptics } from '@/composables/useConnectionHaptics';
 import { useConnectionWarning } from '@/composables/useConnectionWarning';
 import { useFullscreenLock } from '@/composables/useFullscreenLock';
+import { useMeetingChat } from '@/composables/useMeetingChat';
 import { useMeetingMediaSettings } from '@/composables/useMeetingMediaSettings';
 import { useScreenShare } from '@/composables/useScreenShare';
 import { useWebrtc } from '@/composables/useWebrtc';
@@ -239,12 +241,18 @@ const participantName = ref<string>('');
 const initialDialogName = ref<string>('');
 const showNameInput = ref(true);
 
-// Chat state. A call's chat is the conversation it started from (ChatPanel follows its unread count); a meeting
-// still uses the signaling chat.
+// Chat state. A call's chat is the conversation it started from, and a signed-in person's meeting chat is the
+// room's kept meeting chat (ChatPanel follows the unread count of either). Guests still use the signaling chat.
 const isChatOpen = ref(false);
 const unreadCount = ref(0);
 const conversationUnreadCount = ref(0);
-const chatUnreadCount = computed(() => (isConversationCall.value ? conversationUnreadCount.value : unreadCount.value));
+const meetingChat = useMeetingChat({
+  roomId: computed(() => sfuRoomId.value ?? meetingId.value),
+  accessToken,
+  inRoom: computed(() => isAuthenticated.value && !isConversationCall.value && state.value === 'inCall'),
+});
+const chatConversationId = computed(() => conversationId.value ?? meetingChat.conversationId.value);
+const chatUnreadCount = computed(() => (chatConversationId.value ? conversationUnreadCount.value : unreadCount.value));
 const observedMessageCount = ref(0);
 const isTrackingLiveMessages = ref(false);
 
@@ -328,11 +336,13 @@ watch(isChatOpen, (isOpen) => {
 
 // App skips message notifications for the conversation whose chat is open in the room.
 watch(
-  () => (isChatOpen.value ? conversationId.value : null),
+  () => (isChatOpen.value ? chatConversationId.value : null),
   (shown) => window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: shown })),
 );
 
 const hasJoined = computed(() => !!participantName.value && state.value !== 'idle');
+const { callScreenTone } = useAppearance();
+const callScreenScopeClass = computed(() => (callScreenTone.value ? `call-screen-${callScreenTone.value}` : ''));
 
 // Each other person gets their own copy of your video from the SFU, so auto quality aims lower as the
 // meeting grows.
@@ -619,7 +629,7 @@ onUnmounted(() => {
   window.removeEventListener('pagehide', handlePageHide);
   window.removeEventListener('keydown', handleFullscreenKeydown);
   coverScreenTop('call', false);
-  document.documentElement.classList.remove('meeting-immersive');
+  document.documentElement.classList.remove('meeting-immersive', 'meeting-immersive-light');
   window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: false }));
   window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-call-chrome', { detail: false }));
   cancelRingingCall();
@@ -903,11 +913,16 @@ watch(
   { immediate: true },
 );
 
-// The call screen is always dark. Menus, the chat, and the camera preview open in portals outside the page, so the
-// dark theme for them hangs off the document.
-watch(hasJoined, (joined) => document.documentElement.classList.toggle('meeting-immersive', joined), {
-  immediate: true,
-});
+// The call screen's appearance (Dark by default, Light, or Match app) wins over the app's inside the room. Menus,
+// the chat, and the camera preview open in portals outside the page, so their scope hangs off the document.
+watch(
+  [hasJoined, callScreenTone],
+  ([joined, tone]) => {
+    document.documentElement.classList.toggle('meeting-immersive', joined && tone === 'dark');
+    document.documentElement.classList.toggle('meeting-immersive-light', joined && tone === 'light');
+  },
+  { immediate: true },
+);
 
 watch(
   isFullscreen,
@@ -1016,7 +1031,7 @@ const handleReconnect = () => {
     class="relative h-[calc(100dvh-84px)] overflow-hidden px-3 pb-3 pt-0 sm:px-5 sm:pb-3 sm:pt-0"
     :class="
       hasJoined
-        ? ['call-screen-dark !fixed inset-0 !h-auto', isFullscreen ? 'bg-[#0B0F10]' : 'bg-harbor-app']
+        ? [callScreenScopeClass, '!fixed inset-0 !h-auto', isFullscreen ? 'bg-harbor-stage' : 'bg-harbor-app']
         : 'bg-harbor-surface'
     "
     :data-fullscreen="isFullscreen ? 'true' : undefined"
@@ -1252,7 +1267,7 @@ const handleReconnect = () => {
           <MeetingControls
             v-else
             v-show="showsControls"
-            dark
+            :tone="callScreenTone"
             :audio-available="audioAvailable"
             :is-muted="isMuted"
             :is-video-off="isVideoOff"
@@ -1288,7 +1303,7 @@ const handleReconnect = () => {
       <!-- Chat Panel -->
       <ChatPanel
         v-model:open="isChatOpen"
-        :conversation-id="conversationId"
+        :conversation-id="chatConversationId"
         :access-token="accessToken"
         :local-user-id="currentUser?.id ?? null"
         :room-id="sfuRoomId ?? meetingId"

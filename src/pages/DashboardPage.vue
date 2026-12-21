@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useDebounceFn, useMediaQuery, useNow } from '@vueuse/core';
+import { until, useDebounceFn, useMediaQuery, useNow } from '@vueuse/core';
 import { Trash2, UserX } from 'lucide-vue-next';
 import { motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -9,10 +9,10 @@ import JoinRoomDialog from '@/components/dashboard-page/actions/JoinRoomDialog.v
 import CallDetailsDialog from '@/components/dashboard-page/calls/CallDetailsDialog.vue';
 import CallsSidebar from '@/components/dashboard-page/calls/CallsSidebar.vue';
 import ChatPane from '@/components/dashboard-page/chat/ChatPane.vue';
+import { messageStatus } from '@/components/dashboard-page/chat/message-status';
 import {
   isVoiceMessageFileName,
   recordedVoiceMessageDetails,
-  shareDecodedVoiceMessage,
 } from '@/components/dashboard-page/chat/voice-message';
 import ConversationsSidebar from '@/components/dashboard-page/conversations/ConversationsSidebar.vue';
 import SegmentNameDialog from '@/components/dashboard-page/conversations/SegmentNameDialog.vue';
@@ -36,11 +36,13 @@ import { useChatSegments } from '@/composables/useChatSegments';
 import { useIncomingCalls } from '@/composables/useIncomingCalls';
 import { useMeetingNavigation } from '@/composables/useMeetingNavigation';
 import { useOwnProfile } from '@/composables/useOwnProfile';
+import { type MessageDraft, usePendingMessages } from '@/composables/usePendingMessages';
 import { useProfileAddress } from '@/composables/useProfileAddress';
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarResize } from '@/composables/useSidebarResize';
 import { useWebrtc } from '@/composables/useWebrtc';
 import { askToLeaveActiveCall } from '@/lib/leave-call-prompt';
 import { formatListTime } from '@/lib/list-time';
+import { liveFriendship } from '@/lib/friendship';
 import { leavesActiveCall, showsLiveCallRing } from '@/lib/live-call';
 import { callAgainTargets } from '@/lib/meetings';
 import {
@@ -74,6 +76,7 @@ import {
   type FriendRequest,
   type GifSearchResult,
   type GroupAccessPolicy,
+  type MessageReceipts,
   type GroupInfo,
   type GroupInvitation,
   type GroupMember,
@@ -81,6 +84,7 @@ import {
   type MeetingPerson,
   type MeetingSession,
   type MessageReaction,
+  type OutgoingFriendRequest,
   SocialApiError,
   type UserSearchResult,
   socialApi,
@@ -145,6 +149,9 @@ const groupAvatarUrls = ref<Record<string, string>>({});
 const loadingFriendAvatarIds = ref(new Set<string>());
 const loadingGroupAvatarIds = ref(new Set<string>());
 const incomingFriendRequests = ref<FriendRequest[]>([]);
+const outgoingFriendRequests = ref<OutgoingFriendRequest[]>([]);
+// Until the friends list loads, a profile's friend button follows the friendship the profile reported.
+const hasLoadedFriends = ref(false);
 const directRequests = ref<DirectMessageRequest[]>([]);
 const groupInvitations = ref<GroupInvitation[]>([]);
 const activeGroupInvitation = ref<GroupInvitation | null>(null);
@@ -176,6 +183,8 @@ const isRefreshingConversations = ref(false);
 const isRefreshingFriends = ref(false);
 const isOpeningDirect = ref<string | null>(null);
 const isAddingFriend = ref(false);
+// True while the profile's friend button sends or cancels a request.
+const isUpdatingProfileFriendRequest = ref(false);
 const isRemovingFriend = ref<string | null>(null);
 const isDeletingConversation = ref<string | null>(null);
 const isLeavingGroup = ref<string | null>(null);
@@ -553,6 +562,19 @@ const contactProfilePendingRequest = computed(() =>
     ? (incomingFriendRequests.value.find((request) => request.user.id === contactProfile.value?.id) ?? null)
     : null,
 );
+// The friend button follows the live friends list, which refreshes on every `Friends` event.
+const contactProfileFriendship = computed(() => {
+  const profile = contactProfile.value;
+  if (!profile) return 'none';
+  const lists = hasLoadedFriends.value
+    ? {
+        friends: friends.value,
+        incomingRequests: incomingFriendRequests.value,
+        outgoingRequests: outgoingFriendRequests.value,
+      }
+    : null;
+  return liveFriendship(profile.id, lists, profile.friendship);
+});
 const isCallLaunchActive = computed(() => startingCallConversationId.value !== null);
 // The active call (ADR 0001): a live call that is yours offers Return to call, which expands the call screen.
 const {
@@ -729,100 +751,33 @@ function unreadCount(conversation: Conversation) {
   return conversation.unreadCount + (conversationActivity.value[conversation.id]?.unreadCount ?? 0);
 }
 
-// A voice message shows in the thread as soon as it is recorded, while it uploads. Pending messages
-// use sequences above any real one, so they stay last when realtime updates re-sort the thread, and
-// play from the local recording. The sent message replaces its pending copy whichever way it
-// arrives first: the upload response or a realtime update, matched by the unique recording name.
-const PENDING_SEQUENCE_BASE = Number.MAX_SAFE_INTEGER - 1_000_000;
-let pendingSequence = PENDING_SEQUENCE_BASE;
-const pendingMessageSequences = new Set<number>();
-// Sent messages that replaced a pending copy, which already played the entrance animation.
-const settledVoiceSequences = new Set<number>();
+// Every message shows in the thread as soon as it is sent, with a clock while it sends or uploads; see
+// usePendingMessages.
+const pendingMessages = usePendingMessages({ messages, attachmentUrls: messageAttachmentCache.urls });
+// How far the other participants have received and read the open conversation, from its latest messages.
+const messageReceipts = ref<MessageReceipts | null>(null);
 
 function isPendingMessage(message: ConversationMessage) {
-  return pendingMessageSequences.has(message.sequence);
+  return pendingMessages.isPending(message);
 }
 
-function settlePendingVoiceMessages(list: ConversationMessage[]) {
-  if (!pendingMessageSequences.size) return list;
-  const delivered = new Map<string, ConversationMessage>();
-  list.forEach((message) => {
-    const fileName = message.attachments?.[0]?.fileName;
-    if (!isPendingMessage(message) && fileName && isVoiceMessageFileName(fileName)) delivered.set(fileName, message);
-  });
-  return list.filter((message) => {
-    if (!isPendingMessage(message)) return true;
-    const pendingAttachment = message.attachments?.[0];
-    const sent = pendingAttachment && delivered.get(pendingAttachment.fileName);
-    const sentAttachment = sent?.attachments?.[0];
-    if (!pendingAttachment || !sent || !sentAttachment) return true;
-    // The sent message keeps the local recording and its waveform instead of downloading them again.
-    const localUrl = messageAttachmentCache.urls.value[pendingAttachment.url];
-    if (localUrl && !messageAttachmentCache.urls.value[sentAttachment.url]) {
-      messageAttachmentCache.urls.value = { ...messageAttachmentCache.urls.value, [sentAttachment.url]: localUrl };
-    }
-    shareDecodedVoiceMessage(pendingAttachment.url, sentAttachment.url);
-    pendingMessageSequences.delete(message.sequence);
-    settledVoiceSequences.add(sent.sequence);
-    return false;
+function messageStatusOf(message: ConversationMessage) {
+  return messageStatus({
+    sequence: message.sequence,
+    local: isLocalMessage(message),
+    pending: pendingMessages.pendingStatus(message),
+    receipts: messageReceipts.value,
   });
 }
 
 function appendMessage(message: ConversationMessage, { animate = true } = {}) {
-  if (messages.value.some((item) => item.sequence === message.sequence)) return;
+  if (messages.value.some((item) => item.sequence === message.sequence)) {
+    messages.value = pendingMessages.settle(messages.value);
+    return;
+  }
   if (animate) animatedMessageSequences.value = new Set([...animatedMessageSequences.value, message.sequence]);
-  messages.value = settlePendingVoiceMessages([...messages.value, message]);
+  messages.value = pendingMessages.settle([...messages.value, message]);
   updateConversationActivity(message);
-}
-
-function showPendingVoiceMessage(conversationId: string, file: File, replyTo: ConversationMessage | null) {
-  const user = currentUser.value;
-  if (!user) return null;
-  pendingSequence += 1;
-  const sequence = pendingSequence;
-  const path = `pending-voice-message:${sequence}`;
-  messageAttachmentCache.urls.value = { ...messageAttachmentCache.urls.value, [path]: URL.createObjectURL(file) };
-  pendingMessageSequences.add(sequence);
-  appendMessage({
-    sequence,
-    conversationId,
-    senderId: user.id,
-    senderName: user.name,
-    senderNickname: user.nickname ?? undefined,
-    content: '',
-    createdAt: new Date().toISOString(),
-    replyTo: replyTo
-      ? {
-          sequence: replyTo.sequence,
-          senderId: replyTo.senderId,
-          senderName: replyTo.senderName,
-          senderNickname: replyTo.senderNickname ?? '',
-          content: replyTo.content,
-          attachmentFileName: replyTo.attachments?.[0]?.fileName ?? null,
-          attachmentCount: replyTo.attachments?.length || null,
-        }
-      : null,
-    reactions: [],
-    attachments: [
-      {
-        id: path,
-        fileName: file.name,
-        contentType: file.type,
-        byteSize: file.size,
-        url: path,
-        voice: recordedVoiceMessageDetails(file),
-      },
-    ],
-  });
-  return { sequence, path };
-}
-
-function removePendingMessage(pending: { sequence: number; path: string }) {
-  pendingMessageSequences.delete(pending.sequence);
-  messages.value = messages.value.filter((message) => message.sequence !== pending.sequence);
-  const { [pending.path]: localUrl, ...urls } = messageAttachmentCache.urls.value;
-  if (localUrl) URL.revokeObjectURL(localUrl);
-  messageAttachmentCache.urls.value = urls;
 }
 
 function shouldAnimateMessage(message: ConversationMessage) {
@@ -846,14 +801,18 @@ async function loadLatestMessages(conversationId: string) {
     const newMessages = latestMessages.filter((message) => !previousSequences.has(message.sequence));
     const mergedMessages = new Map(previousMessages.map((message) => [message.sequence, message]));
     latestMessages.forEach((message) => mergedMessages.set(message.sequence, message));
-    messages.value = settlePendingVoiceMessages(
+    messages.value = pendingMessages.settle(
       [...mergedMessages.values()].sort((left, right) => left.sequence - right.sequence),
     );
+    messageReceipts.value = {
+      deliveredThroughSequence: response.deliveredThroughSequence,
+      readThroughSequence: response.readThroughSequence,
+    };
     if (!previousMessages.length) unreadStartSequence.value = response.firstUnreadSequence;
     if (previousMessages.length && newMessages.length) {
       animatedMessageSequences.value = new Set([
         ...animatedMessageSequences.value,
-        ...newMessages.map((message) => message.sequence).filter((sequence) => !settledVoiceSequences.has(sequence)),
+        ...newMessages.map((message) => message.sequence).filter((sequence) => !pendingMessages.wasSettled(sequence)),
       ]);
     } else if (!previousMessages.length) {
       animatedMessageSequences.value = new Set();
@@ -934,12 +893,14 @@ async function loadUnreadMessage(sequence: number) {
 async function sendMessage() {
   const conversationId = selectedConversation.value?.id;
   const token = accessToken.value;
+  const user = currentUser.value;
   const content = messageContent.value.trim();
-  const attachments = messageAttachments.value;
+  const files = messageAttachments.value;
   if (
     !conversationId ||
     !token ||
-    (!content && !attachments.length) ||
+    !user ||
+    (!content && !files.length) ||
     isLoadingMessages.value ||
     isSendingMessage.value
   )
@@ -947,52 +908,54 @@ async function sendMessage() {
 
   clearFeedback();
   isSendingMessage.value = true;
-  const replyTo = messageReplyTo.value;
-  const isVoiceMessage = !content && attachments.length === 1 && isVoiceMessageFileName(attachments[0]!.name);
-  const pending = isVoiceMessage ? showPendingVoiceMessage(conversationId, attachments[0]!, replyTo) : null;
-  if (pending) {
-    messageAttachments.value = [];
-    messageReplyTo.value = null;
-    await nextTick();
-    chatPane.value?.scrollToBottom('smooth');
-  }
+  const draft: MessageDraft = { conversationId, content, files, replyTo: messageReplyTo.value };
+  const pending = pendingMessages.create(draft, user);
+  appendMessage(pending);
+  // A voice message is sent straight from the recorder, so text typed meanwhile stays in the composer.
+  const isVoiceMessage = !content && files.length === 1 && isVoiceMessageFileName(files[0]!.name);
+  if (!isVoiceMessage) messageContent.value = '';
+  messageAttachments.value = [];
+  messageReplyTo.value = null;
+  await nextTick();
+  chatPane.value?.scrollToBottom('smooth');
+  await deliverMessage(pending.sequence, draft, token);
+}
+
+/** Sends a failed message again. */
+async function retryMessage(message: ConversationMessage) {
+  const token = accessToken.value;
+  if (!token || isSendingMessage.value) return;
+  const draft = pendingMessages.retry(message.sequence);
+  if (!draft) return;
+  isSendingMessage.value = true;
+  await deliverMessage(message.sequence, draft, token);
+}
+
+/** Stores the draft shown as the pending message `sequence`. A failure leaves it in the thread with Retry. */
+async function deliverMessage(sequence: number, draft: MessageDraft, token: string) {
   try {
-    const replyToSequence = replyTo?.sequence;
-    const message = attachments.length
+    const replyToSequence = draft.replyTo?.sequence;
+    const message = draft.files.length
       ? await socialApi.createConversationMessageWithAttachments(
           token,
-          conversationId,
-          content,
-          attachments,
+          draft.conversationId,
+          draft.content,
+          draft.files,
           replyToSequence,
           recordedVoiceMessageDetails,
         )
-      : await socialApi.createConversationMessage(token, conversationId, content, replyToSequence);
-    if (selectedConversation.value?.id !== conversationId) {
-      if (pending) removePendingMessage(pending);
-      return;
-    }
+      : await socialApi.createConversationMessage(token, draft.conversationId, draft.content, replyToSequence);
+    if (selectedConversation.value?.id !== draft.conversationId) return;
 
     playHaptic('light');
-    // A pending voice message already played its entrance, so its sent copy takes its place quietly.
-    appendMessage(message, { animate: !pending });
-    if (selectedConversation.value?.id === conversationId) addConversation(selectedConversation.value);
-    if (pending) return;
-    messageContent.value = '';
-    messageAttachments.value = [];
-    messageReplyTo.value = null;
-    await nextTick();
-    chatPane.value?.scrollToBottom('smooth');
+    pendingMessages.confirm(sequence, message);
+    // The pending copy already played its entrance, so its stored copy takes its place quietly.
+    appendMessage(message, { animate: false });
+    if (selectedConversation.value?.id === draft.conversationId) addConversation(selectedConversation.value);
   } catch (error) {
     console.error('[Dashboard] Failed to send message:', error);
     playHaptic('error');
-    feedbackError.value = 'Could not send message. Try again.';
-    // The recording goes back to the composer, where sending it again retries the upload.
-    if (pending && selectedConversation.value?.id === conversationId) {
-      removePendingMessage(pending);
-      messageAttachments.value = attachments;
-      messageReplyTo.value = replyTo;
-    }
+    pendingMessages.fail(sequence);
   } finally {
     isSendingMessage.value = false;
   }
@@ -1177,6 +1140,8 @@ async function loadWorkspace() {
         token,
       );
       incomingFriendRequests.value = friendData.incomingRequests;
+      outgoingFriendRequests.value = friendData.outgoingRequests;
+      hasLoadedFriends.value = true;
       applied = true;
     }
     if (shouldApplyDashboardRequest(conversationRequest, conversationRefreshRequest, isUnmounted)) {
@@ -1225,6 +1190,8 @@ async function refreshFriends() {
       token,
     );
     incomingFriendRequests.value = friendData.incomingRequests;
+    outgoingFriendRequests.value = friendData.outgoingRequests;
+    hasLoadedFriends.value = true;
   } catch (error) {
     if (isUnmounted) return;
     console.error('[Dashboard] Failed to refresh friends:', error);
@@ -1365,6 +1332,9 @@ watch(
 
 // Notifications open a conversation with `/dashboard?conversation=<id>`.
 async function openConversationFromRoute(conversationId: string) {
+  // The first workspace load supersedes any conversation refresh started before it, so a page opened with the
+  // query waits for that load instead of racing it.
+  await until(isLoading).toBe(false);
   let conversation = conversations.value.find((item) => item.id === conversationId);
   if (!conversation) {
     await refreshConversationWorkspace();
@@ -1590,6 +1560,8 @@ watch(selectedConversation, (conversation, previousConversation) => {
   if (conversation?.id === previousConversation?.id) return;
   messageRequest += 1;
   messages.value = [];
+  pendingMessages.clear();
+  messageReceipts.value = null;
   animatedMessageSequences.value = new Set();
   messageContent.value = '';
   messageAttachments.value = [];
@@ -2215,7 +2187,6 @@ async function respondToFriendRequest(request: FriendRequest, accept: boolean) {
   const token = accessToken.value;
   if (!token || isRespondingToFriendRequest.value) return;
 
-  const profileWasOpen = contactProfile.value?.id === request.user.id;
   clearFeedback();
   isRespondingToFriendRequest.value = request.id;
   try {
@@ -2226,8 +2197,8 @@ async function respondToFriendRequest(request: FriendRequest, accept: boolean) {
       await socialApi.declineFriend(token, request.id);
       feedbackMessage.value = 'Friend request declined.';
     }
+    // An open profile stays open: its friend button follows the refreshed list.
     await refreshFriends();
-    if (profileWasOpen && contactProfile.value?.id === request.user.id) void setContactProfileDialogOpen(false);
   } catch (error) {
     console.error('[Dashboard] Failed to respond to friend request:', error);
     feedbackError.value = 'Could not update friend request.';
@@ -2618,7 +2589,8 @@ async function changeMemberFriendship(member: GroupMember, change: 'add' | 'remo
 async function addProfileFriend() {
   const token = accessToken.value;
   const profile = contactProfile.value;
-  if (!token || !profile) return;
+  if (!token || !profile || isUpdatingProfileFriendRequest.value) return;
+  isUpdatingProfileFriendRequest.value = true;
   try {
     await socialApi.addFriendById(token, profile.id);
     toast({ title: `Friend request sent to ${profile.name}.`, variant: 'success' });
@@ -2629,6 +2601,56 @@ async function addProfileFriend() {
       description: error instanceof SocialApiError ? error.message : undefined,
       variant: 'destructive',
     });
+  } finally {
+    // A conflict means the friendship changed elsewhere, so the refreshed list corrects the button either way.
+    await refreshFriends();
+    isUpdatingProfileFriendRequest.value = false;
+  }
+}
+
+async function cancelProfileFriendRequest() {
+  const token = accessToken.value;
+  const profileId = contactProfile.value?.id;
+  const request = outgoingFriendRequests.value.find((item) => item.userId === profileId);
+  if (!token || !request || isUpdatingProfileFriendRequest.value) return;
+  isUpdatingProfileFriendRequest.value = true;
+  try {
+    await socialApi.cancelFriendRequest(token, request.id);
+  } catch (error) {
+    console.error('[Dashboard] Failed to cancel friend request:', error);
+    toast({ title: 'Could not cancel the friend request.', variant: 'destructive' });
+  } finally {
+    await refreshFriends();
+    isUpdatingProfileFriendRequest.value = false;
+  }
+}
+
+// A friendship change reveals or hides the details only friends see, so the open profile reloads quietly.
+watch(
+  [() => contactProfile.value?.id, contactProfileFriendship],
+  ([profileId, friendship], [previousId, previousFriendship]) => {
+    const profile = contactProfile.value;
+    if (
+      !profile ||
+      profileId !== previousId ||
+      friendship === previousFriendship ||
+      friendship === profile.friendship ||
+      isContactProfileLoading.value
+    )
+      return;
+    void reloadContactProfile(profile.id);
+  },
+);
+
+async function reloadContactProfile(profileId: string) {
+  const token = accessToken.value;
+  if (!token) return;
+  const request = ++contactProfileRequest;
+  try {
+    const profile = await socialApi.getUserProfile(token, profileId);
+    if (shouldApplyDashboardRequest(request, contactProfileRequest, isUnmounted)) contactProfile.value = profile;
+  } catch (error) {
+    console.error('[Dashboard] Failed to reload contact profile:', error);
   }
 }
 
@@ -3039,6 +3061,7 @@ async function startConversationCall(conversation: Conversation) {
         :gif-preview-urls="gifPreviewUrls"
         :is-gif-preview-loading="(id) => gifPreviewCache.isLoading(socialApi.gifImagePath(id, 'preview'))"
         :sender-avatar="messageSenderAvatar"
+        :message-status="messageStatusOf"
         @back="
           selectedConversation = null;
           pendingDirectFriend = null;
@@ -3057,6 +3080,7 @@ async function startConversationCall(conversation: Conversation) {
         @search-gifs="searchGifs"
         @load-gif-previews="loadGifPreviews"
         @select-gif="selectGif"
+        @retry="retryMessage"
         @dismiss-notifications="dismissNotificationWarning"
       />
       <DetailsPane
@@ -3227,7 +3251,9 @@ async function startConversationCall(conversation: Conversation) {
       :confirmation-open="isContactRemoveConfirmationOpen"
       :profile="contactProfile"
       :profile-friend="contactProfileFriend"
+      :friendship="contactProfileFriendship"
       :pending-request="contactProfilePendingRequest"
+      :friend-request-busy="isUpdatingProfileFriendRequest"
       :loading="isContactProfileLoading"
       :error="contactProfileError"
       :removing-id="isRemovingFriend"
@@ -3247,6 +3273,7 @@ async function startConversationCall(conversation: Conversation) {
       @chat="openContactProfileChat"
       @remove="removeProfileFriend"
       @add-friend="addProfileFriend"
+      @cancel-request="cancelProfileFriendRequest"
       @accept-request="respondToFriendRequest($event, true)"
       @decline-request="respondToFriendRequest($event, false)"
     />

@@ -33,6 +33,7 @@ import {
   mentionReplacement,
   replyAttachmentLabel,
 } from './chat-composer';
+import type { MessageStatus } from './message-status';
 import { createScrollHaptics } from './scroll-haptics';
 import {
   type SenderAvatar,
@@ -81,6 +82,8 @@ const props = withDefaults(
     overlayHeader?: boolean;
     /** The sender's picture shown on voice messages. */
     senderAvatar?: (message: ConversationMessage) => SenderAvatar;
+    /** The status of each message, set only on the reader's own messages. */
+    messageStatus?: (message: ConversationMessage) => MessageStatus | null;
   }>(),
   {
     loading: false,
@@ -105,6 +108,7 @@ const props = withDefaults(
     gifSearchError: '',
     gifPreviewUrls: () => ({}),
     isGifPreviewLoading: () => false,
+    messageStatus: () => null,
   },
 );
 const emit = defineEmits<{
@@ -116,6 +120,7 @@ const emit = defineEmits<{
   (event: 'search-gifs', query: string): void;
   (event: 'load-gif-previews', gifs: GifSearchResult[]): void;
   (event: 'select-gif', gif: GifSearchResult): void;
+  (event: 'retry', message: ConversationMessage): void;
 }>();
 const content = defineModel<string>('content', { required: true });
 const replyTo = defineModel<ConversationMessage | null>('replyTo', { default: null });
@@ -843,12 +848,14 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               :has-attachment-error="hasAttachmentError"
               :load-attachment="loadAttachment"
               :sender-avatar="stableSenderAvatar(senderAvatar?.(message))"
+              :status="messageStatus(message)"
               @reply="startReply(message)"
               @react="(emoji) => react(message, emoji)"
               @open-reactions="reactionPickerSequence = message.sequence"
               @copy="copyMessage(message)"
               @jump-to="jumpToMessage"
               @preview="openPreview"
+              @retry="emit('retry', message)"
             />
           </template>
         </ol>
