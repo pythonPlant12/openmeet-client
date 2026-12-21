@@ -64,6 +64,8 @@ export function useConversationChat(options: ConversationChatOptions) {
   let revision = 0;
   let messageRequest = 0;
   let conversationRequest = 0;
+  // Every read of the latest messages bumps it, so an unread count fetched before that read is dropped.
+  let readRevision = 0;
   const reactionRequestByMessage = new Map<number, number>();
 
   const attachmentCache = useAttachmentCache(
@@ -90,6 +92,7 @@ export function useConversationChat(options: ConversationChatOptions) {
   /** Unread messages while the chat is hidden; none while the reader sees it. */
   const unreadCount = computed(() => (visible.value ? 0 : serverUnreadCount.value));
   const isGroup = computed(() => conversation.value?.kind === 'group');
+  const isMeetingChat = computed(() => conversation.value?.kind === 'meeting');
 
   function isLocal(message: ConversationMessage) {
     return message.senderId === localUserId.value;
@@ -154,12 +157,13 @@ export function useConversationChat(options: ConversationChatOptions) {
     const token = accessToken.value;
     if (!id || !token) return;
     const request = ++conversationRequest;
+    const startedAfterRead = readRevision;
     try {
-      const found = (await socialApi.listConversations(token)).find((item) => item.id === id) ?? null;
+      const found = await socialApi.getConversation(token, id);
       if (request !== conversationRequest || conversationId.value !== id) return;
       conversation.value = found;
       // While the chat is visible its messages are read as they arrive, so the count only matters while hidden.
-      if (!visible.value) serverUnreadCount.value = found?.unreadCount ?? 0;
+      if (!visible.value && startedAfterRead === readRevision) serverUnreadCount.value = found.unreadCount;
     } catch (error) {
       console.error('[ConversationChat] Failed to load the conversation:', error);
     }
@@ -172,7 +176,7 @@ export function useConversationChat(options: ConversationChatOptions) {
     if (!id || !token) return;
     const request = ++messageRequest;
     // A conversation response that started before this read would bring back the old unread count.
-    conversationRequest += 1;
+    readRevision += 1;
     const isFirstLoad = !messages.value.length;
     isLoading.value = true;
     try {
@@ -412,6 +416,7 @@ export function useConversationChat(options: ConversationChatOptions) {
   return {
     conversation,
     isGroup,
+    isMeetingChat,
     messages,
     content,
     replyTo,

@@ -539,6 +539,7 @@
       "sendShort": "Send",
       "subtitle": "Everyone in this meeting",
       "conversationSubtitle": "Messages stay in this conversation",
+      "meetingSubtitle": "Kept with this meeting's link",
       "footer": "Chat is cleared when the meeting ends",
       "expand": "Expand chat",
       "shrink": "Shrink chat"
