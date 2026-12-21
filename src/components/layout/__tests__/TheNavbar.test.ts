@@ -187,6 +187,8 @@ async function mountNavbar(path = '/') {
         DropdownMenu: { template: '<div><slot /></div>' },
         DropdownMenuContent: { template: '<div v-bind="$attrs"><slot /></div>' },
         DropdownMenuItem: { template: '<div @click="$emit(\'select\', $event)"><slot /></div>' },
+        DropdownMenuRadioGroup: { template: '<div role="group"><slot /></div>' },
+        DropdownMenuRadioItem: { template: '<div v-bind="$attrs"><slot /></div>' },
         DropdownMenuSeparator: { template: '<div />' },
         DropdownMenuSub: { template: '<div><slot /></div>' },
         DropdownMenuSubContent: { template: '<div v-bind="$attrs"><slot /></div>' },

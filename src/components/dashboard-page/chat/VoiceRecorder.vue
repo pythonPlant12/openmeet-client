@@ -31,10 +31,9 @@ const CANCEL_DISTANCE = 110;
 const LOCK_DISTANCE = 80;
 const MIN_DURATION_MS = 600;
 const MAX_DURATION_MS = 10 * 60 * 1000;
-// Live waveform bars: 2px wide every 4px, in the Harbor teal.
+// Live waveform bars: 2px wide every 4px, in the Harbor teal (the canvas's `text-harbor-accent` colour).
 const LIVE_BAR_WIDTH = 2;
 const LIVE_BAR_PITCH = 4;
-const LIVE_BAR_COLOR = '#0B7A75';
 // The slide hint follows the finger at this fraction of its travel.
 const SLIDE_HINT_FOLLOW = 0.6;
 const LOCK_HINT_FOLLOW = 0.35;
@@ -104,7 +103,7 @@ function drawLiveWaveform(frame: VoiceRecorderFrame) {
   }
   context.setTransform(scale, 0, 0, scale, 0, 0);
   context.clearRect(0, 0, width, height);
-  context.fillStyle = LIVE_BAR_COLOR;
+  context.fillStyle = getComputedStyle(canvas).color;
   const offset = props.prefersReducedMotion ? 0 : (1 - frame.samplePhase) * LIVE_BAR_PITCH;
   const count = Math.ceil(width / LIVE_BAR_PITCH) + 1;
   for (let index = 0; index < count; index += 1) {
@@ -385,7 +384,7 @@ onBeforeUnmount(() => {
         data-voice-live-waveform
         role="img"
         aria-label="Live voice level"
-        class="h-6 min-w-0 flex-1"
+        class="h-6 min-w-0 flex-1 text-harbor-accent"
         :class="state === 'locked' ? 'block' : 'hidden min-[420px]:block'"
       />
       <span

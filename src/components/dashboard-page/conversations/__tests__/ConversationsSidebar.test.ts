@@ -110,7 +110,7 @@ describe('ConversationsSidebar', () => {
     expect(avatar.classList).toContain('border-2');
     expect(avatar.classList).toContain('border-[#2DA58F]');
     expect(dot.classes()).toContain('border-[3px]');
-    expect(dot.classes()).toContain('border-white');
+    expect(dot.classes()).toContain('border-harbor-surface');
     const offline = mountSidebar({ isDirectOnline: () => false });
     const offlineAvatar = offline.get('[data-conversation-avatar]').element as HTMLElement;
 

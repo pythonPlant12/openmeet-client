@@ -93,7 +93,7 @@ watch(
 <template>
   <Dialog v-model:open="open">
     <HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font top-[calc(50%+2.25rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] max-w-lg grid-cols-[minmax(0,1fr)] overflow-y-auto rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink"
       data-call-details
     >
@@ -109,19 +109,19 @@ watch(
 
       <template v-if="shown">
         <dl class="grid grid-cols-3 gap-2" data-call-stats>
-          <div class="rounded-2xl border border-harbor-line bg-white p-3">
+          <div class="rounded-2xl border border-harbor-line bg-harbor-surface p-3">
             <dt class="flex items-center gap-1.5 text-xs font-semibold text-harbor-muted">
               <Clock3 class="size-3.5" />Duration
             </dt>
             <dd class="mt-1 font-semibold" data-call-duration>{{ duration(shown.startedAt, shown.endedAt) }}</dd>
           </div>
-          <div class="rounded-2xl border border-harbor-line bg-white p-3">
+          <div class="rounded-2xl border border-harbor-line bg-harbor-surface p-3">
             <dt class="flex items-center gap-1.5 text-xs font-semibold text-harbor-muted">
               <UsersRound class="size-3.5" />People
             </dt>
             <dd class="mt-1 font-semibold" data-call-participant-count>{{ shown.participantCount }}</dd>
           </div>
-          <div class="rounded-2xl border border-harbor-line bg-white p-3">
+          <div class="rounded-2xl border border-harbor-line bg-harbor-surface p-3">
             <dt class="text-xs font-semibold text-harbor-muted">{{ shown.endedAt ? 'Time' : 'Status' }}</dt>
             <dd class="mt-1 text-sm font-semibold">
               <template v-if="shown.endedAt"
@@ -144,7 +144,7 @@ watch(
           </p>
           <ul
             v-else-if="detail"
-            class="max-h-64 overflow-y-auto rounded-2xl border border-harbor-line bg-white"
+            class="max-h-64 overflow-y-auto rounded-2xl border border-harbor-line bg-harbor-surface"
             data-call-participants
           >
             <li

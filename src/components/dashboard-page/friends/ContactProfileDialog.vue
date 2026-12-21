@@ -313,7 +313,7 @@ async function copyNickname(nickname: string) {
   </InfoPage>
   <Dialog :open="isAvatarPreviewOpen" @update:open="isAvatarPreviewOpen = $event"
     ><HarborDialogContent
-      overlay-class="!z-[1050] bg-harbor-ink/50 backdrop-blur-lg"
+      overlay-class="!z-[1050] bg-harbor-shade/50 backdrop-blur-lg"
       hide-close
       class="!z-[1050] w-auto max-w-[min(88dvw,42rem)] border-0 bg-transparent p-0 shadow-none"
       ><DialogTitle class="sr-only">{{ profile?.name }} profile picture</DialogTitle

@@ -7,6 +7,7 @@ import { installOverlayClickGuard } from '@/lib/swallow-next-click';
 
 import App from './App.vue';
 import './assets/index.css';
+import { installAppearance } from './composables/useAppearance';
 import { initializeTheme } from './composables/useTheme';
 import router from './router';
 
@@ -15,6 +16,8 @@ document.addEventListener('dragstart', (event) => {
   if (event.target instanceof HTMLImageElement) event.preventDefault();
 });
 
+// index.html applied the stored appearance before the first paint; this keeps it current from here on.
+installAppearance();
 installScrollbarVisibility();
 // A press outside an open menu or the meeting chat only closes it (see swallow-next-click.ts).
 installOverlayClickGuard();

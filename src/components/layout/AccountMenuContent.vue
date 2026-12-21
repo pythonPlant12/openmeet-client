@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Copy, LogOut } from 'lucide-vue-next';
+import { Check, Copy, LogOut, SunMoon } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -7,12 +7,15 @@ import { useRouter } from 'vue-router';
 import {
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { LoadingRipple } from '@/components/ui/loading';
+import { APP_APPEARANCES, type AppAppearance, useAppearance } from '@/composables/useAppearance';
 import { useAuth } from '@/composables/useAuth';
 import { USER_STATUS_OPTIONS, userStatusOption } from '@/config/user-status.config';
 import type { UserStatus } from '@/services/social-api';
@@ -42,6 +45,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const router = useRouter();
 const { currentUser, isAuthenticating, isRegistering, isCheckingSession, state, send } = useAuth();
+const { appAppearance, setAppAppearance } = useAppearance();
 // The menu leads with the person's name, above their @nickname.
 const accountName = computed(() => currentUser.value?.name?.trim() || t('nav.accountInformation'));
 const ownStatusOption = computed(() => userStatusOption(props.ownStatus));
@@ -101,6 +105,27 @@ const isAuthBusy = computed(
           <span class="min-w-0 flex-1">{{ option.label }}</span>
           <Check v-if="option.value === ownStatus" class="size-4 text-harbor-icon" />
         </DropdownMenuItem>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger data-appearance-submenu>
+        <SunMoon class="size-4 text-harbor-icon" />
+        <span class="flex-1">{{ t('appearance.title') }}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent class="marketing-font min-w-44">
+        <DropdownMenuRadioGroup
+          :model-value="appAppearance"
+          @update:model-value="(value) => setAppAppearance(value as AppAppearance)"
+        >
+          <DropdownMenuRadioItem
+            v-for="appearance in APP_APPEARANCES"
+            :key="appearance"
+            :value="appearance"
+            :data-appearance-option="appearance"
+          >
+            {{ t(`appearance.${appearance}`) }}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
     <slot name="actions">

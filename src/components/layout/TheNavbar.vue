@@ -25,6 +25,7 @@ import {
   ServerCog,
   Settings,
   ShieldCheck,
+  SunMoon,
   Video,
   X,
 } from 'lucide-vue-next';
@@ -46,6 +47,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import LiquidMenuIcon from '@/components/ui/liquid-menu/LiquidMenuIcon.vue';
 import { LoadingRipple } from '@/components/ui/loading';
+import { APP_APPEARANCES, type AppAppearance, useAppearance } from '@/composables/useAppearance';
 import { useAuth } from '@/composables/useAuth';
 import { useMeetingNavigation } from '@/composables/useMeetingNavigation';
 import { useOwnProfile } from '@/composables/useOwnProfile';
@@ -96,6 +98,9 @@ const closingMobileMenuIsContentSized = ref(false);
 const { avatarUrl, nickname, ownStatus, ownStatusOption, isNicknameCopied, setOwnStatus, copyNickname } =
   useOwnProfile();
 const isMobileStatusOpen = ref(false);
+// The phone account sheet's Appearance row expands its three choices like the status row.
+const { appAppearance, setAppAppearance } = useAppearance();
+const isSheetAppearanceOpen = ref(false);
 const mobileStatusRef = ref<HTMLElement | null>(null);
 // The phone account sheet has its own status row, which shares the open state.
 const sheetStatusRef = ref<HTMLElement | null>(null);
@@ -411,6 +416,7 @@ const setMobileMenuPageScroll = (locked: boolean) => {
 
 const resetMobileMenu = () => {
   isMobileStatusOpen.value = false;
+  isSheetAppearanceOpen.value = false;
   cancelMobileMenuExpansion();
   cancelMobileMenuContentExit();
   cancelMobileMenuCollapse();
@@ -666,6 +672,11 @@ function selectMobileStatus(status: UserStatus) {
   void setOwnStatus(status);
 }
 
+function selectSheetAppearance(appearance: AppAppearance) {
+  isSheetAppearanceOpen.value = false;
+  setAppAppearance(appearance);
+}
+
 let navResizeObserver: ResizeObserver | undefined;
 
 const syncMobileMenuHeight = () => {
@@ -779,7 +790,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                 <CircleUserRound v-else class="size-4" />
                 <span
                   v-if="ownStatus"
-                  class="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-white"
+                  class="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-harbor-surface"
                   :class="ownStatusOption.dotClass"
                 />
               </span>
@@ -811,7 +822,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
             v-if="ownStatus"
             role="img"
             :aria-label="ownStatusOption.label"
-            class="absolute bottom-0 right-0 size-3.5 rounded-full border-[3px] border-white"
+            class="absolute bottom-0 right-0 size-3.5 rounded-full border-[3px] border-harbor-surface"
             :class="ownStatusOption.dotClass"
           />
         </button>
@@ -819,9 +830,9 @@ watch(mobileAccountActionsRef, (element, previous) => {
       <Dialog :open="mobileMenuExpanded" @update:open="handleMobileAccountSheetOpen">
         <HarborDialogContent
           hide-close
-          overlay-class="harbor-mobile-account-overlay bg-harbor-ink/20 backdrop-blur-[2px]"
+          overlay-class="harbor-mobile-account-overlay bg-harbor-shade/20 backdrop-blur-[2px]"
           :class="[
-            'marketing-font harbor-mobile-account-sheet fixed touch-none right-4 left-auto top-auto flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-[1.75rem] border border-harbor-line bg-white p-4 shadow-[0_-16px_42px_rgba(17,27,33,0.16)]',
+            'marketing-font harbor-mobile-account-sheet fixed touch-none right-4 left-auto top-auto flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-[1.75rem] border border-harbor-line bg-harbor-surface p-4 shadow-[0_-16px_42px_rgba(17,27,33,0.16)]',
             mobileNavBottomClass,
             { 'harbor-mobile-account-sheet-closing': isClosingMobileMenu },
           ]"
@@ -848,7 +859,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
               <CircleUserRound v-else class="size-6" />
               <span
                 v-if="ownStatus"
-                class="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-[3px] border-white"
+                class="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-[3px] border-harbor-surface"
                 :class="ownStatusOption.dotClass"
               />
             </span>
@@ -918,6 +929,55 @@ watch(mobileAccountActionsRef, (element, previous) => {
                       /></span>
                       <span class="min-w-0 flex-1 text-sm font-semibold text-harbor-ink">{{ option.label }}</span>
                       <Check v-if="option.value === ownStatus" class="size-4 shrink-0 text-harbor-icon" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div data-sheet-appearance>
+              <button
+                type="button"
+                data-sheet-appearance-toggle
+                class="harbor-sheet-action flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold"
+                :aria-expanded="isSheetAppearanceOpen"
+                aria-controls="sheet-appearance-options"
+                @click="isSheetAppearanceOpen = !isSheetAppearanceOpen"
+              >
+                <SunMoon class="size-5 shrink-0 text-harbor-icon" />
+                <span class="min-w-0 flex-1 truncate"
+                  >{{ t('appearance.title') }}
+                  <span class="font-normal text-harbor-muted">· {{ t(`appearance.${appAppearance}`) }}</span></span
+                >
+                <ChevronDown
+                  class="size-4 shrink-0 text-harbor-icon transition-transform duration-200"
+                  :class="{ 'rotate-180': isSheetAppearanceOpen }"
+                />
+              </button>
+              <div
+                id="sheet-appearance-options"
+                class="grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                :class="isSheetAppearanceOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+              >
+                <div class="min-h-0 overflow-hidden" :inert="!isSheetAppearanceOpen">
+                  <div
+                    role="radiogroup"
+                    :aria-label="t('appearance.title')"
+                    class="mt-1 space-y-0.5 rounded-2xl bg-harbor-hover p-1"
+                  >
+                    <button
+                      v-for="appearance in APP_APPEARANCES"
+                      :key="appearance"
+                      type="button"
+                      role="radio"
+                      :aria-checked="appearance === appAppearance"
+                      :data-sheet-appearance-option="appearance"
+                      class="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left active:bg-harbor-line"
+                      @click="selectSheetAppearance(appearance)"
+                    >
+                      <span class="min-w-0 flex-1 text-sm font-semibold text-harbor-ink">{{
+                        t(`appearance.${appearance}`)
+                      }}</span>
+                      <Check v-if="appearance === appAppearance" class="size-4 shrink-0 text-harbor-icon" />
                     </button>
                   </div>
                 </div>
@@ -1114,7 +1174,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                     data-own-status-dot
                     role="img"
                     :aria-label="ownStatusOption.label"
-                    class="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-white"
+                    class="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-harbor-surface"
                     :class="ownStatusOption.dotClass"
                   />
                 </span>
@@ -1250,7 +1310,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                         <CircleUserRound v-else class="size-5" />
                         <span
                           v-if="ownStatus"
-                          class="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-[3px] border-white"
+                          class="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-[3px] border-harbor-surface"
                           :class="ownStatusOption.dotClass"
                         />
                       </span>
@@ -1279,7 +1339,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                       <button
                         type="button"
                         data-mobile-status-toggle
-                        class="flex min-h-11 w-full items-center gap-2 rounded-xl border border-harbor-line bg-white px-3 text-left text-sm font-semibold text-harbor-ink"
+                        class="flex min-h-11 w-full items-center gap-2 rounded-xl border border-harbor-line bg-harbor-surface px-3 text-left text-sm font-semibold text-harbor-ink"
                         :aria-expanded="isMobileStatusOpen"
                         aria-controls="mobile-status-options"
                         @click="isMobileStatusOpen = !isMobileStatusOpen"
@@ -1304,7 +1364,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                             data-mobile-status-options
                             role="radiogroup"
                             :aria-label="t('nav.status')"
-                            class="mt-1 space-y-0.5 rounded-xl border border-harbor-line bg-white p-1"
+                            class="mt-1 space-y-0.5 rounded-xl border border-harbor-line bg-harbor-surface p-1"
                           >
                             <button
                               v-for="option in USER_STATUS_OPTIONS"
@@ -1420,7 +1480,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                   <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.62)" class="flex-1">
                     <Button
                       data-mobile-login
-                      class="harbor-ghost-action min-h-11 w-full rounded-full border border-harbor-line bg-white text-harbor-ink-soft"
+                      class="harbor-ghost-action min-h-11 w-full rounded-full border border-harbor-line bg-harbor-surface text-harbor-ink-soft"
                       :disabled="isAuthBusy"
                       @click="handleGoToLogin"
                     >

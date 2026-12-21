@@ -134,7 +134,7 @@ function formatFileSize(byteSize: number) {
         <span class="flex flex-1 items-center justify-start pl-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
-            :class="armed ? 'scale-110 bg-harbor-icon text-white' : 'bg-white text-harbor-icon shadow-sm'"
+            :class="armed ? 'scale-110 bg-harbor-fill text-white' : 'bg-harbor-surface text-harbor-icon shadow-sm'"
             ><Reply class="size-4"
           /></span>
         </span>
@@ -143,7 +143,7 @@ function formatFileSize(byteSize: number) {
         <span class="flex flex-1 items-center justify-end pr-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
-            :class="armed ? 'scale-110 bg-harbor-icon text-white' : 'bg-white text-harbor-icon shadow-sm'"
+            :class="armed ? 'scale-110 bg-harbor-fill text-white' : 'bg-harbor-surface text-harbor-icon shadow-sm'"
             ><SmilePlus class="size-4"
           /></span>
         </span>
@@ -158,7 +158,7 @@ function formatFileSize(byteSize: number) {
               :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 26 }"
               class="max-w-[82%] rounded-[1.15rem] px-3 pb-1.5 pt-2 text-[0.9375rem] transition-shadow duration-200 sm:max-w-[68%] [@media(pointer:coarse)]:select-none"
               :class="[
-                local ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-white text-harbor-ink',
+                local ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-surface text-harbor-ink',
                 !grouped && (local ? 'rounded-br-md' : 'rounded-bl-md'),
                 isLifted ? 'harbor-message-lifted' : 'harbor-message-resting',
                 { 'harbor-message-flash': highlighted && !replySelected },
@@ -222,7 +222,7 @@ function formatFileSize(byteSize: number) {
                       class="max-h-72 w-full object-cover"
                     /><span
                       v-if="index === 3 && hiddenAttachmentCount"
-                      class="absolute inset-0 flex items-center justify-center bg-harbor-ink/45 text-xl font-bold text-white backdrop-blur-sm"
+                      class="absolute inset-0 flex items-center justify-center bg-harbor-shade/45 text-xl font-bold text-white backdrop-blur-sm"
                       >+{{ hiddenAttachmentCount }}</span
                     >
                   </button>
@@ -232,7 +232,7 @@ function formatFileSize(byteSize: number) {
                     controls
                     playsinline
                     preload="metadata"
-                    class="max-h-72 w-full rounded-xl bg-harbor-ink"
+                    class="max-h-72 w-full rounded-xl bg-harbor-shade"
                   />
                   <button
                     v-else-if="isPdf(attachment.contentType) && attachmentUrls[attachment.url]"
@@ -328,7 +328,7 @@ function formatFileSize(byteSize: number) {
         :animate="{ opacity: 1, scale: 1, y: 0 }"
         :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.85, y: first ? -6 : 6 }"
         :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 560, damping: 32 }"
-        class="absolute z-20 flex items-center gap-0.5 rounded-full border border-harbor-line bg-white p-1 shadow-[0_12px_30px_rgba(17,27,33,0.16)]"
+        class="absolute z-20 flex items-center gap-0.5 rounded-full border border-harbor-line bg-harbor-surface p-1 shadow-[0_12px_30px_rgba(17,27,33,0.16)]"
         :class="[
           first ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
           local ? 'right-0 origin-bottom-right' : 'left-0 origin-bottom-left',
@@ -377,7 +377,7 @@ function formatFileSize(byteSize: number) {
             :animate="{ opacity: 1, scale: 1 }"
             :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.5 }"
             :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 28 }"
-            class="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums shadow-[0_1px_3px_rgba(16,47,53,0.12)] ring-2 ring-white"
+            class="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums shadow-[0_1px_3px_rgba(16,47,53,0.12)] ring-2 ring-harbor-surface"
             :class="
               reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'
             "

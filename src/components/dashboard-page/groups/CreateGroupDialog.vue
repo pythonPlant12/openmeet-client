@@ -50,7 +50,7 @@ const candidates = computed(() => {
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)"
     ><HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font top-[calc(50%+2.25rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
       ><DialogHeader
         ><DialogTitle>Create group</DialogTitle
@@ -71,7 +71,7 @@ const candidates = computed(() => {
             maxlength="120"
             placeholder="Group name"
             :disabled="creating"
-            class="h-11 rounded-xl border-harbor-line bg-white focus-visible:ring-0"
+            class="h-11 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0"
             @update:model-value="emit('update:title', $event)"
           />
         </div>
@@ -80,7 +80,7 @@ const candidates = computed(() => {
           <label
             v-for="item in GROUP_ACCESS_POLICIES"
             :key="item"
-            class="flex cursor-pointer items-center gap-3 rounded-xl border border-harbor-line bg-white px-3 py-3 has-[:checked]:border-harbor-accent has-[:checked]:bg-harbor-hover"
+            class="flex cursor-pointer items-center gap-3 rounded-xl border border-harbor-line bg-harbor-surface px-3 py-3 has-[:checked]:border-harbor-accent has-[:checked]:bg-harbor-hover"
             ><input
               type="radio"
               name="group-policy"
@@ -107,7 +107,7 @@ const candidates = computed(() => {
               autocomplete="new-password"
               placeholder="Group password"
               :disabled="creating"
-              class="h-11 rounded-xl border-harbor-line bg-white focus-visible:ring-0"
+              class="h-11 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0"
               @update:model-value="emit('update:password', $event)" /></motion.div
         ></AnimatePresence>
         <fieldset class="space-y-2" :disabled="creating">
@@ -121,7 +121,7 @@ const candidates = computed(() => {
               :model-value="memberSearch"
               type="search"
               placeholder="Filter accepted friends"
-              class="h-10 rounded-xl border-harbor-line bg-white pl-9 pr-9 focus-visible:ring-0"
+              class="h-10 rounded-xl border-harbor-line bg-harbor-surface pl-9 pr-9 focus-visible:ring-0"
               @update:model-value="emit('update:memberSearch', $event)" /><button
               v-if="memberSearch"
               type="button"
@@ -131,7 +131,7 @@ const candidates = computed(() => {
             >
               <X class="size-3.5" /></button
           ></label>
-          <div class="max-h-44 overflow-y-auto rounded-2xl border border-harbor-line bg-white">
+          <div class="max-h-44 overflow-y-auto rounded-2xl border border-harbor-line bg-harbor-surface">
             <p v-if="!candidates.length" class="p-4 text-center text-sm text-harbor-muted">
               No accepted friends match.
             </p>

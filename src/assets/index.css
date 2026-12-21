@@ -33,6 +33,17 @@
     --harbor-danger: 196 81 61;
     --harbor-danger-strong: 169 67 50;
     --harbor-danger-soft: 255 240 234;
+    /* A shade that stays dark in both appearances: dialog backdrops, media backdrops, and dark chips over
+       pictures. */
+    --harbor-shade: 17 27 33;
+    /* A neutral fill under white text, such as a swipe action; the strong one marks it armed. */
+    --harbor-fill: 84 101 111;
+    --harbor-fill-strong: 59 74 84;
+    /* Tinted chips for the Away and Sleeping statuses and similar notes: a soft fill with strong text. */
+    --harbor-amber-soft: 255 248 232;
+    --harbor-amber-strong: 128 96 29;
+    --harbor-indigo-soft: 238 240 250;
+    --harbor-indigo-strong: 62 75 138;
     /* The live call ring: purple to red to yellow around a picture while its call is live. */
     --harbor-live-call-start: 124 58 237;
     --harbor-live-call-mid: 224 51 91;
@@ -42,6 +53,16 @@
     /* Even on every side, for fields such as the search pills. */
     --harbor-shadow-around: 0 0 0 1px rgb(var(--harbor-ink) / 0.03), 0 0 6px rgb(var(--harbor-ink) / 0.08);
     --harbor-shadow-float: 0 16px 42px rgb(var(--harbor-ink) / 0.14), 0 2px 8px rgb(var(--harbor-ink) / 0.07);
+    /* The navigation bars' liquid glass: a translucent surface with a bright rim. */
+    --harbor-glass-opacity: 0.62;
+    --harbor-shadow-glass:
+      inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(var(--harbor-line) / 0.95),
+      0 12px 32px -14px rgb(var(--harbor-ink) / 0.3), 0 2px 6px rgb(var(--harbor-ink) / 0.08);
+    /* Transparent pixels in private images sit on this checkerboard instead of blending into the surface. */
+    --harbor-checker-base: 250 252 252;
+    --harbor-checker-square: 238 242 242;
+    /* How much of the chat canvas pattern is veiled by the canvas color (see .harbor-chat-canvas). */
+    --harbor-pattern-veil: 0;
 
     /* shadcn-vue tokens, derived from the palette above. */
     --background: 210 20% 98%;
@@ -70,6 +91,71 @@
     --chart-5: 168 39% 67%;
     --radius: 0.75rem;
   }
+
+  /* The dark appearance: useAppearance.ts (and public/appearance.js before the first paint) puts `dark` on the
+     document. Every token above gets a dark value here, so components never carry their own dark colors. Raised
+     surfaces are lighter than the page, and the teal accent is lifted so it reads on dark surfaces while white text
+     on it stays legible. The call screen keeps its own dark palette further down, which wins inside its scope. */
+  .dark {
+    --harbor-ink: 233 237 239;
+    --harbor-ink-soft: 209 215 219;
+    --harbor-icon: 174 186 193;
+    --harbor-muted: 150 163 171;
+    --harbor-subtle: 134 150 160;
+    --harbor-faint: 102 119 129;
+    --harbor-waveform: 102 119 129;
+    --harbor-avatar: 52 58 63;
+    --harbor-line: 52 57 61;
+    --harbor-hover: 48 54 58;
+    --harbor-canvas: 22 25 27;
+    --harbor-app: 17 20 22;
+    --harbor-surface: 30 33 36;
+    --harbor-accent: 22 150 142;
+    /* Accent-hover mostly colours strong teal text on tinted chips, so on dark it is lighter, not darker. */
+    --harbor-accent-hover: 102 208 200;
+    --harbor-accent-soft: 23 59 57;
+    --harbor-danger: 214 104 86;
+    --harbor-danger-strong: 232 140 124;
+    --harbor-danger-soft: 66 36 31;
+    --harbor-shade: 0 0 0;
+    --harbor-fill: 74 84 91;
+    --harbor-fill-strong: 96 109 117;
+    --harbor-amber-soft: 61 49 24;
+    --harbor-amber-strong: 232 190 110;
+    --harbor-indigo-soft: 37 41 66;
+    --harbor-indigo-strong: 168 178 232;
+    --harbor-shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 14px rgb(0 0 0 / 0.3);
+    --harbor-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 22px rgb(0 0 0 / 0.4);
+    --harbor-shadow-around: 0 0 0 1px rgb(255 255 255 / 0.04), 0 0 8px rgb(0 0 0 / 0.4);
+    --harbor-shadow-float: 0 18px 48px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.3);
+    --harbor-shadow-glass:
+      inset 0 1px 1px rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      0 12px 32px -14px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
+    --harbor-checker-base: 40 44 47;
+    --harbor-checker-square: 52 57 61;
+    --harbor-pattern-veil: 0.55;
+
+    --background: 204 13% 8%;
+    --foreground: 200 16% 93%;
+    --card: 210 9% 13%;
+    --card-foreground: 200 16% 93%;
+    --popover: 210 9% 13%;
+    --popover-foreground: 200 16% 93%;
+    --primary: 176 74% 34%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 204 9% 21%;
+    --secondary-foreground: 200 16% 93%;
+    --muted: 204 9% 21%;
+    --muted-foreground: 203 11% 63%;
+    --accent: 204 9% 21%;
+    --accent-foreground: 200 16% 93%;
+    --destructive: 8 61% 59%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 207 8% 22%;
+    --input: 207 8% 22%;
+    --ring: 203 12% 58%;
+    color-scheme: dark;
+  }
 }
 
 /* Scrollbars keep their space but fade in only while their element scrolls (`data-scrolling`, see
@@ -89,7 +175,7 @@
     transition: --scrollbar-thumb-opacity 400ms ease-in;
     /* Firefox supports only the standard properties, so it gets the thinnest standard width. */
     scrollbar-width: thin;
-    scrollbar-color: rgb(11 122 117 / var(--scrollbar-thumb-opacity)) transparent;
+    scrollbar-color: rgb(var(--harbor-accent) / var(--scrollbar-thumb-opacity)) transparent;
   }
 
   /* Icons are never focus targets, but animated icons can still take focus from a click on them. */
@@ -123,12 +209,12 @@
 
     ::-webkit-scrollbar-thumb {
       border-radius: 9999px;
-      background-color: rgb(11 122 117 / var(--scrollbar-thumb-opacity));
+      background-color: rgb(var(--harbor-accent) / var(--scrollbar-thumb-opacity));
     }
 
     /* A hovered thumb shows even when idle, so it can still be grabbed and dragged. */
     ::-webkit-scrollbar-thumb:hover {
-      background-color: #08635f;
+      background-color: rgb(var(--harbor-accent-hover));
     }
   }
 
@@ -149,6 +235,11 @@
     color: #102f35;
   }
 
+  .dark body {
+    background-color: rgb(var(--harbor-app));
+    color: rgb(var(--harbor-ink));
+  }
+
   /* Search fields use a Harbor clear button; the native WebKit one would duplicate it. */
   input[type='search']::-webkit-search-cancel-button,
   input[type='search']::-webkit-search-decoration {
@@ -165,16 +256,28 @@
   /* Reka restores focus after a popup closes. Keep browser-default outlines inside Harbor's teal
      palette so an unfocused primitive cannot surface an old platform accent. */
   :focus-visible {
-    outline-color: #0b7a75;
+    outline-color: rgb(var(--harbor-accent));
   }
 
   /* Blob URLs carry private avatars, chat media, and future stickers. Transparent pixels retain this
      subtle Harbor checkerboard instead of blending invisibly into whichever surface contains them. */
   img[src^='blob:'] {
-    background-color: #fafcfc;
+    background-color: rgb(var(--harbor-checker-base));
     background-image:
-      linear-gradient(45deg, #eef2f2 25%, transparent 25%, transparent 75%, #eef2f2 75%),
-      linear-gradient(45deg, #eef2f2 25%, transparent 25%, transparent 75%, #eef2f2 75%);
+      linear-gradient(
+        45deg,
+        rgb(var(--harbor-checker-square)) 25%,
+        transparent 25%,
+        transparent 75%,
+        rgb(var(--harbor-checker-square)) 75%
+      ),
+      linear-gradient(
+        45deg,
+        rgb(var(--harbor-checker-square)) 25%,
+        transparent 25%,
+        transparent 75%,
+        rgb(var(--harbor-checker-square)) 75%
+      );
     background-position:
       0 0,
       6px 6px;
@@ -389,11 +492,11 @@
 
 @media (hover: hover) and (pointer: fine) {
   .harbor-context-menu-item[data-highlighted] {
-    background-color: #f0f4f3 !important;
+    background-color: rgb(var(--harbor-hover)) !important;
   }
 
   .harbor-context-menu-danger[data-highlighted] {
-    background-color: #fff0ea !important;
+    background-color: rgb(var(--harbor-danger-soft)) !important;
     color: rgb(var(--harbor-danger)) !important;
   }
 }
@@ -426,19 +529,15 @@
 
 /* Liquid glass shared by the navigation bars: a translucent frosted surface with a bright rim. */
 .liquid-glass-surface {
-  background: rgb(255 255 255 / 0.62);
+  background: rgb(var(--harbor-surface) / var(--harbor-glass-opacity));
   -webkit-backdrop-filter: blur(12px) saturate(1.3) brightness(1.04);
   backdrop-filter: blur(12px) saturate(1.3) brightness(1.04);
-  box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.9),
-    inset 0 0 0 1px rgb(233 237 239 / 0.95),
-    0 12px 32px -14px rgb(17 27 33 / 0.3),
-    0 2px 6px rgb(17 27 33 / 0.08);
+  box-shadow: var(--harbor-shadow-glass);
 }
 
 /* An expanded menu holds a lot of text, so the glass turns almost opaque to keep it readable. */
 .liquid-glass-surface[data-expanded='true'] {
-  background: rgb(255 255 255 / 0.95);
+  background: rgb(var(--harbor-surface) / 0.95);
 }
 
 /* Primary and destructive actions are plain white pills like the chat header's buttons: no coloured fill, only the
@@ -633,7 +732,7 @@
 
 /* The highlighted item's text darkens instead of taking a tint. */
 .liquid-menu [role^='menuitem']:not(.harbor-context-menu-danger):is([data-highlighted], [data-state='open']) {
-  color: #111b21 !important;
+  color: rgb(var(--harbor-ink)) !important;
 }
 
 /* Full screen meetings turn every menu into dark glass. The class sits on the document because menus open in
@@ -728,10 +827,6 @@
   --harbor-accent-soft: 18 62 61;
 }
 
-.meeting-immersive .harbor-chat-panel .bg-white {
-  background-color: #1a2123 !important;
-}
-
 .meeting-immersive .harbor-chat-panel .text-harbor-accent {
   color: #66d0c8 !important;
 }
@@ -742,11 +837,11 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .liquid-menu {
-    background: #ffffff !important;
+    background: rgb(var(--harbor-surface)) !important;
   }
 
   .liquid-glass-surface {
-    background: #ffffff;
+    background: rgb(var(--harbor-surface));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -1026,15 +1121,15 @@
 
   .harbor-ghost-action:hover,
   .harbor-soft-action:hover {
-    color: #111b21 !important;
+    color: rgb(var(--harbor-ink)) !important;
   }
 
   .harbor-ghost-action:hover {
-    background-color: #f0f2f5 !important;
+    background-color: rgb(var(--harbor-hover)) !important;
   }
 
   .harbor-soft-action:hover {
-    background-color: #e9edef !important;
+    background-color: rgb(var(--harbor-line)) !important;
   }
 }
 
@@ -1043,7 +1138,7 @@
   .harbor-ghost-action:active,
   .harbor-soft-action:hover,
   .harbor-soft-action:active {
-    color: #3b4a54 !important;
+    color: rgb(var(--harbor-ink-soft)) !important;
   }
 }
 
@@ -1182,11 +1277,19 @@
   }
 }
 
-/* Chat canvas: a soft slate gray with a faint, tiled gray line pattern as texture. */
+/* Chat canvas: a soft slate gray with a faint, tiled gray line pattern as texture. The pattern is light lines, so
+   a veil of the canvas color over it keeps it as faint on the dark canvas as on the light one. */
 .harbor-chat-canvas {
-  background-color: #eff2f4;
-  background-image: url('./chat-pattern.svg');
-  background-size: 240px 240px;
+  background-color: rgb(var(--harbor-canvas));
+  background-image:
+    linear-gradient(
+      rgb(var(--harbor-canvas) / var(--harbor-pattern-veil)),
+      rgb(var(--harbor-canvas) / var(--harbor-pattern-veil))
+    ),
+    url('./chat-pattern.svg');
+  background-size:
+    auto,
+    240px 240px;
   background-repeat: repeat;
 }
 
@@ -1550,12 +1653,12 @@
      element itself has no filter or mask, so each layer blurs the messages and not only this element. */
   background: linear-gradient(
     to bottom,
-    rgb(255 255 255 / 0.94),
-    rgb(255 255 255 / 0.86) 30%,
-    rgb(255 255 255 / 0.6) 55%,
-    rgb(255 255 255 / 0.28) 78%,
-    rgb(255 255 255 / 0.08) 92%,
-    rgb(255 255 255 / 0)
+    rgb(var(--harbor-surface) / 0.94),
+    rgb(var(--harbor-surface) / 0.86) 30%,
+    rgb(var(--harbor-surface) / 0.6) 55%,
+    rgb(var(--harbor-surface) / 0.28) 78%,
+    rgb(var(--harbor-surface) / 0.08) 92%,
+    rgb(var(--harbor-surface) / 0)
   );
 }
 
@@ -2183,9 +2286,10 @@
   }
 }
 
-/* Text fields on the dark call screen get a light border, since the shared field border nearly vanishes there.
-   Outside the layer, so it wins over the fields' own border utilities. */
+/* Text fields in the dark appearance and on the dark call screen get a light border, since the shared field border
+   nearly vanishes there. Outside the layer, so it wins over the fields' own border utilities. */
 :is(
+    .dark,
     .call-screen-dark,
     .meeting-immersive
       :is(
@@ -2201,6 +2305,7 @@
 }
 
 :is(
+    .dark,
     .call-screen-dark,
     .meeting-immersive
       :is(
@@ -2213,16 +2318,6 @@
   )
   :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea):focus {
   border-color: rgb(var(--harbor-ink) / 0.4);
-}
-
-/* Chat parts written with plain white or a fixed gray follow the dark palette in full screen. Outside
-   the layer, so they win over the utilities. */
-.meeting-immersive .harbor-chat-panel :is(.bg-white, .bg-\[\#D1D7DB\]) {
-  background-color: rgb(var(--harbor-surface));
-}
-
-.meeting-immersive .harbor-chat-panel .bg-\[\#D1D7DB\] {
-  background-color: rgb(var(--harbor-line));
 }
 
 /* The phone invite sheet slides up from the bottom edge with the same ease as the call controls' panel, and

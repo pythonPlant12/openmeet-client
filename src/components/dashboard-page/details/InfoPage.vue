@@ -30,7 +30,7 @@ function focusPage(event: Event) {
     ><HarborDialogContent
       hide-close
       overlay-class="!z-[1040] bg-transparent"
-      class="harbor-info-page marketing-font !z-[1040] inset-0 flex h-[100dvh] max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 bg-white p-0 text-harbor-ink shadow-none outline-none sm:rounded-none"
+      class="harbor-info-page marketing-font !z-[1040] inset-0 flex h-[100dvh] max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 bg-harbor-surface p-0 text-harbor-ink shadow-none outline-none sm:rounded-none"
       @open-auto-focus="focusPage"
       @close-auto-focus="$event.preventDefault()"
     >
