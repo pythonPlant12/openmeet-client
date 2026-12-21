@@ -274,7 +274,7 @@ watch(messages, (nextMessages) => {
 });
 
 function loadMessageAttachment(path: string) {
-  void messageAttachmentCache.ensure([path]);
+  return messageAttachmentCache.ensure([path]);
 }
 
 // One batch, so the cache loads a few at a time: the server refuses Giphy requests past its limit at once.
