@@ -162,6 +162,9 @@ const {
   pinnedParticipantId,
   togglePin: handleTogglePin,
   setViewMode: handleSetViewMode,
+  isFullscreen,
+  toggleFullscreen: handleToggleFullscreen,
+  setFullscreen,
 } = useActiveCallLayout();
 const callFormFactor = useCallFormFactor();
 // Phones, and desktop windows narrower than the phone breakpoint, get the phone call chrome: a top bar and a
@@ -247,9 +250,12 @@ const participantName = ref<string>('');
 const initialDialogName = ref<string>('');
 const showNameInput = ref(true);
 
-// Chat state
+// Chat state. A call's chat is the conversation it started from (ChatPanel follows its unread count); a meeting
+// still uses the signaling chat.
 const isChatOpen = ref(false);
 const unreadCount = ref(0);
+const conversationUnreadCount = ref(0);
+const chatUnreadCount = computed(() => (isConversationCall.value ? conversationUnreadCount.value : unreadCount.value));
 const observedMessageCount = ref(0);
 const isTrackingLiveMessages = ref(false);
 
@@ -330,6 +336,12 @@ watch(isChatOpen, (isOpen) => {
   }
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: isOpen }));
 });
+
+// App skips message notifications for the conversation whose chat is open in the room.
+watch(
+  () => (isChatOpen.value ? conversationId.value : null),
+  (shown) => window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: shown })),
+);
 
 const hasJoined = computed(() => !!participantName.value && state.value !== 'idle');
 
@@ -629,6 +641,7 @@ onUnmounted(() => {
   window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-call-chrome', { detail: false }));
   cancelRingingCall();
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: false }));
+  window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: null }));
   // Guests have no workspace to collapse into, so for them leaving the screen still ends the call.
   if (!isAuthenticated.value) {
     screenShare.stop();
@@ -818,22 +831,26 @@ const handleToggleChat = () => {
 // Full screen works in grid and speaker view alike: only the media shows, on a near-black background. It stays
 // inside the page and never asks the browser for the display's full screen. The call controls (top bar, controls,
 // and full name tags) hide after 3 s without mouse movement on desktop in full screen, and on a swipe down on a
-// phone. Out of full screen on desktop they stay.
-const isFullscreen = ref(false);
+// phone. Out of full screen on desktop they stay. Full screen belongs to the active call's layout, so the call
+// screen comes back from the popout or the always-on-top window as it was left.
 const callControls = useCallControlsVisibility(computed(() => !usesPhoneChrome.value && isFullscreen.value));
 const showsControls = callControls.shown;
 
 // Full screen starts with only the media. On desktop moving the mouse brings the controls back; on a phone a swipe up
 // does, and a swipe down hides them again.
-watch(isFullscreen, (fullscreen) => {
-  if (fullscreen) callControls.hide();
-  else callControls.show();
-});
+watch(
+  isFullscreen,
+  (fullscreen) => {
+    if (fullscreen) callControls.hide();
+    else callControls.show();
+  },
+  { immediate: true },
+);
 
 // In the OpenMeet app, a full screen call on a phone in portrait covers the whole screen, around the notch too
 // (the home indicator area is always covered); the rest of the call stays below the status bar.
 const coversSystemBars = computed(() => isFullscreen.value && callFormFactor.value === 'phone-portrait');
-watch(coversSystemBars, (covers) => coverScreenTop('call', covers));
+watch(coversSystemBars, (covers) => coverScreenTop('call', covers), { immediate: true });
 
 function handleVideoSwipe(direction: 'up' | 'down') {
   if (!usesPhoneChrome.value || !isFullscreen.value) return;
@@ -896,10 +913,6 @@ async function flipCamera() {
   }
 }
 
-const handleToggleFullscreen = () => {
-  isFullscreen.value = !isFullscreen.value;
-};
-
 // The call screen draws its own bars on phones and on desktop alike, so the navbar steps aside while it shows.
 watch(
   hasJoined,
@@ -913,15 +926,17 @@ watch(hasJoined, (joined) => document.documentElement.classList.toggle('meeting-
   immediate: true,
 });
 
-watch(isFullscreen, (fullscreen) => {
-  window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: fullscreen }));
-});
+watch(
+  isFullscreen,
+  (fullscreen) => window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: fullscreen })),
+  { immediate: true },
+);
 
 // Escape first closes an open menu, chat, or dialog; only with none open does it leave full screen.
 function handleFullscreenKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isFullscreen.value || event.defaultPrevented) return;
   if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-  isFullscreen.value = false;
+  setFullscreen(false);
 }
 
 // A device switch swaps tracks without the browser's track events, so availability is read again.
@@ -1069,7 +1084,7 @@ const handleReconnect = () => {
           :meeting-id="meetingId"
           :invite-mode="inviteMode"
           :is-chat-open="isChatOpen"
-          :unread-count="unreadCount"
+          :unread-count="chatUnreadCount"
           @toggle-chat="handleToggleChat"
           @collapse="handleCollapse"
           @open-panel="phoneControls?.open()"
@@ -1088,7 +1103,7 @@ const handleReconnect = () => {
           :can-pop-out="canPopOut"
           :is-popped-out="popout.isOpen.value"
           :is-chat-open="isChatOpen"
-          :unread-count="unreadCount"
+          :unread-count="chatUnreadCount"
           @toggle-chat="handleToggleChat"
           @collapse="handleCollapse"
           @toggle-pop-out="handleTogglePopout"
@@ -1320,11 +1335,15 @@ const handleReconnect = () => {
       <!-- Chat Panel -->
       <ChatPanel
         v-model:open="isChatOpen"
+        :conversation-id="conversationId"
+        :access-token="accessToken"
+        :local-user-id="currentUser?.id ?? null"
         :room-id="sfuRoomId ?? meetingId"
         :messages="chatMessages"
         :local-participant-id="localParticipantId"
         @send="handleSendMessage"
         @react="handleChatReaction"
+        @unread-count="conversationUnreadCount = $event"
       />
     </div>
 

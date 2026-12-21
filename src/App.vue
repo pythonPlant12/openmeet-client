@@ -93,11 +93,14 @@ async function respondToRingingCall(accept: boolean) {
 }
 // The conversation open in the dashboard, reported by DashboardPage.
 let activeConversationId: string | null = null;
+// The conversation whose chat is open in the call screen.
+let roomChatConversationId: string | null = null;
 
 const systemAlerts = new SystemAlerts({
   translate: (key, values) => i18n.global.t(key, values ?? {}),
   isConversationOnScreen: (conversationId) =>
-    router.currentRoute.value.name === 'dashboard' && activeConversationId === conversationId,
+    (router.currentRoute.value.name === 'dashboard' && activeConversationId === conversationId) ||
+    (router.currentRoute.value.name === 'meeting' && roomChatConversationId === conversationId),
   canHandleActions: () => isAuthenticated.value,
   onAction: (action) => void handleNotificationAction(action),
   loadAvatar: (path) => socialApi.loadAvatar(authActor.snapshot.value.context.accessToken ?? '', path),
@@ -415,6 +418,10 @@ function handleActiveConversation(event: Event) {
   activeConversationId = (event as CustomEvent<string | null>).detail;
 }
 
+function handleRoomChatConversation(event: Event) {
+  roomChatConversationId = (event as CustomEvent<string | null>).detail;
+}
+
 function handleVisibilityChange() {
   if (document.visibilityState === 'visible') void systemAlerts.drainActions();
 }
@@ -494,6 +501,7 @@ onMounted(() => {
   void systemAlerts.start().then(() => systemAlerts.drainActions());
   document.addEventListener('visibilitychange', handleVisibilityChange);
   window.addEventListener('openmeet:active-conversation', handleActiveConversation);
+  window.addEventListener('openmeet:room-chat-conversation', handleRoomChatConversation);
   window.addEventListener('openmeet:session-expired', handleSessionExpired);
   window.addEventListener('openmeet:access-token-refreshed', handleAccessTokenRefreshed);
   window.addEventListener('openmeet:access-token-expired', handleAccessTokenExpired);
@@ -506,6 +514,7 @@ onUnmounted(() => {
   systemAlerts.stop();
   document.removeEventListener('visibilitychange', handleVisibilityChange);
   window.removeEventListener('openmeet:active-conversation', handleActiveConversation);
+  window.removeEventListener('openmeet:room-chat-conversation', handleRoomChatConversation);
   window.removeEventListener('openmeet:session-expired', handleSessionExpired);
   window.removeEventListener('openmeet:access-token-refreshed', handleAccessTokenRefreshed);
   window.removeEventListener('openmeet:access-token-expired', handleAccessTokenExpired);
