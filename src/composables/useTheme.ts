@@ -68,10 +68,12 @@ const state = reactive<{ theme: ThemeConfig; loaded: boolean }>({
   loaded: false,
 });
 
-function applyThemeToDocument(theme: ThemeConfig) {
-  const root = document.documentElement;
+const BRANDING_STYLE_ID = 'branding-theme';
 
-  // Apply colors
+// The brand's colours are light colours, so they apply only in the light appearance: the dark appearance keeps the
+// dark values under `.dark` in index.css (see useAppearance.ts). They go into a stylesheet instead of inline styles
+// on the document, because inline styles would win over the dark values.
+function applyThemeToDocument(theme: ThemeConfig) {
   const colorMap: Record<string, keyof ThemeColors> = {
     '--primary': 'primary',
     '--primary-foreground': 'primaryForeground',
@@ -94,23 +96,28 @@ function applyThemeToDocument(theme: ThemeConfig) {
     '--popover-foreground': 'cardForeground',
   };
 
-  for (const [cssVar, colorKey] of Object.entries(colorMap)) {
-    root.style.setProperty(cssVar, theme.colors[colorKey]);
-  }
-
-  // Apply radius
-  root.style.setProperty('--radius', theme.radius);
+  const lightColors = Object.entries(colorMap).map(([cssVar, colorKey]) => `${cssVar}: ${theme.colors[colorKey]};`);
 
   // Generate chart colors based on primary
   const primaryHsl = theme.colors.primary.split(' ');
   if (primaryHsl.length >= 3) {
     const hue = primaryHsl[0];
-    root.style.setProperty('--chart-1', theme.colors.primary);
-    root.style.setProperty('--chart-2', `${hue} 80% 50%`);
-    root.style.setProperty('--chart-3', `${hue} 70% 60%`);
-    root.style.setProperty('--chart-4', `${hue} 60% 70%`);
-    root.style.setProperty('--chart-5', `${hue} 50% 80%`);
+    lightColors.push(
+      `--chart-1: ${theme.colors.primary};`,
+      `--chart-2: ${hue} 80% 50%;`,
+      `--chart-3: ${hue} 70% 60%;`,
+      `--chart-4: ${hue} 60% 70%;`,
+      `--chart-5: ${hue} 50% 80%;`,
+    );
   }
+
+  let style = document.getElementById(BRANDING_STYLE_ID);
+  if (!style) {
+    style = document.createElement('style');
+    style.id = BRANDING_STYLE_ID;
+    document.head.append(style);
+  }
+  style.textContent = `:root { --radius: ${theme.radius}; }\n:root:not(.dark) { ${lightColors.join(' ')} }`;
 }
 
 export async function initializeTheme(): Promise<ThemeConfig> {

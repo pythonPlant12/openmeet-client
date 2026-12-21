@@ -64,8 +64,8 @@ let intersectionObserver: IntersectionObserver | undefined;
 const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 2);
 
 function render() {
-  // Full screen meetings mark the surface `data-tone="dark"`.
-  state.dark = rootRef.value?.dataset.tone === 'dark';
+  // Full screen meetings mark the surface `data-tone="dark"`; the dark appearance darkens every surface.
+  state.dark = rootRef.value?.dataset.tone === 'dark' || !!rootRef.value?.closest('.dark');
   if (glc) {
     renderLiquid(state, glc, pixelRatio());
   } else if (dropRef.value) {
@@ -308,7 +308,8 @@ onUnmounted(() => {
     0 6px 16px -6px rgb(17 27 33 / 0.3);
 }
 
-.liquid-surface[data-tone='dark'] .liquid-surface-drop {
+.liquid-surface[data-tone='dark'] .liquid-surface-drop,
+.dark .liquid-surface .liquid-surface-drop {
   background:
     radial-gradient(120% 140% at 30% 0%, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0) 55%), rgb(255 255 255 / 0.1);
   box-shadow:

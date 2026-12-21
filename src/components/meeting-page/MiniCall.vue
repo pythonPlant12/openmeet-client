@@ -16,6 +16,7 @@ import { computed, onBeforeUnmount, watch } from 'vue';
 import MiniCallView from '@/components/meeting-page/MiniCallView.vue';
 import { useCornerDrag } from '@/composables/useCornerDrag';
 import { type ResizeHandle, useTileResize } from '@/composables/useTileResize';
+import type { PoorConnection } from '@/lib/connection-warning';
 import type { MenuBounds } from '@/lib/menu-container';
 import { swallowNextClick } from '@/lib/swallow-next-click';
 import type { UserStatus } from '@/services/social-api';
@@ -46,6 +47,8 @@ defineProps<{
   isPresenting?: boolean;
   statuses?: Record<string, UserStatus>;
   avatarUrls?: Record<string, string>;
+  /** Set while the call's connection is poor; the mini call shows a warning dot. */
+  poorConnection?: PoorConnection | null;
 }>();
 const emit = defineEmits<{
   (e: 'expand'): void;
@@ -247,6 +250,8 @@ onBeforeUnmount(() => {
         :is-presenting="isPresenting"
         :statuses="statuses"
         :avatar-urls="avatarUrls"
+        :poor-connection="poorConnection"
+        warning-form="dot"
         @tap="onTap"
         @expand="emit('expand')"
         @pop-out="onControl(() => emit('pop-out'))"

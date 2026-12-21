@@ -82,8 +82,8 @@ const handleJoin = () => {
 <template>
   <Dialog :open="open" :modal="false">
     <DialogContent
-      overlay-class="pointer-events-none bg-white/55 backdrop-blur-[2px]"
-      class="marketing-font fixed left-1/2 top-[calc(50%+2.25rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[1.75rem] border-transparent bg-white p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.14)] sm:max-w-md"
+      overlay-class="pointer-events-none bg-harbor-surface/55 backdrop-blur-[2px]"
+      class="marketing-font fixed left-1/2 top-[calc(50%+2.25rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[1.75rem] border-transparent bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.14)] sm:max-w-md"
     >
       <DialogHeader>
         <DialogTitle class="flex items-center justify-center sm:justify-start gap-2">
@@ -108,7 +108,7 @@ const handleJoin = () => {
             autocomplete="off"
             maxlength="256"
             :placeholder="t('meeting.join.passwordPlaceholder')"
-            class="border-harbor-line bg-white text-harbor-ink placeholder:text-harbor-icon"
+            class="border-harbor-line bg-harbor-surface text-harbor-ink placeholder:text-harbor-icon"
             @keyup.enter="handleJoin"
           />
         </div>
@@ -128,7 +128,7 @@ const handleJoin = () => {
             v-model="participantName"
             type="text"
             :placeholder="t('meeting.join.namePlaceholder')"
-            class="border-harbor-line bg-white text-harbor-ink placeholder:text-harbor-icon"
+            class="border-harbor-line bg-harbor-surface text-harbor-ink placeholder:text-harbor-icon"
             maxlength="50"
             @keyup.enter="handleJoin"
             @input="error = ''"

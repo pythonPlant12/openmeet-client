@@ -45,7 +45,11 @@ export interface ContactProfile {
   isOnline: boolean;
   /** `none` means not friends: only public fields are filled in. */
   relationship: 'owner' | 'friend' | 'none';
+  /** The viewer's friendship with this person, including pending requests. Always `none` on the viewer's own profile. */
+  friendship: Friendship;
 }
+
+export type Friendship = 'none' | 'requestSent' | 'requestReceived' | 'friends';
 
 export interface UpdateCurrentUserProfileRequest {
   name: string;
@@ -223,6 +227,8 @@ export interface Conversation {
   messageCount: number;
   unreadCount: number;
   markedUnread: boolean;
+  /** When the current user pinned the conversation, or null when they have not. Only they see it. */
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** The conversation's live call, which any member can join, with the users connected to it. */
@@ -571,6 +577,11 @@ export const socialApi = {
 
   getUserProfile(accessToken: string, userId: string) {
     return request<ContactProfile>(`/users/${userId}/profile`, accessToken);
+  },
+
+  /** Rejects with a 404 `SocialApiError` when no one has this nickname. */
+  getUserProfileByNickname(accessToken: string, nickname: string) {
+    return request<ContactProfile>(`/users/by-nickname/${encodeURIComponent(nickname)}/profile`, accessToken);
   },
 
   updateCurrentUserProfile(accessToken: string, profile: UpdateCurrentUserProfileRequest) {
@@ -973,6 +984,15 @@ export const socialApi = {
 
   markConversationUnread(accessToken: string, conversationId: string) {
     return request<void>(`/conversations/${conversationId}/unread`, accessToken, { method: 'POST' });
+  },
+
+  /** Pins the conversation for the current user. Fails with 409 at the pin limit. */
+  pinConversation(accessToken: string, conversationId: string) {
+    return request<void>(`/conversations/${conversationId}/pin`, accessToken, { method: 'POST' });
+  },
+
+  unpinConversation(accessToken: string, conversationId: string) {
+    return request<void>(`/conversations/${conversationId}/unpin`, accessToken, { method: 'POST' });
   },
 
   createConversationMessage(accessToken: string, conversationId: string, content: string, replyToSequence?: number) {

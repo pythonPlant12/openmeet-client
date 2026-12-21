@@ -162,8 +162,8 @@ function createTestRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'landing', component: { template: '<div />' }, meta: { showMarketingNav: true } },
-      { path: '/dashboard', name: 'dashboard', component: { template: '<div />' } },
-      { path: '/account', name: 'account', component: { template: '<div />' } },
+      { path: '/dashboard', name: 'dashboard', component: { template: '<div />' }, meta: { workspace: true } },
+      { path: '/account/me', name: 'account', component: { template: '<div />' } },
       { path: '/login', name: 'login', component: { template: '<div />' } },
       { path: '/technologies', component: { template: '<div />' }, meta: { showMarketingNav: true } },
       { path: '/room/:id', name: 'meeting', component: { template: '<div />' } },
@@ -187,6 +187,8 @@ async function mountNavbar(path = '/') {
         DropdownMenu: { template: '<div><slot /></div>' },
         DropdownMenuContent: { template: '<div v-bind="$attrs"><slot /></div>' },
         DropdownMenuItem: { template: '<div @click="$emit(\'select\', $event)"><slot /></div>' },
+        DropdownMenuRadioGroup: { template: '<div role="group"><slot /></div>' },
+        DropdownMenuRadioItem: { template: '<div v-bind="$attrs"><slot /></div>' },
         DropdownMenuSeparator: { template: '<div />' },
         DropdownMenuSub: { template: '<div><slot /></div>' },
         DropdownMenuSubContent: { template: '<div v-bind="$attrs"><slot /></div>' },
@@ -631,7 +633,7 @@ describe('TheNavbar', () => {
 
     await wrapper.get('[data-mobile-account-card] > button[aria-label="nav.accountInformation"]').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/account');
+    expect(router.currentRoute.value.path).toBe('/account/me');
   });
 
   it('shows the nickname inside the desktop account item', async () => {

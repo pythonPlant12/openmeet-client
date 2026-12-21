@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useElementSize, useEventListener, useIntervalFn } from '@vueuse/core';
-import { AlertTriangle, ChevronDown } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -13,13 +12,13 @@ import CallPhoneControls from '@/components/meeting-page/CallPhoneControls.vue';
 import CallPhoneTopBar from '@/components/meeting-page/CallPhoneTopBar.vue';
 import ChatPanel from '@/components/meeting-page/ChatPanel.vue';
 import ConnectionErrorDialog from '@/components/meeting-page/ConnectionErrorDialog.vue';
+import ConnectionQualityWarning from '@/components/meeting-page/ConnectionQualityWarning.vue';
 import MeetingCameraPreview from '@/components/meeting-page/MeetingCameraPreview.vue';
 import MeetingControls from '@/components/meeting-page/MeetingControls.vue';
 import MeetingEntryDialog, { type EntrySettings } from '@/components/meeting-page/MeetingEntryDialog.vue';
 import MeetingInviteDialog from '@/components/meeting-page/MeetingInviteDialog.vue';
 import MeetingPermissionSheet from '@/components/meeting-page/MeetingPermissionSheet.vue';
 import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
-import { Expand } from '@/components/ui/expand';
 import { LoadingRipple } from '@/components/ui/loading';
 import { toast } from '@/components/ui/toast';
 import { useActiveSpeaker } from '@/composables/useActiveSpeaker';
@@ -30,6 +29,7 @@ import { useCallFormFactor } from '@/composables/useCallFormFactor';
 import { useActiveCallLayout } from '@/composables/useCallLayoutState';
 import { useCallPopout } from '@/composables/useCallPopout';
 import { useConnectionHaptics } from '@/composables/useConnectionHaptics';
+import { useConnectionWarning } from '@/composables/useConnectionWarning';
 import { useFullscreenLock } from '@/composables/useFullscreenLock';
 import { useMeetingMediaSettings } from '@/composables/useMeetingMediaSettings';
 import { useScreenShare } from '@/composables/useScreenShare';
@@ -79,9 +79,6 @@ const {
   expand,
   connectionState,
   iceConnectionState,
-  connectionQuality,
-  connectionQualityReason,
-  packetLossRatio,
   isReconnecting,
   state,
   error: webrtcError,
@@ -122,16 +119,9 @@ const meetingParticipants = computed<Participant[]>(() => {
 const participantCount = computed(
   () => participantsArray.value.filter((participant) => !participant.screenShareOf).length,
 );
-// One banner at a time: joining, then reconnecting, then a poor-quality warning.
-const connectionBanner = computed<'joining' | 'reconnecting' | null>(() => {
-  if (state.value === 'joiningRoom') return 'joining';
-  if (isReconnecting.value && state.value === 'inCall') return 'reconnecting';
-  return null;
-});
-const hasPoorConnection = computed(
-  () => connectionQuality.value === 'poor' && state.value === 'inCall' && !connectionBanner.value,
-);
-const packetLossPercent = computed(() => Math.round((packetLossRatio.value || 0) * 100));
+// One banner at a time: joining, then reconnecting, then a poor-quality warning. They show in the full screen view
+// too, and stay while its controls are hidden.
+const { connectionBanner, poorConnection } = useConnectionWarning();
 const statusKeys: Record<string, string> = {
   idle: 'meeting.status.idle',
   initializingMedia: 'meeting.status.initializingMedia',
@@ -162,6 +152,9 @@ const {
   pinnedParticipantId,
   togglePin: handleTogglePin,
   setViewMode: handleSetViewMode,
+  isFullscreen,
+  toggleFullscreen: handleToggleFullscreen,
+  setFullscreen,
 } = useActiveCallLayout();
 const callFormFactor = useCallFormFactor();
 // Phones, and desktop windows narrower than the phone breakpoint, get the phone call chrome: a top bar and a
@@ -235,7 +228,6 @@ const videoWarning = computed(() => !!videoIssue.value && !videoAvailable.value)
 const permissionSheetKind = ref<'audio' | 'video' | null>(null);
 const isPermissionSheetOpen = ref(false);
 const showConnectionStatus = ref(false);
-const showConnectionQualityDetails = ref(false);
 const shouldJoinRoom = ref(false);
 const pendingRoomId = ref<string | null>(null);
 const sfuRoomId = ref<string | null>(null);
@@ -247,9 +239,12 @@ const participantName = ref<string>('');
 const initialDialogName = ref<string>('');
 const showNameInput = ref(true);
 
-// Chat state
+// Chat state. A call's chat is the conversation it started from (ChatPanel follows its unread count); a meeting
+// still uses the signaling chat.
 const isChatOpen = ref(false);
 const unreadCount = ref(0);
+const conversationUnreadCount = ref(0);
+const chatUnreadCount = computed(() => (isConversationCall.value ? conversationUnreadCount.value : unreadCount.value));
 const observedMessageCount = ref(0);
 const isTrackingLiveMessages = ref(false);
 
@@ -330,6 +325,12 @@ watch(isChatOpen, (isOpen) => {
   }
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: isOpen }));
 });
+
+// App skips message notifications for the conversation whose chat is open in the room.
+watch(
+  () => (isChatOpen.value ? conversationId.value : null),
+  (shown) => window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: shown })),
+);
 
 const hasJoined = computed(() => !!participantName.value && state.value !== 'idle');
 
@@ -500,12 +501,6 @@ watch(connectionState, (newState) => {
   }
 });
 
-watch(connectionQuality, (newQuality) => {
-  if (newQuality === 'good') {
-    showConnectionQualityDetails.value = false;
-  }
-});
-
 let hasInitializedMeeting = false;
 
 // The route shows the call that is already active: the call screen expands over it without re-joining.
@@ -629,6 +624,7 @@ onUnmounted(() => {
   window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-call-chrome', { detail: false }));
   cancelRingingCall();
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: false }));
+  window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: null }));
   // Guests have no workspace to collapse into, so for them leaving the screen still ends the call.
   if (!isAuthenticated.value) {
     screenShare.stop();
@@ -818,22 +814,26 @@ const handleToggleChat = () => {
 // Full screen works in grid and speaker view alike: only the media shows, on a near-black background. It stays
 // inside the page and never asks the browser for the display's full screen. The call controls (top bar, controls,
 // and full name tags) hide after 3 s without mouse movement on desktop in full screen, and on a swipe down on a
-// phone. Out of full screen on desktop they stay.
-const isFullscreen = ref(false);
+// phone. Out of full screen on desktop they stay. Full screen belongs to the active call's layout, so the call
+// screen comes back from the popout or the always-on-top window as it was left.
 const callControls = useCallControlsVisibility(computed(() => !usesPhoneChrome.value && isFullscreen.value));
 const showsControls = callControls.shown;
 
 // Full screen starts with only the media. On desktop moving the mouse brings the controls back; on a phone a swipe up
 // does, and a swipe down hides them again.
-watch(isFullscreen, (fullscreen) => {
-  if (fullscreen) callControls.hide();
-  else callControls.show();
-});
+watch(
+  isFullscreen,
+  (fullscreen) => {
+    if (fullscreen) callControls.hide();
+    else callControls.show();
+  },
+  { immediate: true },
+);
 
 // In the OpenMeet app, a full screen call on a phone in portrait covers the whole screen, around the notch too
 // (the home indicator area is always covered); the rest of the call stays below the status bar.
 const coversSystemBars = computed(() => isFullscreen.value && callFormFactor.value === 'phone-portrait');
-watch(coversSystemBars, (covers) => coverScreenTop('call', covers));
+watch(coversSystemBars, (covers) => coverScreenTop('call', covers), { immediate: true });
 
 function handleVideoSwipe(direction: 'up' | 'down') {
   if (!usesPhoneChrome.value || !isFullscreen.value) return;
@@ -896,10 +896,6 @@ async function flipCamera() {
   }
 }
 
-const handleToggleFullscreen = () => {
-  isFullscreen.value = !isFullscreen.value;
-};
-
 // The call screen draws its own bars on phones and on desktop alike, so the navbar steps aside while it shows.
 watch(
   hasJoined,
@@ -913,15 +909,17 @@ watch(hasJoined, (joined) => document.documentElement.classList.toggle('meeting-
   immediate: true,
 });
 
-watch(isFullscreen, (fullscreen) => {
-  window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: fullscreen }));
-});
+watch(
+  isFullscreen,
+  (fullscreen) => window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: fullscreen })),
+  { immediate: true },
+);
 
 // Escape first closes an open menu, chat, or dialog; only with none open does it leave full screen.
 function handleFullscreenKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isFullscreen.value || event.defaultPrevented) return;
   if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-  isFullscreen.value = false;
+  setFullscreen(false);
 }
 
 // A device switch swaps tracks without the browser's track events, so availability is read again.
@@ -1069,7 +1067,7 @@ const handleReconnect = () => {
           :meeting-id="meetingId"
           :invite-mode="inviteMode"
           :is-chat-open="isChatOpen"
-          :unread-count="unreadCount"
+          :unread-count="chatUnreadCount"
           @toggle-chat="handleToggleChat"
           @collapse="handleCollapse"
           @open-panel="phoneControls?.open()"
@@ -1088,7 +1086,7 @@ const handleReconnect = () => {
           :can-pop-out="canPopOut"
           :is-popped-out="popout.isOpen.value"
           :is-chat-open="isChatOpen"
-          :unread-count="unreadCount"
+          :unread-count="chatUnreadCount"
           @toggle-chat="handleToggleChat"
           @collapse="handleCollapse"
           @toggle-pop-out="handleTogglePopout"
@@ -1097,11 +1095,7 @@ const handleReconnect = () => {
 
       <!-- Motion animates `transform`, which would replace a translate-based centering, so a full-width row centers it.
            Phones place it below the top bar. -->
-      <div
-        v-if="!isFullscreen"
-        class="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4"
-        :class="belowTopRowClass"
-      >
+      <div class="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" :class="belowTopRowClass">
         <AnimatePresence>
           <motion.div
             v-if="connectionBanner"
@@ -1129,40 +1123,14 @@ const handleReconnect = () => {
         </AnimatePresence>
       </div>
 
-      <button
-        v-if="hasPoorConnection && !isFullscreen"
-        type="button"
+      <ConnectionQualityWarning
+        v-if="poorConnection"
+        form="full"
+        :reason="poorConnection.reason"
+        :packet-loss-percent="poorConnection.packetLossPercent"
         :class="belowTopRowClass"
-        class="fixed left-1/2 z-50 w-[calc(100%-3.5rem)] max-w-md -translate-x-1/2 rounded-xl border border-harbor-danger/25 bg-harbor-danger-soft px-4 py-3 text-left text-sm text-harbor-danger-strong shadow-lg"
-        data-testid="connection-quality-warning"
-        @click="showConnectionQualityDetails = !showConnectionQualityDetails"
-      >
-        <div class="flex items-center gap-3">
-          <span class="rounded-full bg-white/75 p-1.5 text-harbor-danger">
-            <AlertTriangle class="h-4 w-4" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <span class="font-semibold text-harbor-danger-strong">{{ t('meeting.poorConnection') }}</span>
-              <span class="rounded-full bg-harbor-danger px-2 py-0.5 text-xs font-medium text-white">
-                {{ t('meeting.warning') }}
-              </span>
-            </div>
-            <Expand :open="showConnectionQualityDetails">
-              <p class="mt-1 text-xs text-harbor-danger-strong">
-                {{ connectionQualityReason || t('meeting.mediaWarning') }}
-                <span v-if="packetLossPercent > 0">
-                  {{ t('meeting.packetLoss', { percent: packetLossPercent }) }}
-                </span>
-              </p>
-            </Expand>
-          </div>
-          <ChevronDown
-            class="h-4 w-4 shrink-0 text-harbor-danger-strong transition-transform"
-            :class="{ 'rotate-180': showConnectionQualityDetails }"
-          />
-        </div>
-      </button>
+        class="fixed left-1/2 z-50 w-[calc(100%-3.5rem)] max-w-md -translate-x-1/2"
+      />
 
       <!-- Debug Info Panel -->
       <div
@@ -1320,11 +1288,15 @@ const handleReconnect = () => {
       <!-- Chat Panel -->
       <ChatPanel
         v-model:open="isChatOpen"
+        :conversation-id="conversationId"
+        :access-token="accessToken"
+        :local-user-id="currentUser?.id ?? null"
         :room-id="sfuRoomId ?? meetingId"
         :messages="chatMessages"
         :local-participant-id="localParticipantId"
         @send="handleSendMessage"
         @react="handleChatReaction"
+        @unread-count="conversationUnreadCount = $event"
       />
     </div>
 

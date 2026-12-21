@@ -16,8 +16,8 @@ const isNative = canOpenSystemSettings();
   <Sheet v-model:open="open">
     <SheetContent
       side="bottom"
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
-      class="marketing-font rounded-t-[1.5rem] border-0 bg-white pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-harbor-ink shadow-harbor-float sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:rounded-[1.5rem]"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
+      class="marketing-font rounded-t-[1.5rem] border-0 bg-harbor-surface pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-harbor-ink shadow-harbor-float sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:rounded-[1.5rem]"
       data-permission-sheet
     >
       <SheetHeader class="pr-10">

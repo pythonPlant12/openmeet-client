@@ -1,10 +1,30 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import ChatPanel from '@/components/meeting-page/ChatPanel.vue';
+import { type Conversation, type ConversationMessage, socialApi } from '@/services/social-api';
 import type { ChatMessage } from '@/xstate/machines/webrtc/types';
+
+vi.mock('@/services/haptics', () => ({ playHaptic: vi.fn() }));
+vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }));
+vi.mock('@/services/social-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/social-api')>();
+  return {
+    ...actual,
+    socialApi: {
+      ...actual.socialApi,
+      listConversations: vi.fn(),
+      listConversationMessages: vi.fn(),
+      createConversationMessage: vi.fn(),
+      createConversationMessageWithAttachments: vi.fn(),
+      toggleMessageReaction: vi.fn(),
+      searchGifs: vi.fn().mockResolvedValue([]),
+      loadConversationAttachment: vi.fn(),
+    },
+  };
+});
 
 enableAutoUnmount(afterEach);
 
@@ -113,5 +133,222 @@ describe('ChatPanel on a phone', () => {
     await wrapper.setProps({ open: true });
 
     expect(wrapper.get('[data-chat-size]').attributes('data-chat-size')).toBe('half');
+  });
+});
+
+const api = vi.mocked(socialApi);
+
+function conversation(overrides: Partial<Conversation> = {}): Conversation {
+  return {
+    id: 'team',
+    kind: 'group',
+    title: 'Team',
+    accessPolicy: 'open',
+    groupCode: 'team',
+    avatarUrl: null,
+    role: 'member',
+    otherUserId: null,
+    messageCount: 2,
+    unreadCount: 0,
+    markedUnread: false,
+    createdAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+    liveCall: null,
+    pinnedAt: null,
+    ...overrides,
+  };
+}
+
+function message(sequence: number, senderId: string, content: string): ConversationMessage {
+  return {
+    sequence,
+    conversationId: 'team',
+    senderId,
+    senderName: senderId === 'me' ? 'Me' : 'Bob',
+    content,
+    createdAt: `2026-12-01T10:0${sequence}:00Z`,
+    reactions: [],
+    attachments: [],
+  };
+}
+
+function page(messages: ConversationMessage[], nextBefore: number | null = null) {
+  // The API lists newest first.
+  return { messages: messages.slice().reverse(), nextBefore, firstUnreadSequence: null };
+}
+
+function mountCallPanel(open = true) {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: passthrough }] });
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false });
+  return mount(ChatPanel, {
+    props: { open, conversationId: 'team', accessToken: 'token', localUserId: 'me' },
+    global: {
+      plugins: [router, i18n],
+      stubs: {
+        Sheet: passthrough,
+        SheetContent: passthrough,
+        SheetHeader: passthrough,
+        SheetTitle: passthrough,
+        SheetDescription: passthrough,
+      },
+    },
+  });
+}
+
+type CallPanel = ReturnType<typeof mountCallPanel>;
+const lastBubble = (wrapper: CallPanel) => wrapper.findAll('[data-message-bubble]').slice(-1)[0]!;
+const lastUnreadCount = (wrapper: CallPanel) => wrapper.emitted('unread-count')!.slice(-1)[0];
+
+describe('ChatPanel in a call', () => {
+  beforeEach(() => {
+    // jsdom does not scroll; the thread scrolls to the newest message after each load.
+    Element.prototype.scrollTo = vi.fn();
+    URL.createObjectURL = vi.fn(() => 'blob:attachment');
+    URL.revokeObjectURL = vi.fn();
+    api.loadConversationAttachment.mockResolvedValue(new Blob(['photo']));
+    api.listConversations.mockResolvedValue([conversation()]);
+    api.listConversationMessages.mockResolvedValue(page([message(1, 'bob', 'Before the call')]));
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows the conversation's earlier messages", async () => {
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    expect(api.listConversationMessages).toHaveBeenCalledWith('token', 'team', undefined, 50);
+    expect(wrapper.findAll('[data-message-bubble]').map((bubble) => bubble.text())).toEqual([
+      expect.stringContaining('Before the call'),
+    ]);
+  });
+
+  it('loads older messages when the reader scrolls to the top', async () => {
+    api.listConversationMessages
+      .mockResolvedValueOnce(page([message(2, 'bob', 'Latest')], 2))
+      .mockResolvedValueOnce(page([message(1, 'bob', 'Oldest')]));
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    wrapper.findComponent({ name: 'ChatThread' }).vm.$emit('scroll-top');
+    await flushPromises();
+
+    expect(api.listConversationMessages).toHaveBeenLastCalledWith('token', 'team', 2, 50);
+    expect(wrapper.findAll('[data-message-bubble]').map((bubble) => bubble.text())).toEqual([
+      expect.stringContaining('Oldest'),
+      expect.stringContaining('Latest'),
+    ]);
+  });
+
+  it('sends a message to the conversation and shows it', async () => {
+    api.createConversationMessage.mockResolvedValue(message(2, 'me', 'Hello from the call'));
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    await wrapper.get('textarea').setValue('Hello from the call');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(api.createConversationMessage).toHaveBeenCalledWith('token', 'team', 'Hello from the call', undefined);
+    expect(lastBubble(wrapper).text()).toContain('Hello from the call');
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('sends attachments to the conversation', async () => {
+    const photo = new File(['photo'], 'photo.png', { type: 'image/png' });
+    api.createConversationMessageWithAttachments.mockResolvedValue({
+      ...message(2, 'me', ''),
+      attachments: [{ id: 'a1', fileName: 'photo.png', contentType: 'image/png', byteSize: 5, url: '/attachments/a1' }],
+    });
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    const thread = wrapper.findComponent({ name: 'ChatThread' });
+    thread.vm.$emit('update:attachments', [photo]);
+    await flushPromises();
+    thread.vm.$emit('send');
+    await flushPromises();
+
+    expect(api.createConversationMessageWithAttachments).toHaveBeenCalledWith(
+      'token',
+      'team',
+      '',
+      [photo],
+      undefined,
+      expect.any(Function),
+    );
+    expect(wrapper.findAll('[data-message-bubble]')).toHaveLength(2);
+  });
+
+  it('replies with the quoted message', async () => {
+    api.createConversationMessage.mockResolvedValue(message(2, 'me', 'Sure'));
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    await wrapper.findAllComponents({ name: 'ChatMessage' })[0]!.vm.$emit('reply');
+    await wrapper.get('textarea').setValue('Sure');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(api.createConversationMessage).toHaveBeenCalledWith('token', 'team', 'Sure', 1);
+  });
+
+  it('reacts to a message in the conversation', async () => {
+    api.listConversationMessages.mockResolvedValue(
+      page([{ ...message(1, 'bob', 'Nice'), reactions: [{ emoji: '👍', count: 1, reactedByMe: false }] }]),
+    );
+    api.toggleMessageReaction.mockResolvedValue([{ emoji: '👍', count: 2, reactedByMe: true }]);
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    await wrapper.get('[data-reaction-chip]').trigger('click');
+    await flushPromises();
+
+    expect(api.toggleMessageReaction).toHaveBeenCalledWith('token', 'team', 1, '👍');
+    expect(wrapper.get('[data-reaction-chip]').text()).toContain('2');
+  });
+
+  it('offers chat commands, including /giphy', async () => {
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    await wrapper.get('textarea').setValue('/gi');
+    expect(wrapper.find('[data-chat-command-menu]').exists()).toBe(true);
+    await wrapper.get('textarea').setValue('/giphy wave');
+    expect(wrapper.find('[data-gif-picker]').exists()).toBe(true);
+  });
+
+  it('shows messages that arrive while it is open', async () => {
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    api.listConversationMessages.mockResolvedValue(
+      page([message(1, 'bob', 'Before the call'), message(2, 'bob', 'During the call')]),
+    );
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+
+    expect(lastBubble(wrapper).text()).toContain('During the call');
+  });
+
+  it('reports the unread count while closed without reading the messages, and clears it when opened', async () => {
+    api.listConversations.mockResolvedValue([conversation({ unreadCount: 2 })]);
+    const wrapper = mountCallPanel(false);
+    await flushPromises();
+
+    expect(lastUnreadCount(wrapper)).toEqual([2]);
+    expect(api.listConversationMessages).not.toHaveBeenCalled();
+
+    api.listConversations.mockResolvedValue([conversation({ unreadCount: 3 })]);
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+    expect(lastUnreadCount(wrapper)).toEqual([3]);
+    expect(api.listConversationMessages).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    expect(lastUnreadCount(wrapper)).toEqual([0]);
+    expect(api.listConversationMessages).toHaveBeenCalled();
   });
 });

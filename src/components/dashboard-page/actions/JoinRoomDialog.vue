@@ -43,7 +43,7 @@ function handleJoin() {
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)"
     ><HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font w-[calc(100%-2rem)] max-w-md rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
       ><DialogHeader
         ><DialogTitle>{{ t('common.joinMeeting') }}</DialogTitle
@@ -60,7 +60,7 @@ function handleJoin() {
             :placeholder="t('landing.roomPlaceholder')"
             :aria-invalid="!!error"
             :aria-describedby="error ? 'join-room-error' : undefined"
-            class="h-11 rounded-xl border-harbor-line bg-white focus-visible:ring-0"
+            class="h-11 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0"
             @input="error = ''"
           />
         </div>

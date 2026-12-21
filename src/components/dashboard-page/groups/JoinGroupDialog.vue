@@ -39,7 +39,7 @@ const emit = defineEmits<{
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)"
     ><HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font w-[calc(100%-2rem)] max-w-md rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
       ><DialogHeader
         ><DialogTitle>Join group</DialogTitle
@@ -61,7 +61,7 @@ const emit = defineEmits<{
               autocomplete="off"
               placeholder="2aIFX0J6L4w7Y9KzQp8VrN"
               :disabled="joining"
-              class="h-11 min-w-0 rounded-xl border-harbor-line bg-white focus-visible:ring-0"
+              class="h-11 min-w-0 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0"
               @update:model-value="
                 emit('update:code', $event);
                 emit('invalidate-preview');
@@ -69,7 +69,7 @@ const emit = defineEmits<{
             /><Button
               type="button"
               variant="outline"
-              class="rounded-xl border-harbor-line bg-white text-harbor-ink-soft hover:bg-harbor-hover"
+              class="rounded-xl border-harbor-line bg-harbor-surface text-harbor-ink-soft hover:bg-harbor-hover"
               :disabled="!code.trim() || previewing || joining"
               @click="emit('preview')"
               ><LoadingRipple v-if="previewing" size="sm" />{{ previewing ? 'Checking' : 'Preview' }}</Button
@@ -90,9 +90,9 @@ const emit = defineEmits<{
             :animate="{ opacity: 1, height: 'auto' }"
             :exit="prefersReducedMotion ? undefined : { opacity: 0, height: 0 }"
             class="overflow-hidden"
-            ><div class="rounded-2xl border border-harbor-line bg-white p-4">
+            ><div class="rounded-2xl border border-harbor-line bg-harbor-surface p-4">
               <div class="flex items-center gap-3">
-                <span class="flex size-11 items-center justify-center rounded-[28%] bg-harbor-ink text-white"
+                <span class="flex size-11 items-center justify-center rounded-[28%] bg-harbor-shade text-white"
                   ><UsersRound class="size-5"
                 /></span>
                 <div class="min-w-0 flex-1">
@@ -111,7 +111,7 @@ const emit = defineEmits<{
                 autocomplete="current-password"
                 placeholder="Group password"
                 :disabled="joining"
-                class="h-11 rounded-xl border-harbor-line bg-white focus-visible:ring-0"
+                class="h-11 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0"
                 @update:model-value="emit('update:password', $event)"
               /></div></motion.section></AnimatePresence
         ><DialogFooter
