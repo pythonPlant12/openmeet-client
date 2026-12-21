@@ -163,7 +163,7 @@ describe('WebRTCServiceSFU camera', () => {
   it('publishes the camera as three simulcast layers', async () => {
     await startCall();
 
-    expect(peerConnection.videoLayers).toEqual([['q', 'h', 'f']]);
+    expect(peerConnection.videoLayers).toEqual([['f', 'h', 'q']]);
     expect(videoSender().track).toBe(camera);
   });
 
@@ -174,7 +174,7 @@ describe('WebRTCServiceSFU camera', () => {
 
     service.createPeerConnection();
 
-    expect(peerConnection.videoLayers).toEqual([['h', 'f']]);
+    expect(peerConnection.videoLayers).toEqual([['f', 'h']]);
     expect(peerConnection.senders[0]!.track).toBe(screen);
   });
 
@@ -187,7 +187,7 @@ describe('WebRTCServiceSFU camera', () => {
     await service.setCameraEnabled(true);
 
     expect(peerConnection.transceiverKinds).toEqual(['video']);
-    expect(peerConnection.videoLayers).toEqual([['q', 'h', 'f']]);
+    expect(peerConnection.videoLayers).toEqual([['f', 'h', 'q']]);
     expect(videoSender().track).toBe(service.getLocalStream()!.getVideoTracks()[0]);
   });
 

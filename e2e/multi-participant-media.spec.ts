@@ -213,7 +213,17 @@ test.describe('multi-participant media', () => {
   test('publishes the camera as simulcast layers and forwards the top layer', async ({ browser, baseURL }) => {
     test.setTimeout(180_000);
 
-    const session = await joinParticipants(browser, baseURL!, twoParticipantCount, 'simulcast-camera-e2e');
+    // A 720p camera: Chrome's fake camera captures at most 640x480, for which Chrome sends only two layers.
+    const session = await joinParticipants(
+      browser,
+      baseURL!,
+      twoParticipantCount,
+      'simulcast-camera-e2e',
+      'stun+turn',
+      {
+        initScript: useHdCanvasCamera,
+      },
+    );
 
     try {
       await waitForParticipantCount(session.pages, twoParticipantCount);
@@ -908,6 +918,33 @@ async function forceConnectionState(page: Page, state: RTCPeerConnectionState) {
     pc.onconnectionstatechange?.(new Event('connectionstatechange'));
     pc.dispatchEvent(new Event('connectionstatechange'));
   }, state);
+}
+
+/** Replaces each captured camera with an animated 1280x720 canvas; the microphone stays the fake one. */
+function useHdCanvasCamera() {
+  const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (constraints) => {
+    const stream = await getUserMedia(constraints);
+    if (!constraints?.video) return stream;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const context = canvas.getContext('2d')!;
+    let frame = 0;
+    setInterval(() => {
+      frame += 1;
+      context.fillStyle = `hsl(${frame % 360} 70% 50%)`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = 'white';
+      context.fillRect((frame * 8) % canvas.width, 300, 120, 120);
+    }, 33);
+    for (const track of stream.getVideoTracks()) {
+      track.stop();
+      stream.removeTrack(track);
+    }
+    stream.addTrack(canvas.captureStream(30).getVideoTracks()[0]!);
+    return stream;
+  };
 }
 
 /**

@@ -40,16 +40,17 @@ interface SimulcastLayer {
 }
 
 // Each video is published as several simulcast layers so the SFU can forward each viewer a different one
-// (ADR 0003). Lowest first, the order browsers expect. The SFU reads the same RIDs.
+// (ADR 0003). The SFU reads the same RIDs. Highest first: Chrome sends fewer layers for a small capture (two below
+// about 960x540) and keeps the first ones, so this order drops the quarter layer instead of the full one.
 const SIMULCAST_LAYERS: Record<VideoSource, SimulcastLayer[]> = {
   camera: [
-    { rid: 'q', scaleDown: 4, bitrateShare: 0.1 },
-    { rid: 'h', scaleDown: 2, bitrateShare: 0.3 },
     { rid: 'f', scaleDown: 1, bitrateShare: 1 },
+    { rid: 'h', scaleDown: 2, bitrateShare: 0.3 },
+    { rid: 'q', scaleDown: 4, bitrateShare: 0.1 },
   ],
   screen: [
-    { rid: 'h', scaleDown: 2, bitrateShare: 0.3 },
     { rid: 'f', scaleDown: 1, bitrateShare: 1 },
+    { rid: 'h', scaleDown: 2, bitrateShare: 0.3 },
   ],
 };
 const SINGLE_LAYER: SimulcastLayer = { rid: '', scaleDown: 1, bitrateShare: 1 };
@@ -61,6 +62,12 @@ export function simulcastEncodings(source: VideoSource): RTCRtpEncodingParameter
 
 function simulcastLayer(rid: string | undefined) {
   return [...SIMULCAST_LAYERS.camera, ...SIMULCAST_LAYERS.screen].find((layer) => layer.rid === rid) ?? SINGLE_LAYER;
+}
+
+/** What a sender's layers send together, relative to its top layer. */
+function layersShare(sender: RTCRtpSender) {
+  const encodings = sender.getParameters().encodings ?? [];
+  return encodings.length ? encodings.reduce((sum, encoding) => sum + simulcastLayer(encoding.rid).bitrateShare, 0) : 1;
 }
 
 export const AUTO_START_INDEX = 2;
@@ -130,13 +137,17 @@ export interface AutoQualityState {
   lastDowngradeAt: number;
 }
 
-/** One auto-mode decision. Pure, so the rules are testable without WebRTC. */
+/**
+ * One auto-mode decision. Pure, so the rules are testable without WebRTC. `layersShare` is what all simulcast layers
+ * send together, relative to the top layer.
+ */
 export function nextAutoState(
   state: AutoQualityState,
   sample: QualitySample,
   levels: VideoLevel[],
   maxIndex: number,
   now: number,
+  layersShare = 1,
 ): AutoQualityState {
   const index = Math.min(state.index, maxIndex);
   // Bandwidth or CPU limits on the encoder, loss the SFU reports, or a slow round trip all mean the
@@ -159,7 +170,8 @@ export function nextAutoState(
     return { ...state, index, goodSamples: 0, badSamples: 0 };
   }
   // A bandwidth estimate with clear headroom rises quickly; without one the rise waits longer.
-  const hasHeadroom = sample.availableBitrate !== null && sample.availableBitrate >= next.maxBitrate * 1.3;
+  const hasHeadroom =
+    sample.availableBitrate !== null && sample.availableBitrate >= next.maxBitrate * layersShare * 1.3;
   const goodSamples = state.goodSamples + 1;
   if (goodSamples >= (hasHeadroom ? QUICK_UPGRADE_SAMPLES : SLOW_UPGRADE_SAMPLES)) {
     return { ...state, index: index + 1, goodSamples: 0, badSamples: 0 };
@@ -298,7 +310,14 @@ export class SenderQualityController {
     const sender = this.getSender();
     if (!sender || this.quality !== 'auto' || Date.now() < this.sampleFrom) return;
     try {
-      const next = nextAutoState(this.state, await readSample(sender), this.levels, this.maxIndex, Date.now());
+      const next = nextAutoState(
+        this.state,
+        await readSample(sender),
+        this.levels,
+        this.maxIndex,
+        Date.now(),
+        layersShare(sender),
+      );
       const changed = next.index !== this.state.index;
       this.state = next;
       if (changed) {
