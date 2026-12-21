@@ -541,7 +541,10 @@ onUnmounted(() => {
 
     <RouterView v-slot="{ Component, route }">
       <Transition name="page-fade">
-        <div :key="route.path" :class="route.meta.isAuthPage ? '' : 'h-full sm:pt-[84px]'">
+        <div
+          :key="route.meta.workspace ? 'workspace' : route.path"
+          :class="route.meta.isAuthPage ? '' : 'h-full sm:pt-[84px]'"
+        >
           <component :is="Component" />
         </div>
       </Transition>

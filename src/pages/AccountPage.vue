@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
 <template>
   <main
     v-bind="swipeBack"
-    class="marketing-font relative h-[calc(100dvh-84px)] touch-pan-y overflow-y-auto overscroll-contain bg-white text-harbor-ink"
+    class="marketing-font relative h-[calc(100dvh-84px)] touch-pan-y overflow-y-auto overscroll-contain bg-harbor-surface text-harbor-ink"
   >
     <div v-if="isCheckingSession" class="flex min-h-[calc(100dvh-132px)] items-center justify-center">
       <LoadingRipple class="size-8 text-harbor-icon" />
@@ -472,7 +472,7 @@ onBeforeUnmount(() => {
                 id="account-name"
                 v-model="name"
                 :disabled="isSaving"
-                class="h-11 rounded-xl border-harbor-line bg-white px-4 text-harbor-ink shadow-none"
+                class="h-11 rounded-xl border-harbor-line bg-harbor-surface px-4 text-harbor-ink shadow-none"
               />
             </div>
             <div class="space-y-2">
@@ -481,7 +481,7 @@ onBeforeUnmount(() => {
                 id="account-nickname"
                 v-model="nickname"
                 :disabled="isSaving"
-                class="h-11 rounded-xl border-harbor-line bg-white px-4 text-harbor-ink shadow-none"
+                class="h-11 rounded-xl border-harbor-line bg-harbor-surface px-4 text-harbor-ink shadow-none"
               />
             </div>
             <div class="space-y-2 sm:col-span-2">
@@ -502,7 +502,7 @@ onBeforeUnmount(() => {
                 v-model="email"
                 type="email"
                 disabled
-                class="h-11 rounded-xl border-harbor-line bg-white px-4 text-harbor-icon shadow-none"
+                class="h-11 rounded-xl border-harbor-line bg-harbor-surface px-4 text-harbor-icon shadow-none"
               />
             </div>
           </section>
@@ -523,7 +523,7 @@ onBeforeUnmount(() => {
                   class="inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-subtle disabled:opacity-60"
                   :class="
                     option.value === status
-                      ? 'bg-white text-harbor-ink shadow-harbor-soft'
+                      ? 'bg-harbor-surface text-harbor-ink shadow-harbor-soft'
                       : 'text-harbor-ink-soft [@media(hover:hover)]:hover:bg-harbor-hover'
                   "
                   @click="updateStatus(option.value)"
@@ -540,7 +540,7 @@ onBeforeUnmount(() => {
                 v-model="statusMessage"
                 :disabled="isSaving"
                 :placeholder="t('account.statusMessagePlaceholder')"
-                class="h-11 rounded-xl border-harbor-line bg-white px-4 text-harbor-ink shadow-none placeholder:text-harbor-subtle"
+                class="h-11 rounded-xl border-harbor-line bg-harbor-surface px-4 text-harbor-ink shadow-none placeholder:text-harbor-subtle"
               />
             </div>
           </section>
@@ -599,7 +599,7 @@ onBeforeUnmount(() => {
     </template>
     <Dialog :open="isAvatarPreviewOpen" @update:open="isAvatarPreviewOpen = $event"
       ><HarborDialogContent
-        overlay-class="bg-harbor-ink/50 backdrop-blur-lg"
+        overlay-class="bg-harbor-shade/50 backdrop-blur-lg"
         hide-close
         class="w-auto max-w-[min(88dvw,42rem)] border-0 bg-transparent p-0 shadow-none"
         ><DialogTitle class="sr-only">Your profile avatar</DialogTitle

@@ -72,7 +72,7 @@ async function accept() {
 <template>
   <Dialog :open="open" @update:open="setOpen"
     ><HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font w-[calc(100%-2rem)] max-w-md rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
       ><DialogHeader
         ><DialogTitle>Join {{ invitation?.groupTitle }}</DialogTitle
@@ -95,7 +95,7 @@ async function accept() {
               autocomplete="current-password"
               placeholder="Group password"
               :disabled="isAccepting"
-              class="h-11 rounded-xl border-harbor-line bg-white pl-10 focus-visible:ring-0"
+              class="h-11 rounded-xl border-harbor-line bg-harbor-surface pl-10 focus-visible:ring-0"
             />
           </div>
         </div>

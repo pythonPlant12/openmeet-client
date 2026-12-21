@@ -36,6 +36,7 @@ import { useChatSegments } from '@/composables/useChatSegments';
 import { useIncomingCalls } from '@/composables/useIncomingCalls';
 import { useMeetingNavigation } from '@/composables/useMeetingNavigation';
 import { useOwnProfile } from '@/composables/useOwnProfile';
+import { useProfileAddress } from '@/composables/useProfileAddress';
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarResize } from '@/composables/useSidebarResize';
 import { useWebrtc } from '@/composables/useWebrtc';
 import { askToLeaveActiveCall } from '@/lib/leave-call-prompt';
@@ -90,6 +91,7 @@ import { cookieUtils } from '@/utils';
 const router = useRouter();
 const route = useRoute();
 const { accessToken, currentUser, isAuthenticated, isCheckingSession } = useAuth();
+const profileAddress = useProfileAddress();
 const SIDEBAR_PANEL_STORAGE_KEY = 'openmeet.dashboard.sidebar-panel';
 const NOTIFICATION_WARNING_DISMISSED_KEY = 'openmeet.dashboard.notification-warning-dismissed';
 const MESSAGE_PAGE_SIZE = 50;
@@ -1653,13 +1655,20 @@ function selectConversation(conversation: Conversation) {
   clearFeedback();
 }
 
-function setContactProfileDialogOpen(open: boolean) {
+// Closing a profile also leaves its address. Resolves once the route has changed.
+async function setContactProfileDialogOpen(open: boolean) {
   if (!open && isRemovingFriend.value) return;
   isContactProfileDialogOpen.value = open;
   if (!open) {
-    contactProfileRequest += 1;
-    isContactRemoveConfirmationOpen.value = false;
+    closeContactProfile();
+    await profileAddress.leave();
   }
+}
+
+function closeContactProfile() {
+  isContactProfileDialogOpen.value = false;
+  contactProfileRequest += 1;
+  isContactRemoveConfirmationOpen.value = false;
 }
 
 function setContactRemoveConfirmationOpen(open: boolean) {
@@ -1683,11 +1692,13 @@ function openGroupManagement(action: 'add-members' | 'quit-group' | 'remove-grou
 
 function profileFallback(userId: string, name: string): ContactProfile {
   const member = groupMembers.value.find(({ id }) => id === userId);
-  const isFriend = friendById.value.has(userId);
+  const friend = friendById.value.get(userId);
+  const isFriend = !!friend;
+  const hasIncomingRequest = incomingFriendRequests.value.some((request) => request.user.id === userId);
   return {
     id: userId,
     name,
-    nickname: member?.nickname ?? '',
+    nickname: member?.nickname || friend?.nickname || '',
     email: '',
     avatarUrl: member?.avatarUrl ?? null,
     status: 'offline',
@@ -1696,7 +1707,13 @@ function profileFallback(userId: string, name: string): ContactProfile {
     lastSeenAt: null,
     isOnline: false,
     relationship: userId === currentUser.value?.id ? 'owner' : isFriend ? 'friend' : 'none',
+    friendship: isFriend ? 'friends' : hasIncomingRequest ? 'requestReceived' : 'none',
   };
+}
+
+// The user's own profile keeps the workspace address: `/account/<own nickname>` means account settings.
+function showContactProfileAddress(profile: ContactProfile) {
+  if (profile.relationship !== 'owner' && profile.id !== currentUser.value?.id) profileAddress.show(profile.nickname);
 }
 
 function openContactProfile(userId?: string, name?: string) {
@@ -1713,11 +1730,14 @@ function openContactProfile(userId?: string, name?: string) {
   contactProfile.value = profileFallback(profileUserId, profileName);
   contactProfileError.value = '';
   isContactProfileLoading.value = true;
+  showContactProfileAddress(contactProfile.value);
 
   void socialApi
     .getUserProfile(token, profileUserId)
     .then((profile) => {
-      if (shouldApplyDashboardRequest(request, contactProfileRequest, isUnmounted)) contactProfile.value = profile;
+      if (!shouldApplyDashboardRequest(request, contactProfileRequest, isUnmounted)) return;
+      contactProfile.value = profile;
+      showContactProfileAddress(profile);
     })
     .catch((error) => {
       console.error('[Dashboard] Failed to load contact profile:', error);
@@ -1735,6 +1755,61 @@ function openContactProfile(userId?: string, name?: string) {
 function openSelectedContactProfile() {
   openContactProfile();
 }
+
+// A profile address names a person by nickname only, so the profile loads with no fallback details.
+function openContactProfileByNickname(token: string, nickname: string) {
+  const request = ++contactProfileRequest;
+  isContactRemoveConfirmationOpen.value = false;
+  isContactProfileDialogOpen.value = true;
+  contactProfile.value = null;
+  contactProfileError.value = '';
+  isContactProfileLoading.value = true;
+
+  void socialApi
+    .getUserProfileByNickname(token, nickname)
+    .then((profile) => {
+      if (!shouldApplyDashboardRequest(request, contactProfileRequest, isUnmounted)) return;
+      if (profile.relationship === 'owner') {
+        void router.replace('/account/me');
+        return;
+      }
+      contactProfile.value = profile;
+    })
+    .catch((error) => {
+      if (!shouldApplyDashboardRequest(request, contactProfileRequest, isUnmounted)) return;
+      if (error instanceof SocialApiError && error.status === 404) {
+        contactProfileError.value = 'Profile not found';
+        return;
+      }
+      console.error('[Dashboard] Failed to load profile by nickname:', error);
+      contactProfileError.value = 'Could not load this profile. Try again.';
+    })
+    .finally(() => {
+      if (shouldApplyDashboardRequest(request, contactProfileRequest, isUnmounted)) {
+        isContactProfileLoading.value = false;
+      }
+    });
+}
+
+// Back from a profile address closes the profile.
+watch(profileAddress.nickname, (nickname, previous) => {
+  if (!nickname && previous) closeContactProfile();
+});
+
+watch(
+  [profileAddress.nickname, accessToken, () => currentUser.value?.nickname],
+  ([nickname, token, ownNickname]) => {
+    if (!nickname || !token) return;
+    if (ownNickname && profileAddress.isAt(ownNickname)) {
+      void router.replace('/account/me');
+      return;
+    }
+    const shown = contactProfile.value;
+    if (isContactProfileDialogOpen.value && shown && profileAddress.isAt(shown.nickname)) return;
+    openContactProfileByNickname(token, nickname);
+  },
+  { immediate: true },
+);
 
 function loadGroupProfile(conversation?: Conversation) {
   const token = accessToken.value;
@@ -2152,7 +2227,7 @@ async function respondToFriendRequest(request: FriendRequest, accept: boolean) {
       feedbackMessage.value = 'Friend request declined.';
     }
     await refreshFriends();
-    if (profileWasOpen && contactProfile.value?.id === request.user.id) setContactProfileDialogOpen(false);
+    if (profileWasOpen && contactProfile.value?.id === request.user.id) void setContactProfileDialogOpen(false);
   } catch (error) {
     console.error('[Dashboard] Failed to respond to friend request:', error);
     feedbackError.value = 'Could not update friend request.';
@@ -2197,7 +2272,7 @@ async function removeProfileFriend() {
   const removed = await removeFriend(friend);
   if (!removed || contactProfile.value?.id !== profileId) return;
   isContactRemoveConfirmationOpen.value = false;
-  setContactProfileDialogOpen(false);
+  void setContactProfileDialogOpen(false);
   await refreshFriends();
 }
 
@@ -2399,7 +2474,9 @@ async function startSelectedConversationCall() {
 async function startContactProfileCall() {
   const friend = contactProfileFriend.value;
   if (!friend) return;
-  setContactProfileDialogOpen(false);
+  // Leave the profile address before the call screen opens, so the two navigations do not race.
+  await setContactProfileDialogOpen(false);
+  if (isUnmounted) return;
   await startFriendCall(friend);
 }
 
@@ -2407,7 +2484,7 @@ async function startContactProfileCall() {
 function openContactProfileChat() {
   const friend = contactProfileFriend.value;
   if (!friend) return;
-  setContactProfileDialogOpen(false);
+  void setContactProfileDialogOpen(false);
   void openFriendConversation(friend);
 }
 
@@ -2757,7 +2834,7 @@ async function startConversationCall(conversation: Conversation) {
       :initial="{ y: 10 }"
       :animate="{ y: 0 }"
       :transition="{ duration: 0.35 }"
-      class="relative mx-auto h-full max-w-[1600px] overflow-hidden bg-white sm:rounded-[1.75rem] sm:border sm:border-harbor-line sm:shadow-[0_20px_70px_rgba(17,27,33,0.08)] lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
+      class="relative mx-auto h-full max-w-[1600px] overflow-hidden bg-harbor-surface sm:rounded-[1.75rem] sm:border sm:border-harbor-line sm:shadow-[0_20px_70px_rgba(17,27,33,0.08)] lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
       :class="
         !sidebarSize.isResizing.value &&
         'lg:transition-[grid-template-columns] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
@@ -2766,7 +2843,7 @@ async function startConversationCall(conversation: Conversation) {
       <aside
         ref="sidebar"
         :data-sidebar-collapsed="isSidebarCollapsed || undefined"
-        class="flex h-full min-h-0 flex-col bg-white transition-[opacity,transform] max-sm:pt-[env(safe-area-inset-top)] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:border-r lg:border-harbor-line"
+        class="flex h-full min-h-0 flex-col bg-harbor-surface transition-[opacity,transform] max-sm:pt-[env(safe-area-inset-top)] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:border-r lg:border-harbor-line"
         :class="
           hasSelectedConversation
             ? 'pointer-events-none absolute inset-0 -translate-x-3 opacity-0 lg:static lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'
@@ -3007,7 +3084,7 @@ async function startConversationCall(conversation: Conversation) {
         :call-active="isCallLaunchActive"
         @call="startSelectedConversationCall"
         @call-member="startMemberCall"
-        @account="router.push('/account')"
+        @account="router.push('/account/me')"
         @open-profile="openContactProfile"
         @refresh-group="refreshSelectedGroup"
         @load-more-members="loadMoreGroupMembers"

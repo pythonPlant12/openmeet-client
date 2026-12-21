@@ -147,8 +147,9 @@ export function useConversationChat(options: ConversationChatOptions) {
     void attachmentCache.ensure(paths);
   });
 
+  // Returns the load so a file card can download on the first press once the file is ready.
   function loadAttachment(path: string) {
-    void attachmentCache.ensure([path]);
+    return attachmentCache.ensure([path]);
   }
 
   /** The conversation itself: its kind, title, and unread count. */

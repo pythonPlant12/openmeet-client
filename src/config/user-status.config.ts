@@ -29,7 +29,7 @@ export const USER_STATUS_OPTIONS: UserStatusOption[] = [
     icon: Clock3,
     dotClass: 'bg-[#D9A441]',
     borderClass: 'border-[#D9A441]',
-    chipClass: 'bg-[#FFF8E8] text-[#80601D]',
+    chipClass: 'bg-harbor-amber-soft text-harbor-amber-strong',
   },
   {
     value: 'doNotDisturb',
@@ -45,7 +45,7 @@ export const USER_STATUS_OPTIONS: UserStatusOption[] = [
     icon: Moon,
     dotClass: 'bg-[#6B7BC4]',
     borderClass: 'border-[#6B7BC4]',
-    chipClass: 'bg-[#EEF0FA] text-[#3E4B8A]',
+    chipClass: 'bg-harbor-indigo-soft text-harbor-indigo-strong',
   },
   {
     value: 'offline',

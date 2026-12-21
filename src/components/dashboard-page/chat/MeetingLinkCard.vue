@@ -58,7 +58,7 @@ function openMeeting() {
       <Video class="size-4" />
       <span
         v-if="isLive"
-        class="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-white bg-[#2DA58F]"
+        class="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-harbor-surface bg-[#2DA58F]"
       />
     </span>
     <span class="min-w-0 flex-1">

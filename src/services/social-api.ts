@@ -45,7 +45,11 @@ export interface ContactProfile {
   isOnline: boolean;
   /** `none` means not friends: only public fields are filled in. */
   relationship: 'owner' | 'friend' | 'none';
+  /** The viewer's friendship with this person, including pending requests. Always `none` on the viewer's own profile. */
+  friendship: Friendship;
 }
+
+export type Friendship = 'none' | 'requestSent' | 'requestReceived' | 'friends';
 
 export interface UpdateCurrentUserProfileRequest {
   name: string;
@@ -574,6 +578,11 @@ export const socialApi = {
 
   getUserProfile(accessToken: string, userId: string) {
     return request<ContactProfile>(`/users/${userId}/profile`, accessToken);
+  },
+
+  /** Rejects with a 404 `SocialApiError` when no one has this nickname. */
+  getUserProfileByNickname(accessToken: string, nickname: string) {
+    return request<ContactProfile>(`/users/by-nickname/${encodeURIComponent(nickname)}/profile`, accessToken);
   },
 
   updateCurrentUserProfile(accessToken: string, profile: UpdateCurrentUserProfileRequest) {
