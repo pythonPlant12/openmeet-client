@@ -239,9 +239,12 @@ const participantName = ref<string>('');
 const initialDialogName = ref<string>('');
 const showNameInput = ref(true);
 
-// Chat state
+// Chat state. A call's chat is the conversation it started from (ChatPanel follows its unread count); a meeting
+// still uses the signaling chat.
 const isChatOpen = ref(false);
 const unreadCount = ref(0);
+const conversationUnreadCount = ref(0);
+const chatUnreadCount = computed(() => (isConversationCall.value ? conversationUnreadCount.value : unreadCount.value));
 const observedMessageCount = ref(0);
 const isTrackingLiveMessages = ref(false);
 
@@ -322,6 +325,12 @@ watch(isChatOpen, (isOpen) => {
   }
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: isOpen }));
 });
+
+// App skips message notifications for the conversation whose chat is open in the room.
+watch(
+  () => (isChatOpen.value ? conversationId.value : null),
+  (shown) => window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: shown })),
+);
 
 const hasJoined = computed(() => !!participantName.value && state.value !== 'idle');
 
@@ -615,6 +624,7 @@ onUnmounted(() => {
   window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-call-chrome', { detail: false }));
   cancelRingingCall();
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: false }));
+  window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: null }));
   // Guests have no workspace to collapse into, so for them leaving the screen still ends the call.
   if (!isAuthenticated.value) {
     screenShare.stop();
@@ -1057,7 +1067,7 @@ const handleReconnect = () => {
           :meeting-id="meetingId"
           :invite-mode="inviteMode"
           :is-chat-open="isChatOpen"
-          :unread-count="unreadCount"
+          :unread-count="chatUnreadCount"
           @toggle-chat="handleToggleChat"
           @collapse="handleCollapse"
           @open-panel="phoneControls?.open()"
@@ -1076,7 +1086,7 @@ const handleReconnect = () => {
           :can-pop-out="canPopOut"
           :is-popped-out="popout.isOpen.value"
           :is-chat-open="isChatOpen"
-          :unread-count="unreadCount"
+          :unread-count="chatUnreadCount"
           @toggle-chat="handleToggleChat"
           @collapse="handleCollapse"
           @toggle-pop-out="handleTogglePopout"
@@ -1278,11 +1288,15 @@ const handleReconnect = () => {
       <!-- Chat Panel -->
       <ChatPanel
         v-model:open="isChatOpen"
+        :conversation-id="conversationId"
+        :access-token="accessToken"
+        :local-user-id="currentUser?.id ?? null"
         :room-id="sfuRoomId ?? meetingId"
         :messages="chatMessages"
         :local-participant-id="localParticipantId"
         @send="handleSendMessage"
         @react="handleChatReaction"
+        @unread-count="conversationUnreadCount = $event"
       />
     </div>
 

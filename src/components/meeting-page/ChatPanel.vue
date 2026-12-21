@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core';
 import { BellRing, MessageCircleMore } from 'lucide-vue-next';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ChatThread from '@/components/dashboard-page/chat/ChatThread.vue';
 import { RoundButton } from '@/components/ui/round-button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useConversationChat } from '@/composables/useConversationChat';
 import { swallowNextClick } from '@/lib/swallow-next-click';
 import {
   type SystemNotificationPermission,
@@ -18,24 +19,71 @@ import type { ChatMessage } from '@/xstate/machines/webrtc/types';
 
 interface Props {
   open: boolean;
-  roomId: string;
-  messages: ChatMessage[];
-  localParticipantId: string | null;
+  /** The conversation the panel shows, such as the one a call started from. Without one, it shows the meeting's
+   * signaling chat (`roomId`, `messages`, `localParticipantId`). */
+  conversationId?: string | null;
+  accessToken?: string | null;
+  /** The reader's own ID in the conversation. */
+  localUserId?: string | null;
+  roomId?: string;
+  messages?: ChatMessage[];
+  localParticipantId?: string | null;
 }
 
 interface Emits {
   (e: 'update:open', value: boolean): void;
   (e: 'send', message: string, replyToId?: number): void;
   (e: 'react', messageId: number, emoji: string): void;
+  /** The conversation's unread messages while the panel is closed. */
+  (e: 'unread-count', count: number): void;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  conversationId: null,
+  accessToken: null,
+  localUserId: null,
+  roomId: '',
+  messages: () => [],
+  localParticipantId: null,
+});
 const emit = defineEmits<Emits>();
 const { locale, t } = useI18n();
 
 const content = ref('');
 const replyTo = ref<ConversationMessage | null>(null);
 const thread = ref<InstanceType<typeof ChatThread> | null>(null);
+const isConversation = computed(() => !!props.conversationId);
+const chat = useConversationChat({
+  conversationId: toRef(props, 'conversationId'),
+  accessToken: toRef(props, 'accessToken'),
+  localUserId: toRef(props, 'localUserId'),
+  visible: toRef(props, 'open'),
+  scroller: thread,
+});
+watch(chat.unreadCount, (count) => emit('unread-count', count), { immediate: true });
+const {
+  messages: conversationMessages,
+  content: conversationContent,
+  replyTo: conversationReplyTo,
+  attachments: conversationAttachments,
+  isLoading: isLoadingConversation,
+  isLoadingOlder: isLoadingOlderConversation,
+  isSending: isSendingConversation,
+  unreadStartSequence,
+  attachmentUrls,
+  gifResults,
+  isSearchingGifs,
+  gifSearchError,
+  gifPreviewUrls,
+} = chat;
+const chatTitle = computed(() =>
+  isConversation.value && chat.isGroup.value && chat.conversation.value?.title
+    ? chat.conversation.value.title
+    : t('meeting.chat.title'),
+);
+const chatSubtitle = computed(() =>
+  t(isConversation.value ? 'meeting.chat.conversationSubtitle' : 'meeting.chat.subtitle'),
+);
 const notificationPermission = ref<SystemNotificationPermission>(getSystemNotificationPermission());
 const isDesktop = useMediaQuery('(min-width: 640px)');
 const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -148,7 +196,7 @@ const restoreChatTriggerFocus = (event: Event) => {
 watch(
   () => props.messages.length,
   (length, previousLength) => {
-    if (!props.open || length <= previousLength) return;
+    if (isConversation.value || !props.open || length <= previousLength) return;
     const isOwn = props.messages[length - 1]?.participantId === props.localParticipantId;
     if (isOwn || thread.value?.isNearBottom()) thread.value?.scrollToBottom('smooth');
   },
@@ -200,12 +248,8 @@ watch(
           <MessageCircleMore class="size-5" />
         </span>
         <div class="min-w-0 flex-1 text-left">
-          <SheetTitle class="truncate text-base font-semibold text-harbor-ink">{{
-            t('meeting.chat.title')
-          }}</SheetTitle>
-          <SheetDescription class="truncate text-xs text-harbor-muted">{{
-            t('meeting.chat.subtitle')
-          }}</SheetDescription>
+          <SheetTitle class="truncate text-base font-semibold text-harbor-ink">{{ chatTitle }}</SheetTitle>
+          <SheetDescription class="truncate text-xs text-harbor-muted">{{ chatSubtitle }}</SheetDescription>
         </div>
         <RoundButton
           v-if="notificationPermission === 'default'"
@@ -219,6 +263,44 @@ watch(
       </SheetHeader>
 
       <ChatThread
+        v-if="isConversation"
+        ref="thread"
+        v-model:content="conversationContent"
+        v-model:reply-to="conversationReplyTo"
+        v-model:attachments="conversationAttachments"
+        :thread-key="conversationId"
+        :messages="conversationMessages"
+        :loading="isLoadingConversation"
+        :loading-older="isLoadingOlderConversation"
+        :sending="isSendingConversation"
+        :show-sender="chat.isGroup.value"
+        :prefers-reduced-motion="prefersReducedMotion"
+        :should-animate="chat.shouldAnimate"
+        :is-local="chat.isLocal"
+        :format-time="formatTime"
+        :attachment-urls="attachmentUrls"
+        :is-attachment-loading="chat.isAttachmentLoading"
+        :has-attachment-error="chat.hasAttachmentError"
+        :load-attachment="chat.loadAttachment"
+        :unread-start-sequence="unreadStartSequence"
+        :gif-results="gifResults"
+        :gif-search-loading="isSearchingGifs"
+        :gif-search-error="gifSearchError"
+        :gif-preview-urls="gifPreviewUrls"
+        :is-gif-preview-loading="chat.isGifPreviewLoading"
+        :empty-text="t('meeting.chat.empty')"
+        :placeholder="t('meeting.chat.placeholder')"
+        :send-label="t('meeting.chat.sendShort')"
+        @scroll-top="chat.loadOlder"
+        @load-unread="chat.loadUnread"
+        @send="chat.send"
+        @react="chat.toggleReaction"
+        @search-gifs="chat.searchGifs"
+        @load-gif-previews="chat.loadGifPreviews"
+        @select-gif="chat.selectGif"
+      />
+      <ChatThread
+        v-else
         ref="thread"
         v-model:content="content"
         v-model:reply-to="replyTo"
