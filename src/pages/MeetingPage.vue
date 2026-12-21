@@ -31,6 +31,7 @@ import { useCallPopout } from '@/composables/useCallPopout';
 import { useConnectionHaptics } from '@/composables/useConnectionHaptics';
 import { useConnectionWarning } from '@/composables/useConnectionWarning';
 import { useFullscreenLock } from '@/composables/useFullscreenLock';
+import { useMeetingChat } from '@/composables/useMeetingChat';
 import { useMeetingMediaSettings } from '@/composables/useMeetingMediaSettings';
 import { useScreenShare } from '@/composables/useScreenShare';
 import { useWebrtc } from '@/composables/useWebrtc';
@@ -239,12 +240,18 @@ const participantName = ref<string>('');
 const initialDialogName = ref<string>('');
 const showNameInput = ref(true);
 
-// Chat state. A call's chat is the conversation it started from (ChatPanel follows its unread count); a meeting
-// still uses the signaling chat.
+// Chat state. A call's chat is the conversation it started from, and a signed-in person's meeting chat is the
+// room's kept meeting chat (ChatPanel follows the unread count of either). Guests still use the signaling chat.
 const isChatOpen = ref(false);
 const unreadCount = ref(0);
 const conversationUnreadCount = ref(0);
-const chatUnreadCount = computed(() => (isConversationCall.value ? conversationUnreadCount.value : unreadCount.value));
+const meetingChat = useMeetingChat({
+  roomId: computed(() => sfuRoomId.value ?? meetingId.value),
+  accessToken,
+  inRoom: computed(() => isAuthenticated.value && !isConversationCall.value && state.value === 'inCall'),
+});
+const chatConversationId = computed(() => conversationId.value ?? meetingChat.conversationId.value);
+const chatUnreadCount = computed(() => (chatConversationId.value ? conversationUnreadCount.value : unreadCount.value));
 const observedMessageCount = ref(0);
 const isTrackingLiveMessages = ref(false);
 
@@ -328,7 +335,7 @@ watch(isChatOpen, (isOpen) => {
 
 // App skips message notifications for the conversation whose chat is open in the room.
 watch(
-  () => (isChatOpen.value ? conversationId.value : null),
+  () => (isChatOpen.value ? chatConversationId.value : null),
   (shown) => window.dispatchEvent(new CustomEvent<string | null>('openmeet:room-chat-conversation', { detail: shown })),
 );
 
@@ -1288,7 +1295,7 @@ const handleReconnect = () => {
       <!-- Chat Panel -->
       <ChatPanel
         v-model:open="isChatOpen"
-        :conversation-id="conversationId"
+        :conversation-id="chatConversationId"
         :access-token="accessToken"
         :local-user-id="currentUser?.id ?? null"
         :room-id="sfuRoomId ?? meetingId"

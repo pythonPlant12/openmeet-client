@@ -1,9 +1,11 @@
 import { useEventListener } from '@vueuse/core';
 import { type Ref, computed, nextTick, ref, watch } from 'vue';
 
+import { messageStatus as statusOfMessage } from '@/components/dashboard-page/chat/message-status';
 import { isVoiceMessageFileName, recordedVoiceMessageDetails } from '@/components/dashboard-page/chat/voice-message';
 import { toast } from '@/components/ui/toast';
 import { useAttachmentCache } from '@/composables/useAttachmentCache';
+import { type MessageDraft, usePendingMessages } from '@/composables/usePendingMessages';
 import { toggledReactions } from '@/pages/dashboard-chat-state';
 import { playHaptic } from '@/services/haptics';
 import {
@@ -11,6 +13,7 @@ import {
   type ConversationMessage,
   type GifSearchResult,
   type MessageReaction,
+  type MessageReceipts,
   socialApi,
 } from '@/services/social-api';
 
@@ -60,16 +63,22 @@ export function useConversationChat(options: ConversationChatOptions) {
   const serverUnreadCount = ref(0);
   const nextBefore = ref<number | null>(null);
   const animatedSequences = ref(new Set<number>());
+  // How far the other participants have received and read the conversation, from its latest messages.
+  const receipts = ref<MessageReceipts | null>(null);
   // Every conversation change or reset bumps it, so late responses for the previous state are dropped.
   let revision = 0;
   let messageRequest = 0;
   let conversationRequest = 0;
+  // Every read of the latest messages bumps it, so an unread count fetched before that read is dropped.
+  let readRevision = 0;
   const reactionRequestByMessage = new Map<number, number>();
 
   const attachmentCache = useAttachmentCache(
     () => localUserId.value,
     (path) => socialApi.loadConversationAttachment(accessToken.value ?? '', path),
   );
+  // Every message shows in the thread as soon as it is sent, with a clock while it sends or uploads.
+  const pending = usePendingMessages({ messages, attachmentUrls: attachmentCache.urls });
   const gifResults = ref<GifSearchResult[]>([]);
   const isSearchingGifs = ref(false);
   const gifSearchError = ref('');
@@ -90,9 +99,20 @@ export function useConversationChat(options: ConversationChatOptions) {
   /** Unread messages while the chat is hidden; none while the reader sees it. */
   const unreadCount = computed(() => (visible.value ? 0 : serverUnreadCount.value));
   const isGroup = computed(() => conversation.value?.kind === 'group');
+  const isMeetingChat = computed(() => conversation.value?.kind === 'meeting');
 
   function isLocal(message: ConversationMessage) {
     return message.senderId === localUserId.value;
+  }
+
+  /** The status of the reader's own messages; other people's messages have none. */
+  function messageStatus(message: ConversationMessage) {
+    return statusOfMessage({
+      sequence: message.sequence,
+      local: isLocal(message),
+      pending: pending.pendingStatus(message),
+      receipts: receipts.value,
+    });
   }
 
   function shouldAnimate(message: ConversationMessage) {
@@ -109,6 +129,8 @@ export function useConversationChat(options: ConversationChatOptions) {
     conversationRequest += 1;
     conversation.value = null;
     messages.value = [];
+    pending.clear();
+    receipts.value = null;
     content.value = '';
     replyTo.value = null;
     attachments.value = [];
@@ -155,12 +177,13 @@ export function useConversationChat(options: ConversationChatOptions) {
     const token = accessToken.value;
     if (!id || !token) return;
     const request = ++conversationRequest;
+    const startedAfterRead = readRevision;
     try {
-      const found = (await socialApi.listConversations(token)).find((item) => item.id === id) ?? null;
+      const found = await socialApi.getConversation(token, id);
       if (request !== conversationRequest || conversationId.value !== id) return;
       conversation.value = found;
       // While the chat is visible its messages are read as they arrive, so the count only matters while hidden.
-      if (!visible.value) serverUnreadCount.value = found?.unreadCount ?? 0;
+      if (!visible.value && startedAfterRead === readRevision) serverUnreadCount.value = found.unreadCount;
     } catch (error) {
       console.error('[ConversationChat] Failed to load the conversation:', error);
     }
@@ -173,7 +196,7 @@ export function useConversationChat(options: ConversationChatOptions) {
     if (!id || !token) return;
     const request = ++messageRequest;
     // A conversation response that started before this read would bring back the old unread count.
-    conversationRequest += 1;
+    readRevision += 1;
     const isFirstLoad = !messages.value.length;
     isLoading.value = true;
     try {
@@ -184,8 +207,15 @@ export function useConversationChat(options: ConversationChatOptions) {
       const latest = response.messages.slice().reverse();
       const merged = new Map(messages.value.map((message) => [message.sequence, message]));
       latest.forEach((message) => merged.set(message.sequence, message));
-      messages.value = [...merged.values()].sort((left, right) => left.sequence - right.sequence);
-      const added = latest.filter((message) => !previous.has(message.sequence));
+      messages.value = pending.settle([...merged.values()].sort((left, right) => left.sequence - right.sequence));
+      receipts.value = {
+        deliveredThroughSequence: response.deliveredThroughSequence,
+        readThroughSequence: response.readThroughSequence,
+      };
+      // A stored copy that replaced its pending copy already played the entrance.
+      const added = latest.filter(
+        (message) => !previous.has(message.sequence) && !pending.wasSettled(message.sequence),
+      );
       if (isFirstLoad) {
         unreadStartSequence.value = response.firstUnreadSequence;
         nextBefore.value = response.nextBefore;
@@ -250,40 +280,66 @@ export function useConversationChat(options: ConversationChatOptions) {
   async function send() {
     const id = conversationId.value;
     const token = accessToken.value;
+    const userId = localUserId.value;
     const text = content.value.trim();
     const files = attachments.value;
-    if (!id || !token || (!text && !files.length) || isLoading.value || isSending.value) return;
-    const sendRevision = revision;
-    const quoted = replyTo.value;
+    if (!id || !token || !userId || (!text && !files.length) || isLoading.value || isSending.value) return;
     isSending.value = true;
+    const draft: MessageDraft = { conversationId: id, content: text, files, replyTo: replyTo.value };
+    // Own messages never show their sender's name, so the pending copy needs none.
+    const shown = pending.create(draft, { id: userId, name: '' });
+    messages.value = [...messages.value, shown];
+    animate([shown.sequence]);
+    // A voice message is sent straight from the recorder, so text typed meanwhile stays in the composer.
+    const isVoiceMessage = !text && files.length === 1 && isVoiceMessageFileName(files[0]!.name);
+    if (!isVoiceMessage) content.value = '';
+    attachments.value = [];
+    replyTo.value = null;
+    await nextTick();
+    scroller.value?.scrollToBottom('smooth');
+    await deliver(shown.sequence, draft, token);
+  }
+
+  /** Sends a failed message again. */
+  async function retry(message: ConversationMessage) {
+    const token = accessToken.value;
+    if (!token || isSending.value) return;
+    const draft = pending.retry(message.sequence);
+    if (!draft) return;
+    isSending.value = true;
+    await deliver(message.sequence, draft, token);
+  }
+
+  /** Stores the draft shown as the pending message `sequence`. A failure leaves it in the thread with Retry. */
+  async function deliver(sequence: number, draft: MessageDraft, token: string) {
+    const sendRevision = revision;
     try {
-      const sent = files.length
+      const sent = draft.files.length
         ? await socialApi.createConversationMessageWithAttachments(
             token,
-            id,
-            text,
-            files,
-            quoted?.sequence,
+            draft.conversationId,
+            draft.content,
+            draft.files,
+            draft.replyTo?.sequence,
             recordedVoiceMessageDetails,
           )
-        : await socialApi.createConversationMessage(token, id, text, quoted?.sequence);
+        : await socialApi.createConversationMessage(
+            token,
+            draft.conversationId,
+            draft.content,
+            draft.replyTo?.sequence,
+          );
       if (sendRevision !== revision) return;
       playHaptic('light');
-      if (!messages.value.some((message) => message.sequence === sent.sequence)) {
-        messages.value = [...messages.value, sent];
-        animate([sent.sequence]);
-      }
-      // A voice message is sent straight from the recorder, so text typed meanwhile stays in the composer.
-      const isVoiceMessage = !text && files.length === 1 && isVoiceMessageFileName(files[0]!.name);
-      if (!isVoiceMessage) content.value = '';
-      attachments.value = [];
-      replyTo.value = null;
-      await nextTick();
-      scroller.value?.scrollToBottom('smooth');
+      pending.confirm(sequence, sent);
+      const stored = messages.value.some((message) => message.sequence === sent.sequence)
+        ? messages.value
+        : [...messages.value, sent].sort((left, right) => left.sequence - right.sequence);
+      messages.value = pending.settle(stored);
     } catch (error) {
       console.error('[ConversationChat] Failed to send message:', error);
       playHaptic('error');
-      toast({ title: 'Could not send message. Try again.', variant: 'destructive' });
+      if (sendRevision === revision) pending.fail(sequence);
     } finally {
       isSending.value = false;
     }
@@ -292,7 +348,8 @@ export function useConversationChat(options: ConversationChatOptions) {
   // Reactions update at once; the server's summary replaces the guess, and a failure restores it.
   async function toggleReaction(message: ConversationMessage, emoji: string) {
     const token = accessToken.value;
-    if (!token) return;
+    // A message that is still sending has no stored copy to react to yet.
+    if (!token || pending.isPending(message)) return;
     const reactionRevision = revision;
     const request = (reactionRequestByMessage.get(message.sequence) ?? 0) + 1;
     reactionRequestByMessage.set(message.sequence, request);
@@ -413,6 +470,7 @@ export function useConversationChat(options: ConversationChatOptions) {
   return {
     conversation,
     isGroup,
+    isMeetingChat,
     messages,
     content,
     replyTo,
@@ -432,10 +490,12 @@ export function useConversationChat(options: ConversationChatOptions) {
     gifPreviewUrls,
     isGifPreviewLoading: (id: string) => gifPreviewCache.isLoading(socialApi.gifImagePath(id, 'preview')),
     isLocal,
+    messageStatus,
     shouldAnimate,
     loadOlder,
     loadUnread,
     send,
+    retry,
     toggleReaction,
     searchGifs,
     loadGifPreviews,
