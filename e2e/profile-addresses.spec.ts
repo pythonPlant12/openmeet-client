@@ -64,6 +64,60 @@ test.describe('profile addresses', () => {
     }
   });
 
+  test('the friend button follows the friendship between two users, live', async ({ browser, request, baseURL }) => {
+    test.setTimeout(120_000);
+    const unique = uniqueSuffix();
+    const alice = await registerAccount(request, `alice_${unique}`, 'Alice Friend');
+    const bob = await registerAccount(request, `bob_${unique}`, 'Bob Friend');
+
+    const contexts: BrowserContext[] = [];
+    try {
+      const alicePage = await signedInPage(browser, baseURL!, alice, contexts);
+      const bobPage = await signedInPage(browser, baseURL!, bob, contexts);
+      await alicePage.goto(`/account/${bob.nickname}`);
+      await bobPage.goto(`/account/${alice.nickname}`);
+      const aliceSees = profilePage(alicePage);
+      const bobSees = profilePage(bobPage);
+      const button = (profile: ReturnType<typeof profilePage>, name: string) =>
+        profile.getByRole('button', { name, exact: true });
+
+      // Strangers see a prominent Add friend button.
+      await expect(button(aliceSees, 'Add friend')).toBeVisible({ timeout: 15_000 });
+      await expect(button(bobSees, 'Add friend')).toBeVisible({ timeout: 15_000 });
+
+      // Alice sends a request: her button reads Requested, and Bob's profile of her offers Accept and Decline.
+      await button(aliceSees, 'Add friend').click();
+      await expect(button(aliceSees, 'Requested')).toBeVisible();
+      await expect(button(bobSees, 'Accept')).toBeVisible({ timeout: 15_000 });
+      await expect(button(bobSees, 'Decline')).toBeVisible();
+
+      // Clicking Requested cancels the request on both sides.
+      await button(aliceSees, 'Requested').click();
+      await expect(button(aliceSees, 'Add friend')).toBeVisible();
+      await expect(button(bobSees, 'Add friend')).toBeVisible({ timeout: 15_000 });
+
+      // Bob declines a new request: both are strangers again.
+      await button(aliceSees, 'Add friend').click();
+      await expect(button(bobSees, 'Decline')).toBeVisible({ timeout: 15_000 });
+      await button(bobSees, 'Decline').click();
+      await expect(button(bobSees, 'Add friend')).toBeVisible();
+      await expect(button(aliceSees, 'Add friend')).toBeVisible({ timeout: 15_000 });
+
+      // Bob accepts a third request: neither profile shows a friend button, and both offer a message instead.
+      await button(aliceSees, 'Add friend').click();
+      await expect(button(bobSees, 'Accept')).toBeVisible({ timeout: 15_000 });
+      await button(bobSees, 'Accept').click();
+      for (const profile of [aliceSees, bobSees]) {
+        await expect(profile.getByRole('button', { name: 'Send a message' })).toBeVisible({ timeout: 15_000 });
+        for (const name of ['Add friend', 'Requested', 'Accept', 'Decline']) {
+          await expect(button(profile, name)).toHaveCount(0);
+        }
+      }
+    } finally {
+      await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
+    }
+  });
+
   test('my own account lives at /account/me', async ({ browser, request, baseURL }) => {
     test.setTimeout(60_000);
     const alice = await registerAccount(request, `alice_${uniqueSuffix()}`, 'Alice Own');

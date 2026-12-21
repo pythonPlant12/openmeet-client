@@ -1,4 +1,4 @@
-import { expect, type Page, type Route, test } from '@playwright/test';
+import { type Page, type Route, expect, test } from '@playwright/test';
 
 async function registerAndOpenWorkspace(page: Page, prefix: string) {
   const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -74,5 +74,85 @@ test.describe('app appearance', () => {
 
     await page.reload();
     await expect(html(page)).toHaveClass(/\bdark\b/);
+  });
+});
+
+/** The pages a signed-out visitor sees. Reset and verification links without a token show their error state. */
+const PUBLIC_PAGES = [
+  '/',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/idea',
+  '/freedom',
+  '/no-such-page',
+];
+
+/**
+ * Describes every visible element that breaks the dark appearance: a light, mostly opaque surface, or dark text.
+ * Pictures and illustrations are not elements with a background colour, so they never count.
+ */
+function darkAppearanceBreaks(page: Page) {
+  return page.evaluate(() => {
+    const channels = (color: string) => color.match(/[\d.]+/g)?.map(Number) ?? [];
+    const luminance = ([r = 0, g = 0, b = 0]: number[]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    const label = (element: Element) =>
+      `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}">`;
+    const isVisible = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && Number(style.opacity) > 0;
+    };
+
+    const breaks: string[] = [];
+    for (const element of [document.documentElement, document.body, ...document.body.querySelectorAll('*')]) {
+      if (!isVisible(element)) continue;
+      const style = getComputedStyle(element);
+      const background = channels(style.backgroundColor);
+      const rect = element.getBoundingClientRect();
+      // Small dots, such as a status dot, are accents rather than surfaces.
+      const isSurface = rect.width >= 24 && rect.height >= 24;
+      if (isSurface && (background[3] ?? 1) >= 0.5 && luminance(background) > 0.6) {
+        breaks.push(`light background ${label(element)}`);
+      }
+      const hasText = [...element.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      if (hasText && luminance(channels(style.color)) < 0.3) breaks.push(`dark text ${label(element)}`);
+    }
+    return breaks;
+  });
+}
+
+test.describe('public pages appearance', () => {
+  test('before sign-in, the public pages follow a dark device with nothing left light', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+
+    for (const path of PUBLIC_PAGES) {
+      await page.goto(path);
+      await expect(html(page), path).toHaveClass(/\bdark\b/);
+      await expect(page.locator('h1').first(), path).toBeVisible();
+      // Entrance animations fade content in, so keep reading colours until they settle.
+      await expect.poll(() => darkAppearanceBreaks(page), { message: path }).toEqual([]);
+    }
+  });
+
+  test('before sign-in, the public pages stay light on a light device', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/login');
+    await expect(html(page)).not.toHaveClass(/\bdark\b/);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(html(page)).toHaveClass(/\bdark\b/);
+  });
+
+  test('a dark device gets a dark sign-in page from the first frame', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.route('**/*', blockAppScripts);
+    await page.goto('/login');
+    await expect(html(page)).toHaveClass(/\bdark\b/);
+    const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(background).toBe('rgb(17, 20, 22)');
   });
 });

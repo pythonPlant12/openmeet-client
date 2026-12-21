@@ -50,14 +50,17 @@ function useAnotherEmail() {
     :description="sentTo ? undefined : t('auth.forgot.description', { appName: branding.appName })"
   >
     <div v-if="sentTo" class="space-y-6" data-reset-link-sent>
-      <div class="flex items-start gap-3 rounded-xl bg-[#E6F4F1] p-4 text-sm leading-6 text-[#27595D]" role="status">
-        <MailCheck class="mt-0.5 size-5 shrink-0 text-[#0B7A75]" />
+      <div
+        class="flex items-start gap-3 rounded-xl bg-harbor-accent-soft p-4 text-sm leading-6 text-harbor-ink-soft"
+        role="status"
+      >
+        <MailCheck class="mt-0.5 size-5 shrink-0 text-harbor-accent" />
         {{ t('auth.forgot.sent', { email: sentTo }) }}
       </div>
       <Button
         type="button"
         variant="outline"
-        class="harbor-soft-action h-11 w-full rounded-full border-transparent bg-[#E6F4F1] text-[#27595D]"
+        class="harbor-soft-action h-11 w-full rounded-full border-transparent bg-harbor-accent-soft text-harbor-ink-soft"
         @click="useAnotherEmail"
       >
         {{ t('auth.forgot.useAnotherEmail') }}
@@ -66,7 +69,7 @@ function useAnotherEmail() {
 
     <form v-else class="space-y-5" @submit.prevent="handleSubmit">
       <div class="space-y-2">
-        <Label for="forgot-email" class="text-[#27595D]">{{ t('auth.email') }}</Label>
+        <Label for="forgot-email" class="text-harbor-ink-soft">{{ t('auth.email') }}</Label>
         <Input
           id="forgot-email"
           v-model="email"
@@ -76,14 +79,14 @@ function useAnotherEmail() {
           required
           autofocus
           :disabled="isSending"
-          class="h-12 rounded-xl border-[#D8E7E3] bg-white px-4 text-[#102F35] shadow-none placeholder:text-[#8AA0A2] focus-visible:ring-[#0B7A75]"
+          class="h-12 rounded-xl border-harbor-line bg-harbor-surface px-4 text-harbor-ink shadow-none placeholder:text-harbor-subtle focus-visible:ring-harbor-accent"
         />
       </div>
 
       <div
         v-if="errorMessage"
         role="alert"
-        class="flex items-start gap-2.5 rounded-xl bg-[#fff0ef] p-3.5 text-sm text-[#a62f2f]"
+        class="flex items-start gap-2.5 rounded-xl bg-harbor-danger-soft p-3.5 text-sm text-harbor-danger-strong"
       >
         <AlertCircle class="mt-0.5 size-4 shrink-0" />
         {{ errorMessage }}

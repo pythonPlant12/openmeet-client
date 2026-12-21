@@ -70,7 +70,10 @@ async function handleSubmit() {
     :description="token ? t('auth.reset.description') : undefined"
   >
     <div v-if="!token" class="space-y-6">
-      <div role="alert" class="flex items-start gap-2.5 rounded-xl bg-[#fff0ef] p-3.5 text-sm text-[#a62f2f]">
+      <div
+        role="alert"
+        class="flex items-start gap-2.5 rounded-xl bg-harbor-danger-soft p-3.5 text-sm text-harbor-danger-strong"
+      >
         <AlertCircle class="mt-0.5 size-4 shrink-0" />
         {{ t('auth.reset.missingToken') }}
       </div>
@@ -81,7 +84,7 @@ async function handleSubmit() {
 
     <form v-else class="space-y-5" @submit.prevent="handleSubmit">
       <div class="space-y-2">
-        <Label for="reset-password" class="text-[#27595D]">{{ t('auth.reset.password') }}</Label>
+        <Label for="reset-password" class="text-harbor-ink-soft">{{ t('auth.reset.password') }}</Label>
         <div class="relative">
           <Input
             id="reset-password"
@@ -92,11 +95,11 @@ async function handleSubmit() {
             required
             autofocus
             :disabled="isSaving"
-            class="h-12 rounded-xl border-[#D8E7E3] bg-white px-4 pr-12 text-[#102F35] shadow-none placeholder:text-[#8AA0A2] focus-visible:ring-[#0B7A75]"
+            class="h-12 rounded-xl border-harbor-line bg-harbor-surface px-4 pr-12 text-harbor-ink shadow-none placeholder:text-harbor-subtle focus-visible:ring-harbor-accent"
           />
           <button
             type="button"
-            class="harbor-ghost-action absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-[#27595D]"
+            class="harbor-ghost-action absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-harbor-ink-soft"
             :aria-label="isPasswordVisible ? 'Hide password' : 'Show password'"
             :disabled="isSaving"
             @click="isPasswordVisible = !isPasswordVisible"
@@ -114,7 +117,7 @@ async function handleSubmit() {
       </div>
 
       <div class="space-y-2">
-        <Label for="reset-confirm-password" class="text-[#27595D]">{{ t('auth.reset.confirmPassword') }}</Label>
+        <Label for="reset-confirm-password" class="text-harbor-ink-soft">{{ t('auth.reset.confirmPassword') }}</Label>
         <Input
           id="reset-confirm-password"
           v-model="confirmPassword"
@@ -123,14 +126,14 @@ async function handleSubmit() {
           :placeholder="t('auth.reset.confirmPasswordPlaceholder')"
           required
           :disabled="isSaving"
-          class="h-12 rounded-xl border-[#D8E7E3] bg-white px-4 text-[#102F35] shadow-none placeholder:text-[#8AA0A2] focus-visible:ring-[#0B7A75]"
+          class="h-12 rounded-xl border-harbor-line bg-harbor-surface px-4 text-harbor-ink shadow-none placeholder:text-harbor-subtle focus-visible:ring-harbor-accent"
         />
       </div>
 
       <div
         v-if="errorMessage"
         role="alert"
-        class="flex items-start gap-2.5 rounded-xl bg-[#fff0ef] p-3.5 text-sm text-[#a62f2f]"
+        class="flex items-start gap-2.5 rounded-xl bg-harbor-danger-soft p-3.5 text-sm text-harbor-danger-strong"
       >
         <AlertCircle class="mt-0.5 size-4 shrink-0" />
         <span>

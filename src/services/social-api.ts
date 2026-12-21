@@ -70,9 +70,17 @@ export interface FriendRequest {
   createdAt: string;
 }
 
+/** A friend request the viewer sent that waits for an answer. Only the person's ID: they are not a friend yet. */
+export interface OutgoingFriendRequest {
+  id: string;
+  userId: string;
+  createdAt: string;
+}
+
 export interface FriendsResponse {
   friends: Friend[];
   incomingRequests: FriendRequest[];
+  outgoingRequests: OutgoingFriendRequest[];
 }
 
 export interface UserNotification {
@@ -665,6 +673,11 @@ export const socialApi = {
   },
 
   declineFriend(accessToken: string, requestId: string) {
+    return request<void>(`/friends/${requestId}`, accessToken, { method: 'DELETE' });
+  },
+
+  /** Withdraws a friend request the viewer sent. */
+  cancelFriendRequest(accessToken: string, requestId: string) {
     return request<void>(`/friends/${requestId}`, accessToken, { method: 'DELETE' });
   },
 

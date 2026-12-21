@@ -67,12 +67,12 @@ const goToRegister = () => {
 </script>
 
 <template>
-  <div class="marketing-font min-h-svh bg-[#FBFCF8] text-[#102F35] lg:grid lg:grid-cols-2">
+  <div class="marketing-font min-h-svh bg-harbor-app text-harbor-ink lg:grid lg:grid-cols-2">
     <AuthVisual :title="t('auth.login.visualTitle')" :description="t('auth.login.visualDescription')" />
 
     <section class="flex min-h-svh items-center justify-center px-5 pb-12 pt-[132px] sm:px-10 lg:px-12 xl:px-20">
-      <div v-if="isCheckingSession" class="flex flex-col items-center gap-4 text-[#61777B]">
-        <LoadingRipple class="text-[#0B7A75]" />
+      <div v-if="isCheckingSession" class="flex flex-col items-center gap-4 text-harbor-muted">
+        <LoadingRipple class="text-harbor-accent" />
         <p class="text-sm">{{ t('auth.checkingSession') }}</p>
       </div>
 
@@ -80,14 +80,14 @@ const goToRegister = () => {
         <div class="mb-10 flex items-center justify-between gap-4">
           <RouterLink
             to="/"
-            class="inline-flex items-center gap-2 rounded-full py-2 text-sm font-semibold text-[#27595D] underline-offset-4 hover:text-[#0B7A75] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75]"
+            class="inline-flex items-center gap-2 rounded-full py-2 text-sm font-semibold text-harbor-ink-soft underline-offset-4 hover:text-harbor-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent"
           >
             <ArrowLeftAnimated :size="16" animate-on-hover animate-on-tap trigger-target="parent" />
             {{ t('common.backToHome') }}
           </RouterLink>
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-full bg-[#E6F4F1] px-3 py-2 text-sm font-semibold text-[#0B7A75] transition-colors hover:bg-[#D8ECE8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75] lg:hidden"
+            class="inline-flex items-center gap-2 rounded-full bg-harbor-accent-soft px-3 py-2 text-sm font-semibold text-harbor-accent transition-colors hover:bg-harbor-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent lg:hidden"
             :disabled="isAuthenticating"
             @click="createMeeting"
           >
@@ -96,7 +96,7 @@ const goToRegister = () => {
           </button>
         </div>
 
-        <SplitText as="p" :text="t('auth.login.eyebrow')" class="text-sm font-semibold text-[#0B7A75]" />
+        <SplitText as="p" :text="t('auth.login.eyebrow')" class="text-sm font-semibold text-harbor-accent" />
         <SplitText
           as="h1"
           :text="t('auth.login.title', { appName: branding.appName })"
@@ -107,12 +107,12 @@ const goToRegister = () => {
           as="p"
           :text="t('auth.login.description')"
           :delay="140"
-          class="mt-4 text-base leading-7 text-[#61777B]"
+          class="mt-4 text-base leading-7 text-harbor-muted"
         />
 
         <form class="mt-9 space-y-5" @submit.prevent="handleLogin" @keydown="handleLoginKeydown">
           <div class="space-y-2">
-            <Label for="email" class="text-[#27595D]">{{ t('auth.email') }}</Label>
+            <Label for="email" class="text-harbor-ink-soft">{{ t('auth.email') }}</Label>
             <Input
               ref="emailInput"
               id="email"
@@ -122,16 +122,16 @@ const goToRegister = () => {
               :placeholder="t('auth.emailPlaceholder')"
               required
               :disabled="isAuthenticating"
-              class="h-12 rounded-xl border-[#D8E7E3] bg-white px-4 text-[#102F35] shadow-none placeholder:text-[#8AA0A2] focus-visible:ring-[#0B7A75]"
+              class="h-12 rounded-xl border-harbor-line bg-harbor-surface px-4 text-harbor-ink shadow-none placeholder:text-harbor-subtle focus-visible:ring-harbor-accent"
             />
           </div>
 
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-4">
-              <Label for="password" class="text-[#27595D]">{{ t('auth.password') }}</Label>
+              <Label for="password" class="text-harbor-ink-soft">{{ t('auth.password') }}</Label>
               <RouterLink
                 to="/forgot-password"
-                class="rounded text-sm font-semibold text-[#0B7A75] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75]"
+                class="rounded text-sm font-semibold text-harbor-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent"
                 data-forgot-password
               >
                 {{ t('auth.login.forgotPassword') }}
@@ -146,11 +146,11 @@ const goToRegister = () => {
                 :placeholder="t('auth.login.passwordPlaceholder')"
                 required
                 :disabled="isAuthenticating"
-                class="h-12 rounded-xl border-[#D8E7E3] bg-white px-4 pr-12 text-[#102F35] shadow-none placeholder:text-[#8AA0A2] focus-visible:ring-[#0B7A75]"
+                class="h-12 rounded-xl border-harbor-line bg-harbor-surface px-4 pr-12 text-harbor-ink shadow-none placeholder:text-harbor-subtle focus-visible:ring-harbor-accent"
               />
               <button
                 type="button"
-                class="harbor-ghost-action absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-[#27595D]"
+                class="harbor-ghost-action absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-harbor-ink-soft"
                 :aria-label="isPasswordVisible ? 'Hide password' : 'Show password'"
                 :disabled="isAuthenticating"
                 @click="isPasswordVisible = !isPasswordVisible"
@@ -170,7 +170,7 @@ const goToRegister = () => {
           <div
             v-if="hasLoginError"
             role="alert"
-            class="flex items-start gap-2.5 rounded-xl bg-[#fff0ef] p-3.5 text-sm text-[#a62f2f]"
+            class="flex items-start gap-2.5 rounded-xl bg-harbor-danger-soft p-3.5 text-sm text-harbor-danger-strong"
           >
             <AlertCircle class="mt-0.5 size-4 shrink-0" />
             {{ errorMessage }}
@@ -192,7 +192,7 @@ const goToRegister = () => {
             v-if="hasLoginError"
             type="button"
             variant="outline"
-            class="harbor-soft-action h-11 w-full rounded-full border-transparent bg-[#E6F4F1] text-[#27595D]"
+            class="harbor-soft-action h-11 w-full rounded-full border-transparent bg-harbor-accent-soft text-harbor-ink-soft"
             @click="handleRetry"
           >
             {{ t('common.retry') }}
@@ -206,11 +206,11 @@ const goToRegister = () => {
           @credential="handleGoogleCredential"
         />
 
-        <p class="mt-8 text-sm text-[#61777B]">
+        <p class="mt-8 text-sm text-harbor-muted">
           <span class="mr-2">{{ t('auth.login.newUser', { appName: branding.appName }) }}</span>
           <button
             type="button"
-            class="font-semibold text-[#0B7A75] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75] disabled:cursor-not-allowed disabled:opacity-50"
+            class="font-semibold text-harbor-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="isAuthenticating"
             @click="goToRegister"
           >
@@ -218,11 +218,11 @@ const goToRegister = () => {
           </button>
         </p>
 
-        <div class="mt-9 border-t border-[#D8E7E3] pt-7">
+        <div class="mt-9 border-t border-harbor-line pt-7">
           <button
             type="button"
             :disabled="isAuthenticating"
-            class="inline-flex items-center gap-2 text-sm font-semibold text-[#27595D] underline-offset-4 hover:text-[#0B7A75] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75] disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex items-center gap-2 text-sm font-semibold text-harbor-ink-soft underline-offset-4 hover:text-harbor-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent disabled:cursor-not-allowed disabled:opacity-50"
             @click="createMeeting"
           >
             {{ t('auth.login.guestMeeting') }}
