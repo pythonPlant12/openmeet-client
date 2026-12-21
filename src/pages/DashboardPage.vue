@@ -44,6 +44,7 @@ import { leavesActiveCall, showsLiveCallRing } from '@/lib/live-call';
 import { callAgainTargets } from '@/lib/meetings';
 import {
   type ConversationActivity,
+  MAX_PINNED_CONVERSATIONS,
   sortConversationsByActivity,
   toggledReactions,
   upsertConversationByActivity,
@@ -274,7 +275,7 @@ watch(messages, (nextMessages) => {
 });
 
 function loadMessageAttachment(path: string) {
-  void messageAttachmentCache.ensure([path]);
+  return messageAttachmentCache.ensure([path]);
 }
 
 // One batch, so the cache loads a few at a time: the server refuses Giphy requests past its limit at once.
@@ -436,6 +437,9 @@ const canRequestNotificationPermission = computed(() => notificationPermission.v
 
 const friendById = computed(() => new Map(friends.value.map((friend) => [friend.id, friend])));
 const groupConversations = computed(() => conversations.value.filter((conversation) => conversation.kind === 'group'));
+const pinLimitReached = computed(
+  () => conversations.value.filter(({ pinnedAt }) => pinnedAt).length >= MAX_PINNED_CONVERSATIONS,
+);
 const filteredConversations = computed(() =>
   filterConversations(
     conversations.value,
@@ -2461,6 +2465,35 @@ async function toggleConversationRead(conversation: Conversation) {
   }
 }
 
+// The pin moves the chat at once and rolls back if the server rejects it, for example at the pin limit.
+async function toggleConversationPin(conversation: Conversation) {
+  const token = accessToken.value;
+  if (!token) return;
+  const pin = !conversation.pinnedAt;
+  const previous = conversations.value.find(({ id }) => id === conversation.id);
+  setConversationPinnedAt(conversation.id, pin ? new Date().toISOString() : null);
+  try {
+    if (pin) await socialApi.pinConversation(token, conversation.id);
+    else await socialApi.unpinConversation(token, conversation.id);
+  } catch (error) {
+    console.error('[Dashboard] Failed to update pin:', error);
+    if (previous) setConversationPinnedAt(previous.id, previous.pinnedAt);
+    toast({
+      title: error instanceof SocialApiError && error.status === 409 ? error.message : 'Could not update pin.',
+      variant: 'destructive',
+    });
+  }
+}
+
+function setConversationPinnedAt(conversationId: string, pinnedAt: string | null) {
+  conversations.value = sortConversationsByActivity(
+    conversations.value.map((conversation) =>
+      conversation.id === conversationId ? { ...conversation, pinnedAt } : conversation,
+    ),
+    conversationActivity.value,
+  );
+}
+
 function setConversationMarkedUnread(conversationId: string, markedUnread: boolean) {
   conversations.value = conversations.value.map((conversation) =>
     conversation.id === conversationId ? { ...conversation, markedUnread } : conversation,
@@ -2749,6 +2782,7 @@ async function startConversationCall(conversation: Conversation) {
             v-model:segment="chatSegments.activeSegmentId.value"
             :segments="chatSegments.segments.value"
             :segment-unread-counts="segmentUnreadCounts"
+            :pin-limit-reached="pinLimitReached"
             :active-context-menu-id="activeContextMenuId"
             :conversations="filteredConversations"
             :context-menu-key="contextMenuKey"
@@ -2791,6 +2825,7 @@ async function startConversationCall(conversation: Conversation) {
             @decline-group-invitation="declineGroupInvitation"
             @group-invitation-details="openGroupInvitationInfo"
             @toggle-read="toggleConversationRead"
+            @toggle-pin="toggleConversationPin"
             @create-segment="openCreateSegment"
             @rename-segment="openRenameSegment"
             @delete-segment="segmentToDelete = $event"

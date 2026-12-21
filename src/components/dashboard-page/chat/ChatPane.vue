@@ -58,7 +58,7 @@ const props = defineProps<{
   attachmentUrls?: Record<string, string>;
   isAttachmentLoading?: (path: string) => boolean;
   hasAttachmentError?: (path: string) => boolean;
-  loadAttachment?: (path: string) => void;
+  loadAttachment?: (path: string) => void | Promise<void>;
   unreadStartSequence?: number | null;
   groupMembers?: GroupMember[];
   groupMembersHasMore?: boolean;

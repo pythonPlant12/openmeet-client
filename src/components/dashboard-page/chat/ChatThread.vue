@@ -60,7 +60,7 @@ const props = withDefaults(
     attachmentUrls?: Record<string, string>;
     isAttachmentLoading?: (path: string) => boolean;
     hasAttachmentError?: (path: string) => boolean;
-    loadAttachment?: (path: string) => void;
+    loadAttachment?: (path: string) => void | Promise<void>;
     unreadStartSequence?: number | null;
     attachmentsEnabled?: boolean;
     /** Voice messages are sent as audio attachments, so they also need attachments enabled. */
@@ -417,6 +417,42 @@ function addFiles(selected: File[], rejectedForSizeAlready = false) {
   if (available > 0) attachments.value = [...attachments.value, ...allowed.slice(0, available)];
 }
 
+// Files dragged from the desktop attach on drop. Without this, the browser handles the drop itself: it opens an
+// image or PDF in place of the app and downloads anything it cannot show, such as a zip.
+const isDraggingFiles = ref(false);
+let dragDepth = 0;
+
+function isFileDrag(event: DragEvent) {
+  return props.attachmentsEnabled && !!event.dataTransfer?.types.includes('Files');
+}
+
+function onFileDragEnter(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  dragDepth += 1;
+  isDraggingFiles.value = true;
+}
+
+function onFileDragOver(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer!.dropEffect = props.sending ? 'none' : 'copy';
+}
+
+function onFileDragLeave(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) isDraggingFiles.value = false;
+}
+
+function onFileDrop(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  dragDepth = 0;
+  isDraggingFiles.value = false;
+  addFiles([...(event.dataTransfer?.files ?? [])]);
+}
+
 function removeAttachment(file: File) {
   if (props.sending) return;
   attachments.value = attachments.value.filter((attachment) => attachment !== file);
@@ -745,7 +781,19 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div
+    class="relative flex min-h-0 flex-1 flex-col"
+    @dragenter="onFileDragEnter"
+    @dragover="onFileDragOver"
+    @dragleave="onFileDragLeave"
+    @drop="onFileDrop"
+  >
+    <div
+      v-if="isDraggingFiles"
+      class="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-harbor-accent bg-harbor-surface/90 text-sm font-semibold text-harbor-accent"
+    >
+      Drop files to attach
+    </div>
     <div class="relative flex min-h-0 flex-1 flex-col">
       <!-- A scroller resets touch-action, so the history keeps horizontal pans away from the browser itself;
         otherwise a sideways touch where no message row covers it (an empty chat) never reaches swipe-back. -->

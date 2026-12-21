@@ -33,6 +33,10 @@
     --harbor-danger: 196 81 61;
     --harbor-danger-strong: 169 67 50;
     --harbor-danger-soft: 255 240 234;
+    --harbor-success: 22 128 61;
+    --harbor-success-soft: 223 243 229;
+    --harbor-warning: 194 101 18;
+    --harbor-warning-soft: 255 241 223;
     /* A shade that stays dark in both appearances: dialog backdrops, media backdrops, and dark chips over
        pictures. */
     --harbor-shade: 17 27 33;
@@ -117,6 +121,10 @@
     --harbor-danger: 214 104 86;
     --harbor-danger-strong: 232 140 124;
     --harbor-danger-soft: 66 36 31;
+    --harbor-success: 110 200 141;
+    --harbor-success-soft: 29 56 40;
+    --harbor-warning: 236 163 92;
+    --harbor-warning-soft: 66 45 24;
     --harbor-shade: 0 0 0;
     --harbor-fill: 74 84 91;
     --harbor-fill-strong: 96 109 117;
@@ -390,15 +398,13 @@
   color: rgb(var(--harbor-muted));
 }
 
-/* The icon sits in a gray disc, like an avatar in a list row. */
+/* The icon sits in a disc of its kind's color (ToastIcon), like an avatar in a list row. */
 .harbor-toaster [data-sonner-toast] [data-icon] {
   width: 2.25rem;
   height: 2.25rem;
   margin: 0;
   justify-content: center;
   border-radius: 999px;
-  background: rgb(var(--harbor-hover));
-  color: rgb(var(--harbor-icon));
 }
 
 .harbor-toaster [data-sonner-toast] [data-button] {
@@ -2002,6 +2008,10 @@
     --harbor-danger: 217 137 123;
     --harbor-danger-strong: 196 81 61;
     --harbor-danger-soft: 64 34 29;
+    --harbor-success: 110 200 141;
+    --harbor-success-soft: 29 56 40;
+    --harbor-warning: 236 163 92;
+    --harbor-warning-soft: 66 45 24;
     --harbor-shadow-soft: 0 6px 18px rgb(0 0 0 / 0.35);
     --harbor-shadow-raised: 0 8px 22px rgb(0 0 0 / 0.4);
     --harbor-shadow-around: 0 0 0 1px rgb(255 255 255 / 0.04), 0 0 8px rgb(0 0 0 / 0.4);

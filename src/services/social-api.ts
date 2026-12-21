@@ -223,6 +223,8 @@ export interface Conversation {
   messageCount: number;
   unreadCount: number;
   markedUnread: boolean;
+  /** When the current user pinned the conversation, or null when they have not. Only they see it. */
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** The conversation's live call, which any member can join, with the users connected to it. */
@@ -973,6 +975,15 @@ export const socialApi = {
 
   markConversationUnread(accessToken: string, conversationId: string) {
     return request<void>(`/conversations/${conversationId}/unread`, accessToken, { method: 'POST' });
+  },
+
+  /** Pins the conversation for the current user. Fails with 409 at the pin limit. */
+  pinConversation(accessToken: string, conversationId: string) {
+    return request<void>(`/conversations/${conversationId}/pin`, accessToken, { method: 'POST' });
+  },
+
+  unpinConversation(accessToken: string, conversationId: string) {
+    return request<void>(`/conversations/${conversationId}/unpin`, accessToken, { method: 'POST' });
   },
 
   createConversationMessage(accessToken: string, conversationId: string, content: string, replyToSequence?: number) {
