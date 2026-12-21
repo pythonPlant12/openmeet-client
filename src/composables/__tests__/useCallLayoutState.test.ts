@@ -1,11 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { effectScope } from 'vue';
 
 import { useActiveCallLayout, useCallLayoutState } from '@/composables/useCallLayoutState';
 import { playHaptic } from '@/services/haptics';
 
 vi.mock('@/services/haptics', () => ({ playHaptic: vi.fn() }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  useActiveCallLayout().reset();
+  vi.clearAllMocks();
+});
+
+/** One mounted call surface (the call screen in the page, or the popout's view) for as long as it shows. */
+function mountCallSurface() {
+  const scope = effectScope();
+  const layout = scope.run(() => useActiveCallLayout())!;
+  return { layout, unmount: () => scope.stop() };
+}
 
 describe('useCallLayoutState', () => {
   it('pins on a tile tap and unpins back to the previous layout, with a selection haptic each time', () => {
@@ -69,5 +80,64 @@ describe('useCallLayoutState', () => {
     callScreen.reset();
     expect(miniCall.viewMode.value).toBeNull();
     expect(miniCall.pinnedParticipantId.value).toBeNull();
+  });
+
+  it('restores the full screen view, the layout, and the pin after a popout round trip', () => {
+    const callScreen = mountCallSurface();
+    callScreen.layout.setViewMode('grid');
+    callScreen.layout.togglePin('ada');
+    callScreen.layout.toggleFullscreen();
+    // Popping out collapses the call: the call screen goes away and the popout shows the call.
+    callScreen.unmount();
+    const popout = mountCallSurface();
+    expect(popout.layout.pinnedParticipantId.value).toBe('ada');
+
+    // Returning closes the popout and opens the call screen again.
+    popout.unmount();
+    const returned = mountCallSurface();
+    expect(returned.layout.isFullscreen.value).toBe(true);
+    expect(returned.layout.viewMode.value).toBe('speaker');
+    expect(returned.layout.pinnedParticipantId.value).toBe('ada');
+    returned.layout.togglePin('ada');
+    expect(returned.layout.viewMode.value).toBe('grid');
+  });
+
+  it('drops a pin on someone who left while the call floated, and the automatic layout takes over', () => {
+    const callScreen = mountCallSurface();
+    callScreen.layout.togglePin('ada');
+    callScreen.unmount();
+    // Ada leaves while the call shows in the always-on-top window.
+    const floating = mountCallSurface();
+    floating.layout.keepPinAmong(['me', 'bob']);
+    floating.unmount();
+
+    const returned = mountCallSurface();
+    expect(returned.layout.pinnedParticipantId.value).toBeNull();
+    expect(returned.layout.viewMode.value).toBeNull();
+  });
+
+  it('starts the next call in the automatic layout, out of the full screen view', () => {
+    const callScreen = mountCallSurface();
+    callScreen.layout.setViewMode('speaker');
+    callScreen.layout.togglePin('ada');
+    callScreen.layout.toggleFullscreen();
+    callScreen.layout.reset();
+    callScreen.unmount();
+
+    const nextCall = mountCallSurface();
+    expect(nextCall.layout.isFullscreen.value).toBe(false);
+    expect(nextCall.layout.viewMode.value).toBeNull();
+    expect(nextCall.layout.pinnedParticipantId.value).toBeNull();
+  });
+
+  it('keeps nothing across a reload', async () => {
+    const callScreen = mountCallSurface();
+    callScreen.layout.setViewMode('speaker');
+    callScreen.layout.toggleFullscreen();
+    vi.resetModules();
+    const reloaded = await import('@/composables/useCallLayoutState');
+    const layout = reloaded.useActiveCallLayout();
+    expect(layout.isFullscreen.value).toBe(false);
+    expect(layout.viewMode.value).toBeNull();
   });
 });

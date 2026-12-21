@@ -1,6 +1,6 @@
 import { type Action, toast as sonnerToast } from 'vue-sonner';
 
-export type ToastVariant = 'default' | 'success' | 'destructive';
+export type ToastVariant = 'default' | 'success' | 'warning' | 'destructive';
 
 export interface ToastOptions {
   title: string;
@@ -21,6 +21,7 @@ export function toast({ title, description, duration, variant, action, cancel }:
   const options = { description, duration, action, cancel };
   sonnerToast.dismiss();
   if (variant === 'destructive') return sonnerToast.error(title, options);
+  if (variant === 'warning') return sonnerToast.warning(title, options);
   if (variant === 'success') return sonnerToast.success(title, options);
   return sonnerToast.info(title, options);
 }
