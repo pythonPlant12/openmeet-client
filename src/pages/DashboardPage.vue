@@ -42,6 +42,7 @@ import { SIDEBAR_COLLAPSED_WIDTH, useSidebarResize } from '@/composables/useSide
 import { useWebrtc } from '@/composables/useWebrtc';
 import { askToLeaveActiveCall } from '@/lib/leave-call-prompt';
 import { formatListTime } from '@/lib/list-time';
+import { liveFriendship } from '@/lib/friendship';
 import { leavesActiveCall, showsLiveCallRing } from '@/lib/live-call';
 import { callAgainTargets } from '@/lib/meetings';
 import {
@@ -83,6 +84,7 @@ import {
   type MeetingPerson,
   type MeetingSession,
   type MessageReaction,
+  type OutgoingFriendRequest,
   SocialApiError,
   type UserSearchResult,
   socialApi,
@@ -147,6 +149,9 @@ const groupAvatarUrls = ref<Record<string, string>>({});
 const loadingFriendAvatarIds = ref(new Set<string>());
 const loadingGroupAvatarIds = ref(new Set<string>());
 const incomingFriendRequests = ref<FriendRequest[]>([]);
+const outgoingFriendRequests = ref<OutgoingFriendRequest[]>([]);
+// Until the friends list loads, a profile's friend button follows the friendship the profile reported.
+const hasLoadedFriends = ref(false);
 const directRequests = ref<DirectMessageRequest[]>([]);
 const groupInvitations = ref<GroupInvitation[]>([]);
 const activeGroupInvitation = ref<GroupInvitation | null>(null);
@@ -178,6 +183,8 @@ const isRefreshingConversations = ref(false);
 const isRefreshingFriends = ref(false);
 const isOpeningDirect = ref<string | null>(null);
 const isAddingFriend = ref(false);
+// True while the profile's friend button sends or cancels a request.
+const isUpdatingProfileFriendRequest = ref(false);
 const isRemovingFriend = ref<string | null>(null);
 const isDeletingConversation = ref<string | null>(null);
 const isLeavingGroup = ref<string | null>(null);
@@ -555,6 +562,19 @@ const contactProfilePendingRequest = computed(() =>
     ? (incomingFriendRequests.value.find((request) => request.user.id === contactProfile.value?.id) ?? null)
     : null,
 );
+// The friend button follows the live friends list, which refreshes on every `Friends` event.
+const contactProfileFriendship = computed(() => {
+  const profile = contactProfile.value;
+  if (!profile) return 'none';
+  const lists = hasLoadedFriends.value
+    ? {
+        friends: friends.value,
+        incomingRequests: incomingFriendRequests.value,
+        outgoingRequests: outgoingFriendRequests.value,
+      }
+    : null;
+  return liveFriendship(profile.id, lists, profile.friendship);
+});
 const isCallLaunchActive = computed(() => startingCallConversationId.value !== null);
 // The active call (ADR 0001): a live call that is yours offers Return to call, which expands the call screen.
 const {
@@ -1120,6 +1140,8 @@ async function loadWorkspace() {
         token,
       );
       incomingFriendRequests.value = friendData.incomingRequests;
+      outgoingFriendRequests.value = friendData.outgoingRequests;
+      hasLoadedFriends.value = true;
       applied = true;
     }
     if (shouldApplyDashboardRequest(conversationRequest, conversationRefreshRequest, isUnmounted)) {
@@ -1168,6 +1190,8 @@ async function refreshFriends() {
       token,
     );
     incomingFriendRequests.value = friendData.incomingRequests;
+    outgoingFriendRequests.value = friendData.outgoingRequests;
+    hasLoadedFriends.value = true;
   } catch (error) {
     if (isUnmounted) return;
     console.error('[Dashboard] Failed to refresh friends:', error);
@@ -2163,7 +2187,6 @@ async function respondToFriendRequest(request: FriendRequest, accept: boolean) {
   const token = accessToken.value;
   if (!token || isRespondingToFriendRequest.value) return;
 
-  const profileWasOpen = contactProfile.value?.id === request.user.id;
   clearFeedback();
   isRespondingToFriendRequest.value = request.id;
   try {
@@ -2174,8 +2197,8 @@ async function respondToFriendRequest(request: FriendRequest, accept: boolean) {
       await socialApi.declineFriend(token, request.id);
       feedbackMessage.value = 'Friend request declined.';
     }
+    // An open profile stays open: its friend button follows the refreshed list.
     await refreshFriends();
-    if (profileWasOpen && contactProfile.value?.id === request.user.id) void setContactProfileDialogOpen(false);
   } catch (error) {
     console.error('[Dashboard] Failed to respond to friend request:', error);
     feedbackError.value = 'Could not update friend request.';
@@ -2566,7 +2589,8 @@ async function changeMemberFriendship(member: GroupMember, change: 'add' | 'remo
 async function addProfileFriend() {
   const token = accessToken.value;
   const profile = contactProfile.value;
-  if (!token || !profile) return;
+  if (!token || !profile || isUpdatingProfileFriendRequest.value) return;
+  isUpdatingProfileFriendRequest.value = true;
   try {
     await socialApi.addFriendById(token, profile.id);
     toast({ title: `Friend request sent to ${profile.name}.`, variant: 'success' });
@@ -2577,6 +2601,56 @@ async function addProfileFriend() {
       description: error instanceof SocialApiError ? error.message : undefined,
       variant: 'destructive',
     });
+  } finally {
+    // A conflict means the friendship changed elsewhere, so the refreshed list corrects the button either way.
+    await refreshFriends();
+    isUpdatingProfileFriendRequest.value = false;
+  }
+}
+
+async function cancelProfileFriendRequest() {
+  const token = accessToken.value;
+  const profileId = contactProfile.value?.id;
+  const request = outgoingFriendRequests.value.find((item) => item.userId === profileId);
+  if (!token || !request || isUpdatingProfileFriendRequest.value) return;
+  isUpdatingProfileFriendRequest.value = true;
+  try {
+    await socialApi.cancelFriendRequest(token, request.id);
+  } catch (error) {
+    console.error('[Dashboard] Failed to cancel friend request:', error);
+    toast({ title: 'Could not cancel the friend request.', variant: 'destructive' });
+  } finally {
+    await refreshFriends();
+    isUpdatingProfileFriendRequest.value = false;
+  }
+}
+
+// A friendship change reveals or hides the details only friends see, so the open profile reloads quietly.
+watch(
+  [() => contactProfile.value?.id, contactProfileFriendship],
+  ([profileId, friendship], [previousId, previousFriendship]) => {
+    const profile = contactProfile.value;
+    if (
+      !profile ||
+      profileId !== previousId ||
+      friendship === previousFriendship ||
+      friendship === profile.friendship ||
+      isContactProfileLoading.value
+    )
+      return;
+    void reloadContactProfile(profile.id);
+  },
+);
+
+async function reloadContactProfile(profileId: string) {
+  const token = accessToken.value;
+  if (!token) return;
+  const request = ++contactProfileRequest;
+  try {
+    const profile = await socialApi.getUserProfile(token, profileId);
+    if (shouldApplyDashboardRequest(request, contactProfileRequest, isUnmounted)) contactProfile.value = profile;
+  } catch (error) {
+    console.error('[Dashboard] Failed to reload contact profile:', error);
   }
 }
 
@@ -3177,7 +3251,9 @@ async function startConversationCall(conversation: Conversation) {
       :confirmation-open="isContactRemoveConfirmationOpen"
       :profile="contactProfile"
       :profile-friend="contactProfileFriend"
+      :friendship="contactProfileFriendship"
       :pending-request="contactProfilePendingRequest"
+      :friend-request-busy="isUpdatingProfileFriendRequest"
       :loading="isContactProfileLoading"
       :error="contactProfileError"
       :removing-id="isRemovingFriend"
@@ -3197,6 +3273,7 @@ async function startConversationCall(conversation: Conversation) {
       @chat="openContactProfileChat"
       @remove="removeProfileFriend"
       @add-friend="addProfileFriend"
+      @cancel-request="cancelProfileFriendRequest"
       @accept-request="respondToFriendRequest($event, true)"
       @decline-request="respondToFriendRequest($event, false)"
     />
