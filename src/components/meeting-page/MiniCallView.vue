@@ -4,12 +4,14 @@ import { Maximize2, PhoneOff, PictureInPicture2 } from 'lucide-vue-next';
 import { computed, nextTick, provide, ref, toRef, watch, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConnectionQualityWarning from '@/components/meeting-page/ConnectionQualityWarning.vue';
 import MeetingActionMenu from '@/components/meeting-page/MeetingActionMenu.vue';
 import MeetingMediaControl from '@/components/meeting-page/MeetingMediaControl.vue';
 import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
 import { useActiveSpeaker } from '@/composables/useActiveSpeaker';
 import { useActiveCallLayout } from '@/composables/useCallLayoutState';
 import { useElementSize } from '@/composables/useOwnWindowObservers';
+import type { PoorConnection } from '@/lib/connection-warning';
 import { callFormFactor, selectCallLayout } from '@/lib/meeting-layout';
 import { MENU_CONTAINER_PADDING, type MenuBounds, menuContainerKey } from '@/lib/menu-container';
 import { playHaptic } from '@/services/haptics';
@@ -21,7 +23,8 @@ import type { Participant } from '@/xstate/machines/webrtc/types';
 // (microphone and camera with their device menus, the ⋮ menu with the layout, and Leave), only smaller. Expand
 // and pop out sit at the top right. The controls show on hover with a mouse, while `controlsShown` is set, and
 // while one of their menus is open. Their menus open inside this view in the call's dark style, and it reports
-// where they reach (`menu-bounds`), so the mini call can grow to hold them.
+// where they reach (`menu-bounds`), so the mini call can grow to hold them. While the connection is poor, a
+// warning shows at the top left in `warningForm` (a dot on the mini call, compact in the popout), controls or not.
 const props = defineProps<{
   participants: Participant[];
   isMuted?: boolean;
@@ -46,6 +49,9 @@ const props = defineProps<{
   isPresenting?: boolean;
   statuses?: Record<string, UserStatus>;
   avatarUrls?: Record<string, string>;
+  /** Set while the call's connection is poor. */
+  poorConnection?: PoorConnection | null;
+  warningForm?: 'compact' | 'dot';
 }>();
 const emit = defineEmits<{
   /** A single tap on the video. */
@@ -204,6 +210,17 @@ function onLeave() {
       @tap="emit('tap')"
       @toggle-fullscreen="emit('expand')"
     />
+    <div
+      v-if="poorConnection"
+      class="pointer-events-none absolute left-0 top-0 z-10 flex max-w-[60%]"
+      :class="warningForm === 'compact' ? 'p-1.5' : 'p-3'"
+    >
+      <ConnectionQualityWarning
+        :form="warningForm ?? 'dot'"
+        :reason="poorConnection.reason"
+        :packet-loss-percent="poorConnection.packetLossPercent"
+      />
+    </div>
     <div
       class="meeting-controls-dark absolute right-0 top-0 z-10 flex items-center gap-1 p-1.5 transition-opacity duration-200 [--meeting-control-icon:1rem] [--meeting-control-size:2rem]"
       :class="revealClass"

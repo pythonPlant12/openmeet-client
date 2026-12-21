@@ -456,7 +456,7 @@ onBeforeUnmount(clearLongPress);
                     type="button"
                     data-swipe-action
                     class="flex h-full w-full items-center justify-start text-white transition-colors"
-                    :class="armed ? 'bg-harbor-ink-soft' : 'bg-harbor-icon'"
+                    :class="armed ? 'bg-harbor-fill-strong' : 'bg-harbor-fill'"
                     :aria-label="`Call ${friend.name}`"
                     @click="
                       close();

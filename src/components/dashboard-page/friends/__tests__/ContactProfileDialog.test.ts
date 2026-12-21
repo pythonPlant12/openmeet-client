@@ -27,6 +27,29 @@ const stubs = {
 };
 
 describe('ContactProfileDialog', () => {
+  it('says why there is no profile to show', () => {
+    const wrapper = mount(ContactProfileDialog, {
+      props: {
+        open: true,
+        confirmationOpen: false,
+        profile: null,
+        profileFriend: null,
+        loading: false,
+        error: 'Profile not found',
+        removingId: null,
+        opening: null,
+        callActive: false,
+        avatarUrls: {},
+        avatarLoading: false,
+        formatDate: () => 'Unavailable',
+      },
+      global: { stubs },
+    });
+
+    expect(wrapper.text()).toContain('Profile info');
+    expect(wrapper.text()).toContain('Profile not found');
+  });
+
   it('keeps the profile layout while live details load so the dialog does not jump', () => {
     const wrapper = mount(ContactProfileDialog, {
       props: {
@@ -44,6 +67,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: false,
           relationship: 'friend',
+          friendship: 'friends',
         },
         profileFriend: null,
         loading: true,
@@ -85,6 +109,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: true,
           relationship: 'friend',
+          friendship: 'friends',
         },
         profileFriend: { id: 'friend-1', name: 'Alex Smith', email: 'alex@example.com', isOnline: true },
         loading: false,
@@ -129,6 +154,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: false,
           relationship: 'none',
+          friendship: 'none',
         },
         profileFriend: null,
         loading: false,
@@ -172,6 +198,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: false,
           relationship: 'none',
+          friendship: 'none',
         },
         profileFriend: null,
         pendingRequest: request,
@@ -212,6 +239,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: true,
           relationship: 'owner',
+          friendship: 'none',
         },
         profileFriend: null,
         loading: false,
@@ -255,6 +283,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: true,
           relationship: 'friend',
+          friendship: 'friends',
         },
         profileFriend: null,
         loading: false,
@@ -291,6 +320,7 @@ describe('ContactProfileDialog', () => {
         lastSeenAt: null,
         isOnline: true,
         relationship: 'friend' as const,
+        friendship: 'friends' as const,
       },
       profileFriend: friend,
       loading: false,
@@ -336,6 +366,7 @@ describe('ContactProfileDialog', () => {
       lastSeenAt: null,
       isOnline: true,
       relationship: 'friend' as const,
+      friendship: 'friends' as const,
     };
     const mountProfile = (inLiveCall: boolean) =>
       mount(ContactProfileDialog, {

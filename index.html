@@ -18,7 +18,17 @@
         margin: 0;
         padding: 0;
       }
+      /* The dark Harbor app background and ink (--harbor-app and --harbor-ink under .dark in index.css). */
+      html.dark,
+      html.dark body {
+        background-color: #111416;
+        color: #e9edef;
+        color-scheme: dark;
+      }
     </style>
+    <!-- Applies the stored appearance before the first paint, so a dark load never flashes light. It is a classic,
+         render-blocking script in public/ because the production Content-Security-Policy allows no inline scripts. -->
+    <script src="/appearance.js"></script>
   </head>
   <body>
     <div id="app"></div>

@@ -129,7 +129,7 @@ function togglePlayback() {
         }}</template></span
       >
       <span
-        class="absolute -bottom-1 -left-1.5 flex size-5 items-center justify-center rounded-full bg-white shadow-sm"
+        class="absolute -bottom-1 -left-1.5 flex size-5 items-center justify-center rounded-full bg-harbor-surface shadow-sm"
         :class="hasPlayed ? 'text-harbor-accent' : 'text-harbor-subtle'"
         ><Mic class="size-3.5" :stroke-width="2.5"
       /></span>

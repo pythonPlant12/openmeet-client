@@ -115,7 +115,7 @@ const focusReturn = useOverlayFocusReturn();
         align="end"
         :side-offset="8"
         :collision-padding="12"
-        class="z-[2000] flex max-h-[var(--reka-popover-content-available-height)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-harbor-line bg-white p-1 shadow-[0_18px_48px_rgba(16,47,53,0.18)] focus:outline-none"
+        class="z-[2000] flex max-h-[var(--reka-popover-content-available-height)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-1 shadow-[0_18px_48px_rgba(16,47,53,0.18)] focus:outline-none"
         :class="
           prefersReducedMotion
             ? ''
@@ -133,7 +133,7 @@ const focusReturn = useOverlayFocusReturn();
           <Button
             type="button"
             variant="outline"
-            class="rounded-full border-harbor-line bg-white text-harbor-ink-soft"
+            class="rounded-full border-harbor-line bg-harbor-surface text-harbor-ink-soft"
             @click="ensurePicker"
           >
             Retry

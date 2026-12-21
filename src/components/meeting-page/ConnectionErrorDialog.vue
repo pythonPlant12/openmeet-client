@@ -43,7 +43,7 @@ const handleClose = () => {
 <template>
   <Dialog :open="open" @update:open="(val) => !val && handleClose()"
     ><HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font w-[calc(100%-2rem)] max-w-md rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
       data-testid="connection-error-dialog"
       ><DialogHeader class="items-center text-center sm:items-start sm:text-left">

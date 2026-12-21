@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue';
 import MiniCallView from '@/components/meeting-page/MiniCallView.vue';
 import { useCallPopout } from '@/composables/useCallPopout';
 import { useShownParticipant } from '@/composables/useShownParticipant';
+import type { PoorConnection } from '@/lib/connection-warning';
 import type { UserStatus } from '@/services/social-api';
 import type { Participant } from '@/xstate/machines/webrtc/types';
 
@@ -25,6 +26,8 @@ const props = defineProps<{
   isPresenting?: boolean;
   statuses?: Record<string, UserStatus>;
   avatarUrls?: Record<string, string>;
+  /** Set while the call's connection is poor; the popout window shows a compact warning. */
+  poorConnection?: PoorConnection | null;
 }>();
 const emit = defineEmits<{
   (e: 'expand'): void;
@@ -150,6 +153,8 @@ onBeforeUnmount(() => {
         :is-presenting="isPresenting"
         :statuses="statuses"
         :avatar-urls="avatarUrls"
+        :poor-connection="poorConnection"
+        warning-form="compact"
         @expand="emit('expand')"
         @mute="emit('mute')"
         @toggle-video="emit('toggle-video')"

@@ -61,7 +61,7 @@ const props = withDefaults(
     attachmentUrls?: Record<string, string>;
     isAttachmentLoading?: (path: string) => boolean;
     hasAttachmentError?: (path: string) => boolean;
-    loadAttachment?: (path: string) => void;
+    loadAttachment?: (path: string) => void | Promise<void>;
     unreadStartSequence?: number | null;
     attachmentsEnabled?: boolean;
     /** Voice messages are sent as audio attachments, so they also need attachments enabled. */
@@ -422,6 +422,42 @@ function addFiles(selected: File[], rejectedForSizeAlready = false) {
   if (available > 0) attachments.value = [...attachments.value, ...allowed.slice(0, available)];
 }
 
+// Files dragged from the desktop attach on drop. Without this, the browser handles the drop itself: it opens an
+// image or PDF in place of the app and downloads anything it cannot show, such as a zip.
+const isDraggingFiles = ref(false);
+let dragDepth = 0;
+
+function isFileDrag(event: DragEvent) {
+  return props.attachmentsEnabled && !!event.dataTransfer?.types.includes('Files');
+}
+
+function onFileDragEnter(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  dragDepth += 1;
+  isDraggingFiles.value = true;
+}
+
+function onFileDragOver(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer!.dropEffect = props.sending ? 'none' : 'copy';
+}
+
+function onFileDragLeave(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) isDraggingFiles.value = false;
+}
+
+function onFileDrop(event: DragEvent) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  dragDepth = 0;
+  isDraggingFiles.value = false;
+  addFiles([...(event.dataTransfer?.files ?? [])]);
+}
+
 function removeAttachment(file: File) {
   if (props.sending) return;
   attachments.value = attachments.value.filter((attachment) => attachment !== file);
@@ -750,7 +786,19 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div
+    class="relative flex min-h-0 flex-1 flex-col"
+    @dragenter="onFileDragEnter"
+    @dragover="onFileDragOver"
+    @dragleave="onFileDragLeave"
+    @drop="onFileDrop"
+  >
+    <div
+      v-if="isDraggingFiles"
+      class="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-harbor-accent bg-harbor-surface/90 text-sm font-semibold text-harbor-accent"
+    >
+      Drop files to attach
+    </div>
     <div class="relative flex min-h-0 flex-1 flex-col">
       <!-- A scroller resets touch-action, so the history keeps horizontal pans away from the browser itself;
         otherwise a sideways touch where no message row covers it (an empty chat) never reaches swipe-back. -->
@@ -780,8 +828,8 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               data-unread-divider
               class="my-5 flex items-center gap-3 text-xs font-semibold text-harbor-icon"
             >
-              <span class="h-px flex-1 bg-[#D1D7DB]" /><span>Unread messages</span
-              ><span class="h-px flex-1 bg-[#D1D7DB]" />
+              <span class="h-px flex-1 bg-harbor-faint/50" /><span>Unread messages</span
+              ><span class="h-px flex-1 bg-harbor-faint/50" />
             </li>
             <ChatMessage
               :message="message"
@@ -821,7 +869,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
           :animate="{ opacity: 1, scale: 1, y: 0 }"
           :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.6, y: 12 }"
           :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30 }"
-          class="absolute bottom-4 right-4 z-30 flex size-11 items-center justify-center rounded-full bg-white text-harbor-icon shadow-[0_6px_20px_rgba(17,27,33,0.18),0_1px_3px_rgba(17,27,33,0.1)] [@media(hover:hover)]:hover:bg-harbor-hover [@media(hover:hover)]:hover:text-harbor-ink"
+          class="absolute bottom-4 right-4 z-30 flex size-11 items-center justify-center rounded-full bg-harbor-surface text-harbor-icon shadow-[0_6px_20px_rgba(17,27,33,0.18),0_1px_3px_rgba(17,27,33,0.1)] [@media(hover:hover)]:hover:bg-harbor-hover [@media(hover:hover)]:hover:text-harbor-ink"
           :aria-label="showJumpToUnread ? 'Go to unread messages' : 'Scroll to the latest message'"
           :title="showJumpToUnread ? 'Go to unread messages' : 'Scroll to the latest message'"
           @click="showJumpToUnread ? jumpToUnread() : jumpToLatest()"
@@ -864,7 +912,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         >
           <div class="mb-2 flex items-center gap-2.5 rounded-2xl bg-harbor-hover px-3 py-2">
             <span
-              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-harbor-icon shadow-[0_1px_2px_rgba(17,27,33,0.08)]"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-harbor-surface text-harbor-icon shadow-[0_1px_2px_rgba(17,27,33,0.08)]"
               ><Reply class="size-3.5"
             /></span>
             <div class="min-w-0 flex-1 text-xs">
@@ -904,7 +952,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
             <article
               v-for="attachment in attachments"
               :key="`${attachment.name}-${attachment.lastModified}-${attachment.size}`"
-              class="relative flex w-32 shrink-0 flex-col overflow-hidden rounded-xl border border-harbor-line bg-white text-harbor-ink"
+              class="relative flex w-32 shrink-0 flex-col overflow-hidden rounded-xl border border-harbor-line bg-harbor-surface text-harbor-ink"
             >
               <img
                 v-if="attachment.type.startsWith('image/')"
@@ -918,7 +966,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
                 muted
                 playsinline
                 preload="metadata"
-                class="aspect-[4/3] w-full bg-harbor-ink object-cover"
+                class="aspect-[4/3] w-full bg-harbor-shade object-cover"
               />
               <div v-else class="flex aspect-[4/3] items-center justify-center bg-harbor-hover text-harbor-icon">
                 <Mic v-if="isAudioAttachment(attachment.type)" class="size-7" /><FileText v-else class="size-7" />
@@ -931,7 +979,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               </div>
               <button
                 type="button"
-                class="harbor-ghost-action absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-harbor-ink/75 text-white [@media(hover:hover)]:hover:bg-harbor-ink"
+                class="harbor-ghost-action absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-harbor-shade/75 text-white [@media(hover:hover)]:hover:bg-harbor-shade"
                 :aria-label="`Remove ${attachment.name}`"
                 :disabled="sending"
                 @click="removeAttachment(attachment)"
@@ -947,7 +995,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         id="chat-command-menu"
         v-if="commandMenuOpen"
         data-chat-command-menu
-        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-white p-1 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
+        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-1 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
         role="listbox"
         aria-label="Chat commands"
       >
@@ -978,7 +1026,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         id="mention-menu"
         v-if="mentionMenuOpen"
         data-mention-menu
-        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-white p-1 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
+        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-1 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
         role="listbox"
         aria-label="Group members"
       >
@@ -1009,7 +1057,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         v-if="gifPickerOpen"
         id="gif-picker"
         data-gif-picker
-        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-white p-2 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
+        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-2 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
         role="listbox"
         aria-label="Giphy results"
       >

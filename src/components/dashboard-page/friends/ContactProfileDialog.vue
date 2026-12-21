@@ -184,6 +184,15 @@ async function copyNickname(nickname: string) {
     <div v-if="loading && !profile" class="flex min-h-64 items-center justify-center">
       <LoadingRipple class="size-7 text-harbor-accent" />
     </div>
+    <!-- A profile link can name no one, for example after a nickname change. -->
+    <p
+      v-else-if="!profile && error"
+      class="flex min-h-64 items-center justify-center text-center text-base font-semibold text-harbor-muted"
+      data-profile-unavailable
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <div v-else-if="profile" class="space-y-8">
       <p
         v-if="error"
@@ -313,7 +322,7 @@ async function copyNickname(nickname: string) {
   </InfoPage>
   <Dialog :open="isAvatarPreviewOpen" @update:open="isAvatarPreviewOpen = $event"
     ><HarborDialogContent
-      overlay-class="!z-[1050] bg-harbor-ink/50 backdrop-blur-lg"
+      overlay-class="!z-[1050] bg-harbor-shade/50 backdrop-blur-lg"
       hide-close
       class="!z-[1050] w-auto max-w-[min(88dvw,42rem)] border-0 bg-transparent p-0 shadow-none"
       ><DialogTitle class="sr-only">{{ profile?.name }} profile picture</DialogTitle

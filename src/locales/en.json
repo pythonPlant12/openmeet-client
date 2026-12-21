@@ -63,6 +63,12 @@
       "securityDescription": "Harden TURN, TLS, monitoring, and backups."
     }
   },
+  "appearance": {
+    "title": "Appearance",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
   "footer": {
     "tagline": "Open meetings. No account required.",
     "description": "Browser-first video calls, built in the open and available to everyone.",
@@ -383,6 +389,7 @@
     "reconnecting": "Connection lost. Reconnecting…",
     "joiningCall": "Joining the meeting…",
     "poorConnection": "Poor connection",
+    "poorConnectionWithReason": "Poor connection: {reason}",
     "warning": "Warning",
     "mediaWarning": "Media may freeze or become choppy.",
     "packetLoss": "Packet loss: {percent}%.",

@@ -240,7 +240,7 @@ onUnmounted(() => {
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
-  color: #54656f;
+  color: rgb(var(--harbor-icon));
   font-size: var(--ui-label-size);
   font-weight: 600;
   line-height: 1;
@@ -259,7 +259,7 @@ onUnmounted(() => {
 
 .liquid-tab[aria-current='page'],
 .liquid-tab[data-state='open'] {
-  color: #111b21;
+  color: rgb(var(--harbor-ink));
 }
 
 /* Primary actions read like the other items; only their place at the end of the bar sets them apart. */
@@ -274,7 +274,7 @@ onUnmounted(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .liquid-tab:hover {
-    color: #111b21;
+    color: rgb(var(--harbor-ink));
   }
 
   .liquid-tab:hover .liquid-tab-avatar {
@@ -283,7 +283,7 @@ onUnmounted(() => {
 }
 
 .liquid-tab:focus-visible {
-  outline: 2px solid #8696a0;
+  outline: 2px solid rgb(var(--harbor-subtle));
   outline-offset: 2px;
 }
 

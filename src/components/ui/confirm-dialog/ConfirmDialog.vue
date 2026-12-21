@@ -91,7 +91,7 @@ function focusCancel(event: Event) {
       :is="content"
       v-bind="contentProps"
       hide-close
-      overlay-class="!z-[1060] bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="!z-[1060] bg-harbor-shade/30 backdrop-blur-md"
       @open-auto-focus="focusCancel"
     >
       <span
