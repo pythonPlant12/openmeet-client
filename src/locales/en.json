@@ -383,6 +383,7 @@
     "reconnecting": "Connection lost. Reconnecting…",
     "joiningCall": "Joining the meeting…",
     "poorConnection": "Poor connection",
+    "poorConnectionWithReason": "Poor connection: {reason}",
     "warning": "Warning",
     "mediaWarning": "Media may freeze or become choppy.",
     "packetLoss": "Packet loss: {percent}%.",

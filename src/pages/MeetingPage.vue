@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useElementSize, useEventListener, useIntervalFn } from '@vueuse/core';
-import { AlertTriangle, ChevronDown } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -13,13 +12,13 @@ import CallPhoneControls from '@/components/meeting-page/CallPhoneControls.vue';
 import CallPhoneTopBar from '@/components/meeting-page/CallPhoneTopBar.vue';
 import ChatPanel from '@/components/meeting-page/ChatPanel.vue';
 import ConnectionErrorDialog from '@/components/meeting-page/ConnectionErrorDialog.vue';
+import ConnectionQualityWarning from '@/components/meeting-page/ConnectionQualityWarning.vue';
 import MeetingCameraPreview from '@/components/meeting-page/MeetingCameraPreview.vue';
 import MeetingControls from '@/components/meeting-page/MeetingControls.vue';
 import MeetingEntryDialog, { type EntrySettings } from '@/components/meeting-page/MeetingEntryDialog.vue';
 import MeetingInviteDialog from '@/components/meeting-page/MeetingInviteDialog.vue';
 import MeetingPermissionSheet from '@/components/meeting-page/MeetingPermissionSheet.vue';
 import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
-import { Expand } from '@/components/ui/expand';
 import { LoadingRipple } from '@/components/ui/loading';
 import { toast } from '@/components/ui/toast';
 import { useActiveSpeaker } from '@/composables/useActiveSpeaker';
@@ -30,6 +29,7 @@ import { useCallFormFactor } from '@/composables/useCallFormFactor';
 import { useActiveCallLayout } from '@/composables/useCallLayoutState';
 import { useCallPopout } from '@/composables/useCallPopout';
 import { useConnectionHaptics } from '@/composables/useConnectionHaptics';
+import { useConnectionWarning } from '@/composables/useConnectionWarning';
 import { useFullscreenLock } from '@/composables/useFullscreenLock';
 import { useMeetingMediaSettings } from '@/composables/useMeetingMediaSettings';
 import { useScreenShare } from '@/composables/useScreenShare';
@@ -79,9 +79,6 @@ const {
   expand,
   connectionState,
   iceConnectionState,
-  connectionQuality,
-  connectionQualityReason,
-  packetLossRatio,
   isReconnecting,
   state,
   error: webrtcError,
@@ -122,16 +119,9 @@ const meetingParticipants = computed<Participant[]>(() => {
 const participantCount = computed(
   () => participantsArray.value.filter((participant) => !participant.screenShareOf).length,
 );
-// One banner at a time: joining, then reconnecting, then a poor-quality warning.
-const connectionBanner = computed<'joining' | 'reconnecting' | null>(() => {
-  if (state.value === 'joiningRoom') return 'joining';
-  if (isReconnecting.value && state.value === 'inCall') return 'reconnecting';
-  return null;
-});
-const hasPoorConnection = computed(
-  () => connectionQuality.value === 'poor' && state.value === 'inCall' && !connectionBanner.value,
-);
-const packetLossPercent = computed(() => Math.round((packetLossRatio.value || 0) * 100));
+// One banner at a time: joining, then reconnecting, then a poor-quality warning. They show in the full screen view
+// too, and stay while its controls are hidden.
+const { connectionBanner, poorConnection } = useConnectionWarning();
 const statusKeys: Record<string, string> = {
   idle: 'meeting.status.idle',
   initializingMedia: 'meeting.status.initializingMedia',
@@ -238,7 +228,6 @@ const videoWarning = computed(() => !!videoIssue.value && !videoAvailable.value)
 const permissionSheetKind = ref<'audio' | 'video' | null>(null);
 const isPermissionSheetOpen = ref(false);
 const showConnectionStatus = ref(false);
-const showConnectionQualityDetails = ref(false);
 const shouldJoinRoom = ref(false);
 const pendingRoomId = ref<string | null>(null);
 const sfuRoomId = ref<string | null>(null);
@@ -509,12 +498,6 @@ watch(
 watch(connectionState, (newState) => {
   if (newState === 'failed') {
     showConnectionError.value = true;
-  }
-});
-
-watch(connectionQuality, (newQuality) => {
-  if (newQuality === 'good') {
-    showConnectionQualityDetails.value = false;
   }
 });
 
@@ -1112,11 +1095,7 @@ const handleReconnect = () => {
 
       <!-- Motion animates `transform`, which would replace a translate-based centering, so a full-width row centers it.
            Phones place it below the top bar. -->
-      <div
-        v-if="!isFullscreen"
-        class="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4"
-        :class="belowTopRowClass"
-      >
+      <div class="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" :class="belowTopRowClass">
         <AnimatePresence>
           <motion.div
             v-if="connectionBanner"
@@ -1144,40 +1123,14 @@ const handleReconnect = () => {
         </AnimatePresence>
       </div>
 
-      <button
-        v-if="hasPoorConnection && !isFullscreen"
-        type="button"
+      <ConnectionQualityWarning
+        v-if="poorConnection"
+        form="full"
+        :reason="poorConnection.reason"
+        :packet-loss-percent="poorConnection.packetLossPercent"
         :class="belowTopRowClass"
-        class="fixed left-1/2 z-50 w-[calc(100%-3.5rem)] max-w-md -translate-x-1/2 rounded-xl border border-harbor-danger/25 bg-harbor-danger-soft px-4 py-3 text-left text-sm text-harbor-danger-strong shadow-lg"
-        data-testid="connection-quality-warning"
-        @click="showConnectionQualityDetails = !showConnectionQualityDetails"
-      >
-        <div class="flex items-center gap-3">
-          <span class="rounded-full bg-white/75 p-1.5 text-harbor-danger">
-            <AlertTriangle class="h-4 w-4" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <span class="font-semibold text-harbor-danger-strong">{{ t('meeting.poorConnection') }}</span>
-              <span class="rounded-full bg-harbor-danger px-2 py-0.5 text-xs font-medium text-white">
-                {{ t('meeting.warning') }}
-              </span>
-            </div>
-            <Expand :open="showConnectionQualityDetails">
-              <p class="mt-1 text-xs text-harbor-danger-strong">
-                {{ connectionQualityReason || t('meeting.mediaWarning') }}
-                <span v-if="packetLossPercent > 0">
-                  {{ t('meeting.packetLoss', { percent: packetLossPercent }) }}
-                </span>
-              </p>
-            </Expand>
-          </div>
-          <ChevronDown
-            class="h-4 w-4 shrink-0 text-harbor-danger-strong transition-transform"
-            :class="{ 'rotate-180': showConnectionQualityDetails }"
-          />
-        </div>
-      </button>
+        class="fixed left-1/2 z-50 w-[calc(100%-3.5rem)] max-w-md -translate-x-1/2"
+      />
 
       <!-- Debug Info Panel -->
       <div
