@@ -15,7 +15,7 @@ vi.mock('@/services/social-api', async (importOriginal) => {
     ...actual,
     socialApi: {
       ...actual.socialApi,
-      listConversations: vi.fn(),
+      getConversation: vi.fn(),
       listConversationMessages: vi.fn(),
       createConversationMessage: vi.fn(),
       createConversationMessageWithAttachments: vi.fn(),
@@ -177,11 +177,11 @@ function page(messages: ConversationMessage[], nextBefore: number | null = null)
   return { messages: messages.slice().reverse(), nextBefore, firstUnreadSequence: null };
 }
 
-function mountCallPanel(open = true) {
+function mountCallPanel(open = true, conversationId = 'team') {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: passthrough }] });
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false });
   return mount(ChatPanel, {
-    props: { open, conversationId: 'team', accessToken: 'token', localUserId: 'me' },
+    props: { open, conversationId, accessToken: 'token', localUserId: 'me' },
     global: {
       plugins: [router, i18n],
       stubs: {
@@ -206,7 +206,7 @@ describe('ChatPanel in a call', () => {
     URL.createObjectURL = vi.fn(() => 'blob:attachment');
     URL.revokeObjectURL = vi.fn();
     api.loadConversationAttachment.mockResolvedValue(new Blob(['photo']));
-    api.listConversations.mockResolvedValue([conversation()]);
+    api.getConversation.mockResolvedValue(conversation());
     api.listConversationMessages.mockResolvedValue(page([message(1, 'bob', 'Before the call')]));
   });
 
@@ -333,14 +333,14 @@ describe('ChatPanel in a call', () => {
   });
 
   it('reports the unread count while closed without reading the messages, and clears it when opened', async () => {
-    api.listConversations.mockResolvedValue([conversation({ unreadCount: 2 })]);
+    api.getConversation.mockResolvedValue(conversation({ unreadCount: 2 }));
     const wrapper = mountCallPanel(false);
     await flushPromises();
 
     expect(lastUnreadCount(wrapper)).toEqual([2]);
     expect(api.listConversationMessages).not.toHaveBeenCalled();
 
-    api.listConversations.mockResolvedValue([conversation({ unreadCount: 3 })]);
+    api.getConversation.mockResolvedValue(conversation({ unreadCount: 3 }));
     window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
     await flushPromises();
     expect(lastUnreadCount(wrapper)).toEqual([3]);
@@ -350,5 +350,48 @@ describe('ChatPanel in a call', () => {
     await flushPromises();
     expect(lastUnreadCount(wrapper)).toEqual([0]);
     expect(api.listConversationMessages).toHaveBeenCalled();
+  });
+});
+
+describe('ChatPanel in a meeting', () => {
+  const meetingChat = () =>
+    conversation({
+      id: 'meeting-chat',
+      kind: 'meeting',
+      title: null,
+      accessPolicy: null,
+      groupCode: null,
+      role: null,
+    });
+
+  beforeEach(() => {
+    Element.prototype.scrollTo = vi.fn();
+    api.getConversation.mockResolvedValue(meetingChat());
+    api.listConversationMessages.mockResolvedValue(
+      page([{ ...message(1, 'bob', 'From the last session'), conversationId: 'meeting-chat' }]),
+    );
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows the meeting chat's earlier messages with their senders", async () => {
+    const wrapper = mountCallPanel(true, 'meeting-chat');
+    await flushPromises();
+
+    expect(api.listConversationMessages).toHaveBeenCalledWith('token', 'meeting-chat', undefined, 50);
+    expect(lastBubble(wrapper).text()).toContain('From the last session');
+    expect(wrapper.text()).toContain('Bob');
+    expect(wrapper.text()).toContain('meeting.chat.meetingSubtitle');
+  });
+
+  it('reports the unread count of the meeting chat, which the conversations list never has', async () => {
+    api.getConversation.mockResolvedValue({ ...meetingChat(), unreadCount: 4 });
+    const wrapper = mountCallPanel(false, 'meeting-chat');
+    await flushPromises();
+
+    expect(api.getConversation).toHaveBeenCalledWith('token', 'meeting-chat');
+    expect(lastUnreadCount(wrapper)).toEqual([4]);
   });
 });

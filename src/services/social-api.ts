@@ -219,7 +219,8 @@ export interface LinkPreview {
 }
 
 export type AvatarSize = 'thumb' | 'full';
-export type ConversationKind = 'group' | 'direct';
+/** A meeting chat belongs to one meeting room and is never in the conversations list. */
+export type ConversationKind = 'group' | 'direct' | 'meeting';
 export type GroupAccessPolicy = 'open' | 'password' | 'friendsOnly' | 'friendsOfFriends';
 export type GroupMemberRole = 'admin' | 'member';
 
@@ -764,6 +765,13 @@ export const socialApi = {
     return request<MeetingRoomSummary>(`/meeting-sessions/rooms/${encodeURIComponent(roomRef)}/summary`, accessToken);
   },
 
+  /** The meeting chat of the room the user is in, created on first use. Fails with 403 outside the room. */
+  openMeetingChat(accessToken: string, roomId: string) {
+    return request<Conversation>(`/meeting-rooms/${encodeURIComponent(roomId)}/chat`, accessToken, {
+      method: 'POST',
+    });
+  },
+
   listMeetingRoomPresence(accessToken: string, roomId: string) {
     return request<MeetingParticipantPresence[]>(
       `/meeting-sessions/rooms/${encodeURIComponent(roomId)}/presence`,
@@ -789,6 +797,11 @@ export const socialApi = {
 
   listConversations(accessToken: string) {
     return request<Conversation[]>('/conversations', accessToken);
+  },
+
+  /** One conversation with the user's unread count, also a meeting chat, which the list never has. */
+  getConversation(accessToken: string, conversationId: string) {
+    return request<Conversation>(`/conversations/${conversationId}`, accessToken);
   },
 
   listSegments(accessToken: string) {
