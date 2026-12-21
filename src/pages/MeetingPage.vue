@@ -162,6 +162,9 @@ const {
   pinnedParticipantId,
   togglePin: handleTogglePin,
   setViewMode: handleSetViewMode,
+  isFullscreen,
+  toggleFullscreen: handleToggleFullscreen,
+  setFullscreen,
 } = useActiveCallLayout();
 const callFormFactor = useCallFormFactor();
 // Phones, and desktop windows narrower than the phone breakpoint, get the phone call chrome: a top bar and a
@@ -818,22 +821,26 @@ const handleToggleChat = () => {
 // Full screen works in grid and speaker view alike: only the media shows, on a near-black background. It stays
 // inside the page and never asks the browser for the display's full screen. The call controls (top bar, controls,
 // and full name tags) hide after 3 s without mouse movement on desktop in full screen, and on a swipe down on a
-// phone. Out of full screen on desktop they stay.
-const isFullscreen = ref(false);
+// phone. Out of full screen on desktop they stay. Full screen belongs to the active call's layout, so the call
+// screen comes back from the popout or the always-on-top window as it was left.
 const callControls = useCallControlsVisibility(computed(() => !usesPhoneChrome.value && isFullscreen.value));
 const showsControls = callControls.shown;
 
 // Full screen starts with only the media. On desktop moving the mouse brings the controls back; on a phone a swipe up
 // does, and a swipe down hides them again.
-watch(isFullscreen, (fullscreen) => {
-  if (fullscreen) callControls.hide();
-  else callControls.show();
-});
+watch(
+  isFullscreen,
+  (fullscreen) => {
+    if (fullscreen) callControls.hide();
+    else callControls.show();
+  },
+  { immediate: true },
+);
 
 // In the OpenMeet app, a full screen call on a phone in portrait covers the whole screen, around the notch too
 // (the home indicator area is always covered); the rest of the call stays below the status bar.
 const coversSystemBars = computed(() => isFullscreen.value && callFormFactor.value === 'phone-portrait');
-watch(coversSystemBars, (covers) => coverScreenTop('call', covers));
+watch(coversSystemBars, (covers) => coverScreenTop('call', covers), { immediate: true });
 
 function handleVideoSwipe(direction: 'up' | 'down') {
   if (!usesPhoneChrome.value || !isFullscreen.value) return;
@@ -896,10 +903,6 @@ async function flipCamera() {
   }
 }
 
-const handleToggleFullscreen = () => {
-  isFullscreen.value = !isFullscreen.value;
-};
-
 // The call screen draws its own bars on phones and on desktop alike, so the navbar steps aside while it shows.
 watch(
   hasJoined,
@@ -913,15 +916,17 @@ watch(hasJoined, (joined) => document.documentElement.classList.toggle('meeting-
   immediate: true,
 });
 
-watch(isFullscreen, (fullscreen) => {
-  window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: fullscreen }));
-});
+watch(
+  isFullscreen,
+  (fullscreen) => window.dispatchEvent(new CustomEvent<boolean>('openmeet:meeting-fullscreen', { detail: fullscreen })),
+  { immediate: true },
+);
 
 // Escape first closes an open menu, chat, or dialog; only with none open does it leave full screen.
 function handleFullscreenKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isFullscreen.value || event.defaultPrevented) return;
   if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-  isFullscreen.value = false;
+  setFullscreen(false);
 }
 
 // A device switch swaps tracks without the browser's track events, so availability is read again.
