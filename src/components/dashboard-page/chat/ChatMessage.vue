@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Copy, CornerUpLeft, Download, FileText, Reply, SmilePlus } from 'lucide-vue-next';
+import { Copy, CornerUpLeft, Download, FileText, Reply, RotateCw, SmilePlus } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, nextTick, ref } from 'vue';
 
@@ -15,8 +15,10 @@ import { SwipeableRow } from '@/components/ui/swipeable-row';
 import type { ConversationMessage, ConversationMessageAttachment } from '@/services/social-api';
 
 import MessageContent from './MessageContent.vue';
+import MessageStatusTicks from './MessageStatusTicks.vue';
 import VoiceMessagePlayer from './VoiceMessagePlayer.vue';
 import { replyAttachmentLabel } from './chat-composer';
+import type { MessageStatus } from './message-status';
 import { QUICK_REACTIONS } from './reactions';
 import { type SenderAvatar, isAudioAttachment } from './voice-message';
 
@@ -43,6 +45,8 @@ const props = defineProps<{
   senderAvatar?: SenderAvatar;
   /** A chat the reader can only read, such as a meeting chat from meeting history: no replies or reactions. */
   readOnly?: boolean;
+  /** Set only on the reader's own messages. */
+  status?: MessageStatus | null;
 }>();
 const emit = defineEmits<{
   (event: 'reply'): void;
@@ -51,6 +55,7 @@ const emit = defineEmits<{
   (event: 'copy'): void;
   (event: 'jump-to', sequence: number): void;
   (event: 'preview', attachments: ConversationMessageAttachment[], index: number): void;
+  (event: 'retry'): void;
 }>();
 
 // Swipes only need a short pull on a message; nothing rests open.
@@ -223,7 +228,9 @@ function formatFileSize(byteSize: number) {
                     :avatar="visibleAttachments.length === 1 ? senderAvatar : undefined"
                     :format-time="formatTime"
                     @load="loadAttachment(attachment.url)"
-                  />
+                  >
+                    <template v-if="voiceOnly && status" #status><MessageStatusTicks :status="status" /></template>
+                  </VoiceMessagePlayer>
                   <button
                     v-else-if="isImage(attachment.contentType) && attachmentUrls[attachment.url]"
                     type="button"
@@ -307,12 +314,13 @@ function formatFileSize(byteSize: number) {
                 </button>
               </div>
               <MessageContent v-if="message.content" :content="message.content" />
-              <time
+              <span
                 v-if="!voiceOnly"
-                :datetime="message.createdAt"
-                class="mt-0.5 block text-right text-[0.6875rem] tabular-nums text-harbor-muted"
-                >{{ formatTime(message.createdAt) }}</time
+                class="mt-0.5 flex items-center justify-end gap-1 text-[0.6875rem] tabular-nums text-harbor-muted"
               >
+                <time :datetime="message.createdAt">{{ formatTime(message.createdAt) }}</time>
+                <MessageStatusTicks v-if="status" :status="status" />
+              </span>
             </motion.article>
           </div>
         </ContextMenuTrigger>
@@ -339,6 +347,16 @@ function formatFileSize(byteSize: number) {
         </ContextMenuContent>
       </ContextMenu>
     </SwipeableRow>
+    <p v-if="status === 'failed'" data-message-failed class="mt-1 flex items-center gap-1 text-xs text-harbor-danger">
+      Not sent.
+      <button
+        type="button"
+        class="harbor-ghost-action inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-semibold"
+        @click="emit('retry')"
+      >
+        <RotateCw class="size-3" />Retry
+      </button>
+    </p>
     <!-- The picker floats over the list so opening it never shifts the messages around it. -->
     <AnimatePresence>
       <motion.div

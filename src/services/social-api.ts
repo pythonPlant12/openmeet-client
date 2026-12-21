@@ -414,7 +414,13 @@ export interface ConversationMessage {
   attachments?: ConversationMessageAttachment[];
 }
 
-export interface ConversationMessagesResponse {
+/** The sequences through which every other participant has received and read the conversation's messages. */
+export interface MessageReceipts {
+  deliveredThroughSequence: number;
+  readThroughSequence: number;
+}
+
+export interface ConversationMessagesResponse extends MessageReceipts {
   messages: ConversationMessage[];
   nextBefore: number | null;
   firstUnreadSequence: number | null;
@@ -993,6 +999,11 @@ export const socialApi = {
 
   markConversationRead(accessToken: string, conversationId: string) {
     return request<void>(`/conversations/${conversationId}/read`, accessToken, { method: 'POST' });
+  },
+
+  /** Reports that every message so far in the user's conversations reached this device. */
+  markConversationsDelivered(accessToken: string) {
+    return request<void>('/conversations/delivered', accessToken, { method: 'POST' });
   },
 
   markConversationUnread(accessToken: string, conversationId: string) {
