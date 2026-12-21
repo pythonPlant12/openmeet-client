@@ -31,7 +31,7 @@ interface Props {
   showNameTag?: boolean;
   /** How the video fills the tile; by default only large and screen tiles fit whole. */
   fit?: 'cover' | 'contain';
-  /** Full screen shows the media on a near-black background. */
+  /** Full screen and the mini call show the media on the stage (near-black in the dark call screen). */
   dark?: boolean;
   /** Full screen's main tile runs edge to edge, without corners, border, or shadow. */
   bleed?: boolean;
@@ -229,7 +229,7 @@ const objectFitClass = computed(() => {
   if (props.fit) return props.fit === 'cover' ? 'object-cover' : 'object-contain';
   return props.size === 'full' ? 'object-contain' : 'object-cover';
 });
-const surfaceClass = computed(() => (props.dark ? 'bg-[#161C1E]' : 'bg-harbor-line'));
+const surfaceClass = computed(() => (props.dark ? 'bg-harbor-stage-tile' : 'bg-harbor-line'));
 
 const attachStream = async () => {
   await nextTick();
@@ -372,7 +372,7 @@ onMounted(async () => {
             v-if="isMediaLoading"
             data-participant-loading
             class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-harbor-accent backdrop-blur-[2px]"
-            :class="[dark ? 'bg-[#161C1E]/70' : 'bg-harbor-line/70', innerRadiusClass]"
+            :class="[dark ? 'bg-harbor-stage-tile/70' : 'bg-harbor-line/70', innerRadiusClass]"
             :style="innerRadiusStyle"
             role="status"
           >

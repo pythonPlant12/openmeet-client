@@ -12,8 +12,22 @@
 
   /* The Harbor palette: one source for every color in the app. Values are RGB channels, so Tailwind's
      `harbor-*` colors (tailwind.config.js) take opacity modifiers, and a scope such as a full screen meeting
-     can restyle everything inside it by redefining a token. */
-  :root {
+     can restyle everything inside it by redefining a token. The call screen's light appearance is a scope that
+     takes these light values back over the dark appearance (see useAppearance.ts); it sets only the Harbor tokens,
+     like the call screen's dark scope further down. */
+  :root,
+  .call-screen-light,
+  .meeting-controls-light,
+  .meeting-immersive-light
+    :is(
+      [data-call-phone-controls],
+      [data-call-phone-top-bar],
+      .harbor-chat-panel,
+      [data-camera-preview],
+      [data-meeting-invite],
+      .harbor-toaster,
+      .liquid-menu
+    ) {
     --harbor-ink: 17 27 33;
     --harbor-ink-soft: 59 74 84;
     --harbor-icon: 84 101 111;
@@ -69,7 +83,12 @@
     --harbor-checker-square: 238 242 242;
     /* How much of the chat canvas pattern is veiled by the canvas color (see .harbor-chat-canvas). */
     --harbor-pattern-veil: 0;
+    /* The full screen view's stage behind the tiles, and the tiles on it while they show no video. */
+    --harbor-stage: 247 248 250;
+    --harbor-stage-tile: 233 237 239;
+  }
 
+  :root {
     /* shadcn-vue tokens, derived from the palette above. */
     --background: 210 20% 98%;
     --foreground: 202 32% 10%;
@@ -145,6 +164,8 @@
     --harbor-checker-base: 40 44 47;
     --harbor-checker-square: 52 57 61;
     --harbor-pattern-veil: 0.55;
+    --harbor-stage: 11 15 16;
+    --harbor-stage-tile: 22 28 30;
 
     --background: 204 13% 8%;
     --foreground: 200 16% 93%;
@@ -1973,9 +1994,11 @@
     }
   }
 
-  /* The call screen is always dark, so it and its chrome (controls, phone bars, chat, camera preview, and the
-     notifications shown during the call) use a dark Harbor palette. `meeting-immersive` sits on the document while
-     a call is on screen, because the chat, the camera preview, and the notifications render outside it. */
+  /* The call screen's dark appearance (the default, see useAppearance.ts): it and its chrome (controls, phone bars,
+     chat, camera preview, and the notifications shown during the call) use a dark Harbor palette. `meeting-immersive`
+     sits on the document while a dark call screen shows, because the chat, the camera preview, and the
+     notifications render outside it. The light appearance has the same parts with `-light` names, and Match app
+     sets none of these classes. */
   .meeting-controls-dark,
   .call-screen-dark,
   .meeting-immersive
@@ -2014,15 +2037,40 @@
     --harbor-shadow-raised: 0 8px 22px rgb(0 0 0 / 0.4);
     --harbor-shadow-around: 0 0 0 1px rgb(255 255 255 / 0.04), 0 0 8px rgb(0 0 0 / 0.4);
     --harbor-shadow-float: 0 18px 48px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.3);
+    --harbor-stage: 11 15 16;
+    --harbor-stage-tile: 22 28 30;
     color-scheme: dark;
     /* Text inherited from outside the scope would keep the light ink. */
     color: rgb(var(--harbor-ink));
   }
 
-  /* The page behind the call screen, such as the strip under the phone chrome, stays dark too. */
+  /* The call screen's light appearance takes its tokens from the light palette at the top of this file. */
+  .call-screen-light,
+  .meeting-controls-light,
+  .meeting-immersive-light
+    :is(
+      [data-call-phone-controls],
+      [data-call-phone-top-bar],
+      .harbor-chat-panel,
+      [data-camera-preview],
+      [data-meeting-invite],
+      .harbor-toaster
+    ) {
+    color-scheme: light;
+    /* Text inherited from the dark appearance outside the scope would keep the light ink. */
+    color: rgb(var(--harbor-ink));
+  }
+
+  /* The page behind the call screen, such as the strip under the phone chrome, takes the call screen's appearance
+     too: the dark and light values of --harbor-app. */
   html.meeting-immersive,
   html.meeting-immersive body {
     background-color: rgb(17 20 22);
+  }
+
+  html.meeting-immersive-light,
+  html.meeting-immersive-light body {
+    background-color: rgb(247 248 250);
   }
 
   /* Meeting menus highlight items with a flat fill instead of the liquid drop, and their icons stay still. */

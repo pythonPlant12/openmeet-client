@@ -55,6 +55,8 @@ module.exports = {
           'amber-strong': 'rgb(var(--harbor-amber-strong) / <alpha-value>)',
           'indigo-soft': 'rgb(var(--harbor-indigo-soft) / <alpha-value>)',
           'indigo-strong': 'rgb(var(--harbor-indigo-strong) / <alpha-value>)',
+          stage: 'rgb(var(--harbor-stage) / <alpha-value>)',
+          'stage-tile': 'rgb(var(--harbor-stage-tile) / <alpha-value>)',
         },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',

@@ -26,8 +26,8 @@ interface Props {
   /** Browsers without screen capture, such as most phones, get no present button. */
   canPresent?: boolean;
   isPresenting?: boolean;
-  /** Full screen shows the bar dark over the near-black stage. */
-  dark?: boolean;
+  /** The call screen's palette (see useAppearance): its dark or light scope, or none while it matches the app. */
+  tone?: 'dark' | 'light' | null;
   fullscreen?: boolean;
   /** The call could not get the microphone or camera; its button shows a warning that asks again. */
   audioWarning?: boolean;
@@ -56,7 +56,7 @@ withDefaults(defineProps<Props>(), {
   inviteMode: 'hidden',
   canPresent: false,
   isPresenting: false,
-  dark: false,
+  tone: null,
   fullscreen: false,
   audioWarning: false,
   videoWarning: false,
@@ -77,7 +77,7 @@ function onLeave() {
     class="marketing-font pointer-events-none fixed inset-x-0 z-40 flex items-center justify-center gap-2 text-harbor-ink"
     :class="[
       fullscreen ? 'bottom-[1.25rem] sm:bottom-[1.75rem]' : 'bottom-4 sm:bottom-6',
-      { 'meeting-controls-dark': dark },
+      { 'meeting-controls-dark': tone === 'dark', 'meeting-controls-light': tone === 'light' },
     ]"
     data-meeting-controls
   >
