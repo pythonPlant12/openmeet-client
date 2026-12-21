@@ -55,6 +55,11 @@ export function participantCountLabel(count: number) {
   return `${count} ${count === 1 ? 'participant' : 'participants'}`;
 }
 
+/** Meetings keep a meeting chat; calls started from a conversation use that conversation's chat instead. */
+export function hasMeetingChat(meeting: Pick<MeetingSession, 'callSessionId'>) {
+  return !meeting.callSessionId;
+}
+
 /** Registered people, other than you, whom "call again" rings. Guests cannot be called. */
 export function callAgainTargets(meeting: Pick<MeetingSession, 'participants'>) {
   const seen = new Set<string>();

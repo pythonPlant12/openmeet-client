@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { Clock3, Phone, UsersRound, Video } from 'lucide-vue-next';
+import { Clock3, MessageCircleMore, Phone, UsersRound, Video } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogDescription, DialogHeader, DialogTitle, HarborDialogContent } from '@/components/ui/dialog';
 import { LoadingRipple } from '@/components/ui/loading';
-import { callAgainTargets, formatDuration, meetingDuration, meetingTitle, meetingType } from '@/lib/meetings';
+import {
+  callAgainTargets,
+  formatDuration,
+  hasMeetingChat,
+  meetingDuration,
+  meetingTitle,
+  meetingType,
+} from '@/lib/meetings';
 import { type MeetingPerson, type MeetingSession, SocialApiError, socialApi } from '@/services/social-api';
 
 const props = defineProps<{
@@ -21,6 +28,7 @@ const open = defineModel<boolean>('open', { required: true });
 const emit = defineEmits<{
   (event: 'call', meeting: MeetingSession): void;
   (event: 'join', meeting: MeetingSession): void;
+  (event: 'chat', meeting: MeetingSession): void;
   (event: 'profile', person: MeetingPerson): void;
 }>();
 
@@ -100,10 +108,8 @@ watch(
       <DialogHeader v-if="shown">
         <DialogTitle class="truncate pr-6">{{ meetingTitle(shown.participants, shown.participantCount) }}</DialogTitle>
         <DialogDescription class="flex items-center gap-1.5 text-harbor-muted" data-call-detail-type>
-          <component :is="meetingType(shown).icon" class="size-3.5 shrink-0" />{{
-            meetingType(shown).label
-          }}
-          · {{ formatDateTime(shown.startedAt) }}
+          <component :is="meetingType(shown).icon" class="size-3.5 shrink-0" />{{ meetingType(shown).label }} ·
+          {{ formatDateTime(shown.startedAt) }}
         </DialogDescription>
       </DialogHeader>
 
@@ -192,6 +198,15 @@ watch(
         </div>
 
         <div class="flex flex-wrap justify-end gap-2">
+          <Button
+            v-if="hasMeetingChat(shown)"
+            data-call-meeting-chat
+            variant="pill"
+            size="pill"
+            @click="emit('chat', shown)"
+          >
+            <MessageCircleMore class="size-4" />Chat
+          </Button>
           <Button v-if="!shown.endedAt" variant="pill" size="pill" @click="emit('join', shown)">
             <Video class="size-4" />Join
           </Button>

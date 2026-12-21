@@ -67,7 +67,8 @@
     "title": "Appearance",
     "system": "System",
     "light": "Light",
-    "dark": "Dark"
+    "dark": "Dark",
+    "matchApp": "Match app"
   },
   "footer": {
     "tagline": "Open meetings. No account required.",

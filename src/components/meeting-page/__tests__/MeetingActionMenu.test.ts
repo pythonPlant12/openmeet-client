@@ -87,6 +87,7 @@ describe('MeetingActionMenu', () => {
       'Speaker view',
       'Pin participant',
       'Participants (2)',
+      'Appearance Dark',
       'Developer tools',
       'Report a bug',
     ]);
@@ -149,6 +150,20 @@ describe('MeetingActionMenu', () => {
     pins.querySelector<HTMLElement>('[aria-label="Pin Local Person"]')!.click();
     await flushPromises();
     expect(wrapper.emitted('togglePin')).toEqual([['local']]);
+  });
+
+  it('sets the call screen appearance to Dark, Light, or Match app, with Dark first and chosen by default', async () => {
+    const { useAppearance } = await import('@/composables/useAppearance');
+    const menu = await openMenu(mountMenu());
+    const submenu = await openSubmenu(menu.querySelector<HTMLElement>('[data-menu-call-appearance]')!);
+    const options = Array.from(submenu.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+
+    expect(options.map((option) => option.textContent?.trim())).toEqual(['Dark', 'Light', 'Match app']);
+    expect(options[0]!.getAttribute('aria-checked')).toBe('true');
+    options[1]!.click();
+    await flushPromises();
+    expect(useAppearance().callScreenAppearance.value).toBe('light');
+    useAppearance().setCallScreenAppearance('dark');
   });
 
   it('toggles dev tools and keeps bug reports privacy-safe', async () => {

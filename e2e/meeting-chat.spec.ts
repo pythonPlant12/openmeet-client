@@ -4,6 +4,9 @@ import process from 'node:process';
 // The SFU/API the dev stack exposes; the e2e run points PLAYWRIGHT_BASE_URL at the matching frontend.
 const apiBaseUrl = process.env.PLAYWRIGHT_API_URL ?? 'http://localhost:8081';
 
+// The smallest valid zip: an empty archive (end of central directory record only).
+const EMPTY_ZIP = Buffer.from([0x50, 0x4b, 0x05, 0x06, ...Array.from({ length: 18 }, () => 0)]);
+
 interface Account {
   id: string;
   accessToken: string;
@@ -46,16 +49,9 @@ test.describe('meeting chat', () => {
       const listed = (await (await social(request, alice, 'get', '/conversations')).json()) as { id: string }[];
       expect(listed.map((conversation) => conversation.id)).not.toContain(chatId);
 
-      // Alice leaves, so the meeting ends. Outside the room the meeting chat is closed to her.
-      await alicePage.keyboard.press('Escape');
-      await alicePage.mouse.move(40, 40);
-      await alicePage.getByRole('button', { name: 'End call' }).first().click();
-      await expect(alicePage).toHaveURL(/\/dashboard/, { timeout: 15_000 });
-      await expect
-        .poll(async () => (await socialRaw(request, alice, 'get', `/conversations/${chatId}/messages`)).status(), {
-          timeout: 10_000,
-        })
-        .toBe(403);
+      // Alice leaves, so the meeting ends. Outside the room she can still read the meeting chat, but not write.
+      await leaveRoom(alicePage);
+      await expectReadOnly(request, alice, roomId, chatId);
 
       // She rejoins the same link: the same meeting chat continues with its earlier messages.
       await enterRoom(alicePage, roomPath, 1);
@@ -77,6 +73,59 @@ test.describe('meeting chat', () => {
       await expect(panel.locator('[data-message-bubble]', { hasText: 'Hello from Bob' })).toBeVisible({
         timeout: 15_000,
       });
+    } finally {
+      await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
+    }
+  });
+
+  test('reopened from meeting history, the meeting chat is read-only', async ({ browser, request, baseURL }) => {
+    test.setTimeout(180_000);
+    const unique = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+    const alice = await registerAccount(request, `alice_mh_${unique}`, 'Alice History');
+    const carol = await registerAccount(request, `carol_mh_${unique}`, 'Carol History');
+    const roomPath = `/room/meeting-history-${unique.replace('_', '-')}`;
+    const roomId = roomPath.slice('/room/'.length);
+
+    const contexts: BrowserContext[] = [];
+    try {
+      const alicePage = await signIn(browser, baseURL!, alice, contexts);
+
+      // Alice writes in the meeting chat and shares a file there.
+      await enterRoom(alicePage, roomPath, 1);
+      const panel = await openChat(alicePage);
+      await panel.locator('textarea').fill('Notes from the meeting');
+      await panel.locator('textarea').press('Enter');
+      await expect(panel.locator('[data-message-bubble]', { hasText: 'Notes from the meeting' })).toBeVisible();
+      const chatId = await meetingChatId(request, alice, roomId);
+      const upload = await request.post(`${apiBaseUrl}/social/conversations/${chatId}/messages/attachments`, {
+        headers: { Authorization: `Bearer ${alice.accessToken}` },
+        multipart: {
+          content: 'Shared file',
+          file: { name: 'notes.zip', mimeType: 'application/zip', buffer: EMPTY_ZIP },
+        },
+      });
+      expect(upload.ok(), await upload.text()).toBeTruthy();
+
+      await leaveRoom(alicePage);
+      await expectReadOnly(request, alice, roomId, chatId);
+
+      // Someone who never joined the meeting cannot open its chat.
+      expect((await socialRaw(request, carol, 'post', `/meeting-rooms/${roomId}/chat`)).status()).toBe(403);
+      expect((await socialRaw(request, carol, 'get', `/conversations/${chatId}/messages`)).status()).toBe(403);
+
+      // From meeting history Alice opens the meeting chat: she reads it and opens its file, with no composer.
+      await alicePage.goto('/dashboard?panel=calls');
+      await alicePage.locator('[data-call-item]').first().click();
+      await alicePage.locator('[data-call-meeting-chat]').click();
+      const chat = alicePage.locator('[data-meeting-chat]');
+      await expect(chat.locator('[data-message-bubble]', { hasText: 'Notes from the meeting' })).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(chat.locator('[data-chat-read-only]')).toBeVisible();
+      await expect(chat.locator('textarea')).toHaveCount(0);
+      const download = alicePage.waitForEvent('download');
+      await chat.getByRole('button', { name: 'Download notes.zip' }).click();
+      expect((await download).suggestedFilename()).toBe('notes.zip');
     } finally {
       await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
     }
@@ -221,4 +270,33 @@ async function openChat(page: Page) {
   await expect(panel).toBeVisible();
   await expect(panel.getByText("Kept with this meeting's link")).toBeVisible({ timeout: 10_000 });
   return panel;
+}
+
+async function leaveRoom(page: Page) {
+  await page.keyboard.press('Escape');
+  await page.mouse.move(40, 40);
+  await page.getByRole('button', { name: 'End call' }).first().click();
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+}
+
+/** Outside a live session a person who joined reads the meeting chat, and the server rejects their sends. */
+async function expectReadOnly(request: APIRequestContext, account: Account, roomId: string, chatId: string) {
+  // The leave reaches meeting history a moment after it happens.
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (await social(request, account, 'get', `/meeting-sessions/rooms/${roomId}/summary`)).json()) as {
+            status: string;
+          }
+        ).status,
+      { timeout: 10_000 },
+    )
+    .toBe('ended');
+  const send = await request.post(`${apiBaseUrl}/social/conversations/${chatId}/messages`, {
+    headers: { Authorization: `Bearer ${account.accessToken}` },
+    data: { content: 'Written after the meeting' },
+  });
+  expect(send.status()).toBe(403);
+  expect((await socialRaw(request, account, 'get', `/conversations/${chatId}/messages`)).status()).toBe(200);
 }

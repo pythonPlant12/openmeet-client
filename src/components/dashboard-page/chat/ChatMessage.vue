@@ -22,35 +22,34 @@ import type { MessageStatus } from './message-status';
 import { QUICK_REACTIONS } from './reactions';
 import { type SenderAvatar, isAudioAttachment } from './voice-message';
 
-const props = withDefaults(
-  defineProps<{
-    message: ConversationMessage;
-    local: boolean;
-    /** Follows a message from the same sender, so the name and spacing are tightened. */
-    grouped: boolean;
-    /** Group chats name the sender of incoming messages. */
-    showSender: boolean;
-    /** The first visible message opens its reaction picker below, so the list edge cannot clip it. */
-    first?: boolean;
-    animateIn: boolean;
-    highlighted: boolean;
-    reactionPickerOpen: boolean;
-    replySelected: boolean;
-    prefersReducedMotion: boolean;
-    formatTime: (value: string) => string;
-    attachmentUrls: Record<string, string>;
-    isAttachmentLoading: (path: string) => boolean;
-    hasAttachmentError: (path: string) => boolean;
-    loadAttachment: (path: string) => void | Promise<void>;
-    /** The sender's picture, shown beside voice messages. */
-    senderAvatar?: SenderAvatar;
-    /** Set only on the reader's own messages. */
-    status?: MessageStatus | null;
-    /** Whether the reader may react. A guest in a meeting chat may not, but still sees the reactions. */
-    canReact?: boolean;
-  }>(),
-  { first: false, senderAvatar: undefined, status: null, canReact: true },
-);
+const props = defineProps<{
+  message: ConversationMessage;
+  local: boolean;
+  /** Follows a message from the same sender, so the name and spacing are tightened. */
+  grouped: boolean;
+  /** Group chats name the sender of incoming messages. */
+  showSender: boolean;
+  /** The first visible message opens its reaction picker below, so the list edge cannot clip it. */
+  first?: boolean;
+  animateIn: boolean;
+  highlighted: boolean;
+  reactionPickerOpen: boolean;
+  replySelected: boolean;
+  prefersReducedMotion: boolean;
+  formatTime: (value: string) => string;
+  attachmentUrls: Record<string, string>;
+  isAttachmentLoading: (path: string) => boolean;
+  hasAttachmentError: (path: string) => boolean;
+  loadAttachment: (path: string) => void | Promise<void>;
+  /** The sender's picture, shown beside voice messages. */
+  senderAvatar?: SenderAvatar;
+  /** A chat the reader can only read, such as a meeting chat from meeting history: no replies or reactions. */
+  readOnly?: boolean;
+  /** The reader may not react, as a guest in a meeting chat, but still sees the reactions. */
+  reactionsDisabled?: boolean;
+  /** Set only on the reader's own messages. */
+  status?: MessageStatus | null;
+}>();
 const emit = defineEmits<{
   (event: 'reply'): void;
   (event: 'react', emoji: string): void;
@@ -71,7 +70,8 @@ const myReactions = computed(
   () => new Set(reactions.value.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji)),
 );
 // Only other people's messages can be quoted.
-const canReply = computed(() => !props.local);
+const canReply = computed(() => !props.local && !props.readOnly);
+const canReact = computed(() => !props.readOnly && !props.reactionsDisabled);
 const isMenuOpen = ref(false);
 // A message lifts only for an open menu, reaction picker, or selected reply.
 const isLifted = computed(() => props.replySelected || props.reactionPickerOpen || isMenuOpen.value);
