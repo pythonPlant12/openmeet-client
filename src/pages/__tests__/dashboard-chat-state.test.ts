@@ -20,6 +20,7 @@ const first: Conversation = {
   messageCount: 0,
   unreadCount: 0,
   markedUnread: false,
+  pinnedAt: null,
   liveCall: null,
   createdAt: '2026-08-01T12:00:00Z',
   updatedAt: '2026-08-01T12:00:00Z',
@@ -39,6 +40,21 @@ describe('dashboard chat state', () => {
     };
 
     expect(sortConversationsByActivity([second, first], activity).map(({ id }) => id)).toEqual(['first', 'second']);
+  });
+
+  it('keeps pinned conversations first, newest pin first, above newer activity', () => {
+    const third: Conversation = { ...first, id: 'third', updatedAt: '2026-08-05T12:00:00Z' };
+    const olderPin: Conversation = { ...first, pinnedAt: '2026-08-01T13:00:00Z' };
+    const newerPin: Conversation = { ...second, pinnedAt: '2026-08-01T14:00:00Z' };
+    const activity: Record<string, ConversationActivity> = {
+      third: { lastActivityAt: Date.parse('2026-08-06T12:00:00Z'), unreadCount: 1 },
+    };
+
+    expect(sortConversationsByActivity([third, olderPin, newerPin], activity).map(({ id }) => id)).toEqual([
+      'second',
+      'first',
+      'third',
+    ]);
   });
 
   it('adds a draft conversation only once its first message is delivered', () => {
