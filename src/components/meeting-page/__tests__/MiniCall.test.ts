@@ -182,6 +182,21 @@ describe('MiniCall', () => {
     expect(popOut.emitted('expand')).toBeUndefined();
   });
 
+  it('shows a warning dot while the connection is poor, also with the controls hidden', async () => {
+    const wrapper = mountMiniCall([person('me', { isLocal: true }), person('ada')]);
+    expect(wrapper.find('[data-connection-warning]').exists()).toBe(false);
+
+    await wrapper.setProps({ poorConnection: { reason: 'Packet loss is 12%', packetLossPercent: 12 } });
+    const dot = wrapper.get('[data-connection-warning]');
+    expect(dot.attributes('data-connection-warning')).toBe('dot');
+    expect(dot.attributes('aria-label')).toBe('Poor connection');
+    expect(dot.attributes('title')).toBe('Poor connection: Packet loss is 12%');
+    expect(wrapper.get('[data-mini-call]').attributes('data-controls-shown')).toBe('false');
+
+    await wrapper.setProps({ poorConnection: null });
+    expect(wrapper.find('[data-connection-warning]').exists()).toBe(false);
+  });
+
   it('resizes from any edge or corner and keeps the size for the next mini call', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.dataset.miniCall === undefined) {
