@@ -210,6 +210,72 @@ test.describe('multi-participant media', () => {
     }
   });
 
+  test('publishes the camera as simulcast layers and forwards the top layer', async ({ browser, baseURL }) => {
+    test.setTimeout(180_000);
+
+    // A 720p camera: Chrome's fake camera captures at most 640x480, for which Chrome sends only two layers.
+    const session = await joinParticipants(
+      browser,
+      baseURL!,
+      twoParticipantCount,
+      'simulcast-camera-e2e',
+      'stun+turn',
+      {
+        initScript: useHdCanvasCamera,
+      },
+    );
+
+    try {
+      await waitForParticipantCount(session.pages, twoParticipantCount);
+      await waitForAllConnections(session.pages);
+      await waitForHtmlVideoPlayback(session.pages, twoParticipantCount);
+
+      // The sender publishes full, half, and quarter height; the other person receives the full one.
+      await expect
+        .poll(async () => (await session.pages[0].evaluate(sentVideoLayers, 'first')).map((layer) => layer.rid), {
+          timeout: 30_000,
+        })
+        .toEqual(['f', 'h', 'q']);
+      await expectTopLayerReceived(session.pages[0], 'first', session.pages[1]);
+      await expectMediaStillFlowing(session.pages, twoParticipantCount - 1);
+    } finally {
+      test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });
+      await closeContexts(session.contexts);
+    }
+  });
+
+  test('publishes a screen share as simulcast layers and forwards the top layer', async ({ browser, baseURL }) => {
+    test.setTimeout(180_000);
+
+    const session = await joinParticipants(browser, baseURL!, twoParticipantCount, 'simulcast-screen-e2e');
+
+    try {
+      await waitForParticipantCount(session.pages, twoParticipantCount);
+      await waitForAllConnections(session.pages);
+      await waitForHtmlVideoPlayback(session.pages, twoParticipantCount);
+
+      await session.pages[0].locator('[data-screen-share-button]').click();
+      await session.pages[0].locator('[data-start-presenting]').click();
+      await expect(session.pages[0].locator('[data-screen-share-button]')).toHaveAttribute('data-sharing', 'true', {
+        timeout: 30_000,
+      });
+
+      await expect
+        .poll(async () => (await session.pages[0].evaluate(sentVideoLayers, 'last')).map((layer) => layer.rid), {
+          timeout: 30_000,
+        })
+        .toEqual(['f', 'h']);
+      // The camera and the screen both reach the other person.
+      await expect
+        .poll(async () => (await session.pages[1].evaluate(receivedVideoHeights)).length, { timeout: 30_000 })
+        .toBe(2);
+      await expectTopLayerReceived(session.pages[0], 'last', session.pages[1]);
+    } finally {
+      test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });
+      await closeContexts(session.contexts);
+    }
+  });
+
   test('turning the camera off releases it and turning it on reaches the other person again', async ({
     browser,
     baseURL,
@@ -852,6 +918,79 @@ async function forceConnectionState(page: Page, state: RTCPeerConnectionState) {
     pc.onconnectionstatechange?.(new Event('connectionstatechange'));
     pc.dispatchEvent(new Event('connectionstatechange'));
   }, state);
+}
+
+/** Replaces each captured camera with an animated 1280x720 canvas; the microphone stays the fake one. */
+function useHdCanvasCamera() {
+  const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (constraints) => {
+    const stream = await getUserMedia(constraints);
+    if (!constraints?.video) return stream;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const context = canvas.getContext('2d')!;
+    let frame = 0;
+    setInterval(() => {
+      frame += 1;
+      context.fillStyle = `hsl(${frame % 360} 70% 50%)`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = 'white';
+      context.fillRect((frame * 8) % canvas.width, 300, 120, 120);
+    }, 33);
+    for (const track of stream.getVideoTracks()) {
+      track.stop();
+      stream.removeTrack(track);
+    }
+    stream.addTrack(canvas.captureStream(30).getVideoTracks()[0]!);
+    return stream;
+  };
+}
+
+/**
+ * Simulcast layers a connection is sending, by RID, with the height each one is encoded at. `first` is the camera
+ * connection; `last` is a screen share, which connects after it.
+ */
+async function sentVideoLayers(which: 'first' | 'last') {
+  const connected = (window.__openmeetPeerConnections ?? []).filter((pc) => pc.connectionState === 'connected');
+  const pc = which === 'first' ? connected[0] : connected.at(-1);
+  const layers: { rid: string; frameHeight: number }[] = [];
+  (await pc?.getStats())?.forEach((stat) => {
+    const rtp = stat as RTCOutboundRtpStreamStats & { rid?: string };
+    if (stat.type === 'outbound-rtp' && rtp.kind === 'video' && (rtp.framesEncoded ?? 0) > 0) {
+      layers.push({ rid: rtp.rid ?? '', frameHeight: rtp.frameHeight ?? 0 });
+    }
+  });
+  return layers.sort((a, b) => a.rid.localeCompare(b.rid));
+}
+
+/** Heights of the remote videos this participant is decoding. */
+async function receivedVideoHeights() {
+  const pc = window.__openmeetPeerConnections?.find((candidate) => candidate.connectionState === 'connected');
+  const heights: number[] = [];
+  (await pc?.getStats())?.forEach((stat) => {
+    const rtp = stat as RTCInboundRtpStreamStats;
+    if (stat.type === 'inbound-rtp' && rtp.kind === 'video' && (rtp.framesDecoded ?? 0) > 0) {
+      heights.push(rtp.frameHeight ?? 0);
+    }
+  });
+  return heights;
+}
+
+/** The receiver decodes the sender's full-size layer, which is taller than its half-height layer. */
+async function expectTopLayerReceived(sender: Page, which: 'first' | 'last', receiver: Page) {
+  await expect
+    .poll(
+      async () => {
+        const layers = await sender.evaluate(sentVideoLayers, which);
+        const full = layers.find((layer) => layer.rid === 'f')?.frameHeight ?? 0;
+        const half = layers.find((layer) => layer.rid === 'h')?.frameHeight ?? 0;
+        const received = await receiver.evaluate(receivedVideoHeights);
+        return full > half && received.includes(full);
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
 
 async function collectSnapshots(pages: Page[]): Promise<MediaSnapshot[]> {

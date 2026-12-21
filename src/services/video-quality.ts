@@ -1,6 +1,6 @@
 // Outgoing video quality for the camera and screen shares: fixed levels, or "auto", which starts at 720p
 // and follows the network and the SFU's load through the sender's WebRTC statistics. A screen share can also be
-// sent in 4K (2160p), only when chosen.
+// sent in 4K (2160p), only when chosen. The quality sets the top simulcast layer; the lower layers follow it.
 
 export type VideoQuality = 'auto' | '360p' | '720p' | '1080p' | '2160p';
 
@@ -28,6 +28,47 @@ export const SCREEN_LEVELS: VideoLevel[] = [
   { height: 1080, width: 1920, maxBitrate: 2_500_000, frameRate: 15 },
   { height: 2160, width: 3840, maxBitrate: 6_000_000, frameRate: 15 },
 ];
+
+export type VideoSource = 'camera' | 'screen';
+
+interface SimulcastLayer {
+  rid: string;
+  /** How much smaller than the top layer this layer is sent. */
+  scaleDown: number;
+  /** Share of the top layer's bitrate this layer may use. */
+  bitrateShare: number;
+}
+
+// Each video is published as several simulcast layers so the SFU can forward each viewer a different one
+// (ADR 0003). The SFU reads the same RIDs. Highest first: Chrome sends fewer layers for a small capture (two below
+// about 960x540) and keeps the first ones, so this order drops the quarter layer instead of the full one.
+const SIMULCAST_LAYERS: Record<VideoSource, SimulcastLayer[]> = {
+  camera: [
+    { rid: 'f', scaleDown: 1, bitrateShare: 1 },
+    { rid: 'h', scaleDown: 2, bitrateShare: 0.3 },
+    { rid: 'q', scaleDown: 4, bitrateShare: 0.1 },
+  ],
+  screen: [
+    { rid: 'f', scaleDown: 1, bitrateShare: 1 },
+    { rid: 'h', scaleDown: 2, bitrateShare: 0.3 },
+  ],
+};
+const SINGLE_LAYER: SimulcastLayer = { rid: '', scaleDown: 1, bitrateShare: 1 };
+
+/** The encodings a video sender starts with; the chosen quality later sets their size and bitrate. */
+export function simulcastEncodings(source: VideoSource): RTCRtpEncodingParameters[] {
+  return SIMULCAST_LAYERS[source].map(({ rid, scaleDown }) => ({ rid, scaleResolutionDownBy: scaleDown }));
+}
+
+function simulcastLayer(rid: string | undefined) {
+  return [...SIMULCAST_LAYERS.camera, ...SIMULCAST_LAYERS.screen].find((layer) => layer.rid === rid) ?? SINGLE_LAYER;
+}
+
+/** What a sender's layers send together, relative to its top layer. */
+function layersShare(sender: RTCRtpSender) {
+  const encodings = sender.getParameters().encodings ?? [];
+  return encodings.length ? encodings.reduce((sum, encoding) => sum + simulcastLayer(encoding.rid).bitrateShare, 0) : 1;
+}
 
 export const AUTO_START_INDEX = 2;
 const AUTO_MAX_HEIGHT = 1080;
@@ -96,13 +137,17 @@ export interface AutoQualityState {
   lastDowngradeAt: number;
 }
 
-/** One auto-mode decision. Pure, so the rules are testable without WebRTC. */
+/**
+ * One auto-mode decision. Pure, so the rules are testable without WebRTC. `layersShare` is what all simulcast layers
+ * send together, relative to the top layer.
+ */
 export function nextAutoState(
   state: AutoQualityState,
   sample: QualitySample,
   levels: VideoLevel[],
   maxIndex: number,
   now: number,
+  layersShare = 1,
 ): AutoQualityState {
   const index = Math.min(state.index, maxIndex);
   // Bandwidth or CPU limits on the encoder, loss the SFU reports, or a slow round trip all mean the
@@ -125,7 +170,8 @@ export function nextAutoState(
     return { ...state, index, goodSamples: 0, badSamples: 0 };
   }
   // A bandwidth estimate with clear headroom rises quickly; without one the rise waits longer.
-  const hasHeadroom = sample.availableBitrate !== null && sample.availableBitrate >= next.maxBitrate * 1.3;
+  const hasHeadroom =
+    sample.availableBitrate !== null && sample.availableBitrate >= next.maxBitrate * layersShare * 1.3;
   const goodSamples = state.goodSamples + 1;
   if (goodSamples >= (hasHeadroom ? QUICK_UPGRADE_SAMPLES : SLOW_UPGRADE_SAMPLES)) {
     return { ...state, index: index + 1, goodSamples: 0, badSamples: 0 };
@@ -133,16 +179,24 @@ export function nextAutoState(
   return { ...state, index, goodSamples, badSamples: 0 };
 }
 
+// A simulcast sender reports each layer separately; the worst layer speaks for the video.
+const LIMITATION_SEVERITY: QualitySample['limitation'][] = ['none', 'other', 'cpu', 'bandwidth'];
+const worse = (current: number | null, next: unknown) =>
+  typeof next === 'number' ? Math.max(current ?? next, next) : current;
+
 async function readSample(sender: RTCRtpSender): Promise<QualitySample> {
   const sample: QualitySample = { limitation: 'none', availableBitrate: null, lossRatio: null, roundTripTime: null };
   const stats = await sender.getStats();
   stats.forEach((report) => {
     if (report.type === 'outbound-rtp' && report.kind === 'video') {
       const reason = report.qualityLimitationReason;
-      sample.limitation = reason === 'bandwidth' || reason === 'cpu' || reason === 'none' ? reason : 'other';
+      const limitation = reason === 'bandwidth' || reason === 'cpu' || reason === 'none' ? reason : 'other';
+      if (LIMITATION_SEVERITY.indexOf(limitation) > LIMITATION_SEVERITY.indexOf(sample.limitation)) {
+        sample.limitation = limitation;
+      }
     } else if (report.type === 'remote-inbound-rtp' && report.kind === 'video') {
-      if (typeof report.fractionLost === 'number') sample.lossRatio = report.fractionLost;
-      if (typeof report.roundTripTime === 'number') sample.roundTripTime = report.roundTripTime;
+      sample.lossRatio = worse(sample.lossRatio, report.fractionLost);
+      sample.roundTripTime = worse(sample.roundTripTime, report.roundTripTime);
     } else if (report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded') {
       if (typeof report.availableOutgoingBitrate === 'number')
         sample.availableBitrate = report.availableOutgoingBitrate;
@@ -209,7 +263,10 @@ export class SenderQualityController {
     }
   }
 
-  /** Writes the current level into the sender's encoding; call again after renegotiation. */
+  /**
+   * Writes the current level into the top simulcast layer and scales the lower layers from it; call again after
+   * renegotiation.
+   */
   async apply() {
     const sender = this.getSender();
     if (!sender) return;
@@ -217,12 +274,16 @@ export class SenderQualityController {
     if (!parameters.encodings?.length) return;
     const level = this.levels[this.state.index]!;
     const captureHeight = this.getTrack()?.getSettings().height ?? level.height;
-    parameters.encodings = parameters.encodings.map((encoding) => ({
-      ...encoding,
-      maxBitrate: level.maxBitrate,
-      maxFramerate: level.frameRate,
-      scaleResolutionDownBy: Math.max(1, captureHeight / level.height),
-    }));
+    const topScaleDown = Math.max(1, captureHeight / level.height);
+    parameters.encodings = parameters.encodings.map((encoding) => {
+      const layer = simulcastLayer(encoding.rid);
+      return {
+        ...encoding,
+        maxBitrate: Math.round(level.maxBitrate * layer.bitrateShare),
+        maxFramerate: level.frameRate,
+        scaleResolutionDownBy: topScaleDown * layer.scaleDown,
+      };
+    });
     try {
       await sender.setParameters(parameters);
       this.onLevelChange?.(level.height);
@@ -249,7 +310,14 @@ export class SenderQualityController {
     const sender = this.getSender();
     if (!sender || this.quality !== 'auto' || Date.now() < this.sampleFrom) return;
     try {
-      const next = nextAutoState(this.state, await readSample(sender), this.levels, this.maxIndex, Date.now());
+      const next = nextAutoState(
+        this.state,
+        await readSample(sender),
+        this.levels,
+        this.maxIndex,
+        Date.now(),
+        layersShare(sender),
+      );
       const changed = next.index !== this.state.index;
       this.state = next;
       if (changed) {
