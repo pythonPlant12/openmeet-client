@@ -71,7 +71,7 @@ onMounted(async () => {
 
       <template v-if="state !== 'verifying'">
         <Button v-if="isAuthenticated" as-child variant="pill" class="h-12 w-full text-base">
-          <RouterLink :to="state === 'verified' ? '/dashboard' : '/account'">
+          <RouterLink :to="state === 'verified' ? '/dashboard' : '/account/me'">
             {{ state === 'verified' ? t('auth.verify.goToDashboard') : t('auth.verify.goToProfile') }}
           </RouterLink>
         </Button>

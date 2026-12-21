@@ -96,17 +96,29 @@ const router = createRouter({
       component: VerifyEmailPage,
       meta: { requiresAuth: false, isAuthPage: true, allowsSignedIn: true, isPublicPage: true },
     },
+    // The dashboard and profile addresses render one workspace, so opening a profile keeps it mounted.
     {
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardPage,
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, workspace: true },
     },
     {
       path: '/account',
+      redirect: '/account/me',
+    },
+    {
+      path: '/account/me',
       name: 'account',
       component: AccountPage,
       meta: { requiresAuth: true },
+    },
+    // Someone's profile, open in the workspace. The workspace sends the user's own nickname to `/account/me`.
+    {
+      path: '/account/:nickname',
+      name: 'profile',
+      component: DashboardPage,
+      meta: { requiresAuth: true, workspace: true },
     },
     {
       path: '/room',

@@ -118,7 +118,7 @@ const isDashboardChatOpen = ref(false);
 const dashboardPanel = ref<DashboardPanelState>(null);
 const isLandingPage = computed(() => route.meta.showMarketingNav === true);
 const isMeetingPage = computed(() => route.name === 'meeting');
-const isDashboardPage = computed(() => route.name === 'dashboard');
+const isDashboardPage = computed(() => route.meta.workspace === true);
 // In a meeting the account button sits 12px above the centered control bar; elsewhere the account sheet opens
 // 12px above the workspace tabs. Both bars scale with the screen, so the offsets read their size variables.
 const mobileNavBottomClass = computed(() =>
@@ -927,7 +927,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
               type="button"
               data-mobile-settings
               class="harbor-sheet-action flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold"
-              @click="handleGoToPage('/account')"
+              @click="handleGoToPage('/account/me')"
             >
               <Settings class="size-5 shrink-0 text-harbor-icon" />{{ t('nav.settings') }}
             </button>
@@ -1133,7 +1133,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
             @set-status="setOwnStatus"
           >
             <template #actions>
-              <DropdownMenuItem data-account-settings @select="handleGoToPage('/account')">
+              <DropdownMenuItem data-account-settings @select="handleGoToPage('/account/me')">
                 <Settings class="size-4 text-harbor-icon" />{{ t('nav.settings') }}
               </DropdownMenuItem>
             </template>
@@ -1235,7 +1235,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                         type="button"
                         class="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-subtle"
                         :aria-label="t('nav.accountInformation')"
-                        @click="handleGoToPage('/account')"
+                        @click="handleGoToPage('/account/me')"
                       />
                       <span
                         class="pointer-events-none relative flex size-11 shrink-0 items-center justify-center rounded-xl border-2 p-1"

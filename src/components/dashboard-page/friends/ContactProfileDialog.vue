@@ -184,6 +184,15 @@ async function copyNickname(nickname: string) {
     <div v-if="loading && !profile" class="flex min-h-64 items-center justify-center">
       <LoadingRipple class="size-7 text-harbor-accent" />
     </div>
+    <!-- A profile link can name no one, for example after a nickname change. -->
+    <p
+      v-else-if="!profile && error"
+      class="flex min-h-64 items-center justify-center text-center text-base font-semibold text-harbor-muted"
+      data-profile-unavailable
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <div v-else-if="profile" class="space-y-8">
       <p
         v-if="error"
