@@ -97,7 +97,9 @@ function isVideo(attachment: ConversationMessageAttachment) {
   return attachment.contentType.startsWith('video/');
 }
 function meta(item: SharedMediaItem) {
-  return `${item.senderName} · ${formatDate(item.createdAt)}`;
+  // A guest has no account, so their name alone could pass for a member's.
+  const sender = item.senderIsGuest ? `${item.senderName} · Guest` : item.senderName;
+  return `${sender} · ${formatDate(item.createdAt)}`;
 }
 
 function emptyState(): KindState {

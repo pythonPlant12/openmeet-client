@@ -202,7 +202,10 @@ function formatFileSize(byteSize: number) {
                 @click="emit('jump-to', message.replyTo.sequence)"
               >
                 <span class="mb-0.5 flex items-center gap-1 font-semibold text-harbor-ink"
-                  ><CornerUpLeft class="size-3 shrink-0" />{{ message.replyTo.senderName }}</span
+                  ><CornerUpLeft class="size-3 shrink-0" />{{ message.replyTo.senderName
+                  }}<span v-if="message.replyTo.senderIsGuest" data-sender-guest class="font-medium text-harbor-subtle"
+                    >Guest</span
+                  ></span
                 >
                 <span class="line-clamp-2 block leading-snug">
                   <template v-if="quotedAttachmentLabel">

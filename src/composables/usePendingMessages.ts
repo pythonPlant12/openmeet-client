@@ -85,6 +85,7 @@ export function usePendingMessages(options: {
         ? {
             sequence: replyTo.sequence,
             senderId: replyTo.senderId,
+            senderIsGuest: replyTo.senderIsGuest,
             senderName: replyTo.senderName,
             senderNickname: replyTo.senderNickname ?? '',
             content: replyTo.content,

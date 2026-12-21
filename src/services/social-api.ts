@@ -350,6 +350,8 @@ export interface DirectMessageRequest {
 export interface MessageReplyPreview {
   sequence: number;
   senderId: string;
+  /** The quoted message is a guest's: see `ConversationMessage.senderIsGuest`. */
+  senderIsGuest?: boolean;
   senderName: string;
   senderNickname: string;
   /** Short excerpt of the quoted message. */
@@ -388,6 +390,8 @@ export type SharedMediaKind = 'media' | 'files' | 'voice' | 'links' | 'gifs';
 export interface SharedMediaItem {
   sequence: number;
   senderId: string;
+  /** A guest in a meeting shared it: see `ConversationMessage.senderIsGuest`. */
+  senderIsGuest?: boolean;
   senderName: string;
   createdAt: string;
   /** Set for every kind except links. */

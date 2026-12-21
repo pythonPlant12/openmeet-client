@@ -936,6 +936,12 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
             <div class="min-w-0 flex-1 text-xs">
               <p class="font-semibold text-harbor-ink">
                 Replying to {{ isLocal(replyTo) ? 'yourself' : replyTo.senderName }}
+                <span
+                  v-if="!isLocal(replyTo) && replyTo.senderIsGuest"
+                  data-sender-guest
+                  class="font-medium text-harbor-subtle"
+                  >Guest</span
+                >
               </p>
               <p class="text-harbor-icon">
                 <template v-if="replyToAttachmentLabel">

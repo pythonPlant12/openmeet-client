@@ -456,6 +456,32 @@ describe('ChatPanel for a guest in a meeting', () => {
     expect(lastBubble(wrapper).find('[data-message-status]').exists()).toBe(true);
   });
 
+  it('marks a guest in quotes of their messages and in the reply being written', async () => {
+    api.listConversationMessages.mockResolvedValue(
+      page([
+        guestMessage(2, 'participant-other', 'Alice', 'Hi all'),
+        {
+          ...message(3, 'bob', 'Hello Alice'),
+          conversationId: 'meeting-chat',
+          replyTo: {
+            sequence: 2,
+            senderId: 'participant-other',
+            senderIsGuest: true,
+            senderName: 'Alice',
+            senderNickname: '',
+            content: 'Hi all',
+          },
+        },
+      ]),
+    );
+    const wrapper = mountGuestPanel();
+    await flushPromises();
+
+    expect(wrapper.get('[data-message-quote]').get('[data-sender-guest]').text()).toBe('Guest');
+    await wrapper.findAllComponents({ name: 'ChatMessage' })[0]!.vm.$emit('reply');
+    expect(wrapper.get('[data-reply-preview]').get('[data-sender-guest]').text()).toBe('Guest');
+  });
+
   it('shows reactions but offers no way to react, and no commands, which need an account', async () => {
     const wrapper = mountGuestPanel();
     await flushPromises();
