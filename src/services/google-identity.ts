@@ -6,6 +6,7 @@ import { isTauri } from '@tauri-apps/api/core';
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
 
+export type GoogleButtonTheme = 'outline' | 'filled_black';
 export type GoogleButtonText = 'signin_with' | 'signup_with' | 'continue_with';
 
 interface GoogleCredentialResponse {
@@ -64,7 +65,7 @@ function loadGoogleIdentity(): Promise<GoogleAccountsId> {
 /** Renders Google's button into `parent`; `callback` receives the ID token after the user picks an account. */
 export async function renderGoogleButton(
   parent: HTMLElement,
-  options: { text: GoogleButtonText; width: number },
+  options: { text: GoogleButtonText; width: number; theme: GoogleButtonTheme },
   callback: (credential: string) => void,
 ): Promise<void> {
   const id = await loadGoogleIdentity();
@@ -80,7 +81,7 @@ export async function renderGoogleButton(
   }
   id.renderButton(parent, {
     type: 'standard',
-    theme: 'outline',
+    theme: options.theme,
     size: 'large',
     shape: 'pill',
     logo_alignment: 'center',

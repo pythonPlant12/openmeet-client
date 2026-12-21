@@ -30,6 +30,8 @@
     --harbor-accent: 11 122 117;
     --harbor-accent-hover: 8 99 95;
     --harbor-accent-soft: 217 238 234;
+    /* A teal fill under white text darkens on hover in both appearances (accent-hover lightens in dark). */
+    --harbor-accent-deep: 8 99 95;
     --harbor-danger: 196 81 61;
     --harbor-danger-strong: 169 67 50;
     --harbor-danger-soft: 255 240 234;
@@ -118,6 +120,7 @@
     /* Accent-hover mostly colours strong teal text on tinted chips, so on dark it is lighter, not darker. */
     --harbor-accent-hover: 102 208 200;
     --harbor-accent-soft: 23 59 57;
+    --harbor-accent-deep: 15 118 112;
     --harbor-danger: 214 104 86;
     --harbor-danger-strong: 232 140 124;
     --harbor-danger-soft: 66 36 31;
@@ -239,11 +242,6 @@
   }
 
   body {
-    background-color: #fbfcf8;
-    color: #102f35;
-  }
-
-  .dark body {
     background-color: rgb(var(--harbor-app));
     color: rgb(var(--harbor-ink));
   }
@@ -438,7 +436,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .harbor-toaster [data-sonner-toast] [data-button]:hover {
-    background: rgb(var(--harbor-accent-hover));
+    background: rgb(var(--harbor-accent-deep));
   }
 
   .harbor-toaster [data-sonner-toast] [data-cancel]:hover {

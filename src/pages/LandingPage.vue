@@ -30,21 +30,21 @@ const marketingPages = [
     titleKey: 'nav.technologies.title',
     descriptionKey: 'nav.technologies.description',
     icon: Code2,
-    accent: 'bg-[#E6F4F1] text-[#0B7A75]',
+    accent: 'bg-harbor-accent-soft text-harbor-accent',
   },
   {
     path: '/idea',
     titleKey: 'nav.idea.title',
     descriptionKey: 'nav.idea.description',
     icon: Lightbulb,
-    accent: 'bg-[#FFF0EA] text-[#C65A45]',
+    accent: 'bg-harbor-danger-soft text-harbor-danger',
   },
   {
     path: '/freedom',
     titleKey: 'nav.freedom.title',
     descriptionKey: 'nav.freedom.description',
     icon: HeartHandshake,
-    accent: 'bg-[#EDF3F2] text-[#27595D]',
+    accent: 'bg-harbor-hover text-harbor-ink-soft',
   },
 ];
 
@@ -71,14 +71,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="marketing-font overflow-hidden sm:-mt-[84px] bg-[#FBFCF8] text-[#102F35]">
+  <div class="marketing-font overflow-hidden sm:-mt-[84px] bg-harbor-app text-harbor-ink">
     <main>
-      <section class="relative bg-[#FBFCF8] px-5 pb-20 pt-24 sm:px-8 sm:pb-28 sm:pt-28 lg:px-12 lg:pb-32">
+      <section class="relative bg-harbor-app px-5 pb-20 pt-24 sm:px-8 sm:pb-28 sm:pt-28 lg:px-12 lg:pb-32">
         <div
-          class="pointer-events-none absolute left-[-12rem] top-20 h-96 w-96 rounded-full bg-[#CDE9E4]/70 blur-3xl"
+          class="pointer-events-none absolute left-[-12rem] top-20 h-96 w-96 rounded-full bg-harbor-accent-soft/70 blur-3xl"
         />
         <div
-          class="pointer-events-none absolute right-[-8rem] top-[-5rem] h-80 w-80 rounded-full bg-[#F8D8CC]/60 blur-3xl"
+          class="pointer-events-none absolute right-[-8rem] top-[-5rem] h-80 w-80 rounded-full bg-harbor-danger-soft/60 blur-3xl"
         />
 
         <div class="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[0.88fr_1.12fr] lg:gap-12">
@@ -87,7 +87,7 @@ onUnmounted(() => {
               :initial="entranceInitial"
               :animate="{ opacity: 1 }"
               :transition="{ duration: 0.5, delay: 0.05 }"
-              class="inline-flex items-center gap-2 rounded-full bg-white px-3 py-2 text-sm font-semibold text-[#0B7A75] shadow-[0_8px_28px_rgba(11,122,117,0.09)]"
+              class="inline-flex items-center gap-2 rounded-full bg-harbor-surface px-3 py-2 text-sm font-semibold text-harbor-accent shadow-harbor-soft"
             >
               <Sparkles class="size-4" />
               {{ t('landing.eyebrow') }}
@@ -102,7 +102,7 @@ onUnmounted(() => {
               <span class="sr-only">{{ t('landing.title') }}</span>
               <span aria-hidden="true">
                 {{ t('landing.titleLead') }}
-                <span class="inline-flex min-w-[3.7em] text-[#0B7A75]">
+                <span class="inline-flex min-w-[3.7em] text-harbor-accent">
                   <Transition name="word-swap" mode="out-in">
                     <span :key="titleWord">{{ titleWord }}.</span>
                   </Transition>
@@ -115,7 +115,7 @@ onUnmounted(() => {
               as="p"
               :text="t('landing.description')"
               :delay="230"
-              class="mt-6 max-w-lg text-pretty text-lg leading-8 text-[#61777B] sm:text-xl"
+              class="mt-6 max-w-lg text-pretty text-lg leading-8 text-harbor-muted sm:text-xl"
             />
 
             <motion.div
@@ -130,7 +130,7 @@ onUnmounted(() => {
               </Button>
               <RouterLink
                 :to="{ hash: '#join' }"
-                class="inline-flex h-12 items-center justify-center rounded-full px-5 text-sm font-semibold text-[#27595D] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75]"
+                class="inline-flex h-12 items-center justify-center rounded-full px-5 text-sm font-semibold text-harbor-ink-soft transition-colors hover:bg-harbor-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent"
               >
                 {{ t('landing.joinWithCode') }}
               </RouterLink>
@@ -140,18 +140,18 @@ onUnmounted(() => {
               :initial="entranceInitial"
               :animate="{ opacity: 1 }"
               :transition="{ duration: 0.5, delay: 0.41 }"
-              class="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#61777B]"
+              class="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-harbor-muted"
             >
               <span class="inline-flex items-center gap-1.5">
-                <Check class="size-4 text-[#0B7A75]" />
+                <Check class="size-4 text-harbor-accent" />
                 {{ t('landing.freeToUse') }}
               </span>
               <span class="inline-flex items-center gap-1.5">
-                <Check class="size-4 text-[#0B7A75]" />
+                <Check class="size-4 text-harbor-accent" />
                 {{ t('landing.openSource') }}
               </span>
               <span class="inline-flex items-center gap-1.5">
-                <Check class="size-4 text-[#0B7A75]" />
+                <Check class="size-4 text-harbor-accent" />
                 {{ t('landing.worksInBrowser') }}
               </span>
             </motion.div>
@@ -164,20 +164,22 @@ onUnmounted(() => {
             class="relative mx-auto w-full max-w-2xl"
           >
             <div
-              class="call-window relative overflow-hidden rounded-[2rem] bg-[#102F35] p-3 shadow-[0_30px_80px_rgba(16,47,53,0.25)] sm:p-4"
+              class="call-window relative overflow-hidden rounded-[2rem] bg-harbor-shade p-3 shadow-harbor-float sm:p-4"
             >
               <CallPreviewSvg :label="t('landing.participantAlt', { name: t('meeting.fallbackUser') })" />
             </div>
 
             <div
-              class="float-note absolute -bottom-7 -left-3 hidden items-center gap-3 rounded-2xl bg-white p-3 pr-5 shadow-[0_18px_50px_rgba(16,47,53,0.16)] sm:flex"
+              class="float-note absolute -bottom-7 -left-3 hidden items-center gap-3 rounded-2xl bg-harbor-surface p-3 pr-5 shadow-harbor-float sm:flex"
             >
-              <span class="flex size-10 items-center justify-center rounded-xl bg-[#E6F4F1] text-[#0B7A75]">
+              <span
+                class="flex size-10 items-center justify-center rounded-xl bg-harbor-accent-soft text-harbor-accent"
+              >
                 <LockKeyhole class="size-5" />
               </span>
               <span>
                 <strong class="block text-sm">{{ t('landing.roomReady') }}</strong>
-                <span class="text-xs text-[#61777B]">{{ t('landing.shareSecureLink') }}</span>
+                <span class="text-xs text-harbor-muted">{{ t('landing.shareSecureLink') }}</span>
               </span>
             </div>
           </motion.div>
@@ -192,11 +194,12 @@ onUnmounted(() => {
         :transition="{ duration: 0.55 }"
         class="scroll-mt-24 px-5 py-14 sm:px-8 sm:py-16 lg:px-12"
       >
+        <!-- A dark band in both appearances: the `dark` class gives everything inside it the dark Harbor tokens. -->
         <div
-          class="mx-auto flex max-w-5xl flex-col items-center justify-between gap-6 rounded-[2rem] bg-[#102F35] px-6 py-7 text-white sm:px-9 md:flex-row"
+          class="dark mx-auto flex max-w-5xl flex-col items-center justify-between gap-6 rounded-[2rem] bg-harbor-surface px-6 py-7 text-harbor-ink sm:px-9 md:flex-row"
         >
           <div>
-            <SplitText as="p" :text="t('landing.joinEyebrow')" class="text-sm font-semibold text-[#9BCFC7]" />
+            <SplitText as="p" :text="t('landing.joinEyebrow')" class="text-sm font-semibold text-harbor-accent-hover" />
             <SplitText
               as="h2"
               :text="t('landing.joinTitle')"
@@ -212,14 +215,14 @@ onUnmounted(() => {
               :aria-invalid="!!meetingCodeError"
               :aria-describedby="meetingCodeError ? 'meeting-code-error' : undefined"
               :placeholder="t('landing.roomPlaceholder')"
-              class="h-12 rounded-full border-white/15 bg-white/10 px-5 text-white shadow-none placeholder:text-white/50 focus-visible:ring-[#9BCFC7]"
+              class="h-12 rounded-full border-harbor-line bg-harbor-app px-5 text-harbor-ink shadow-none placeholder:text-harbor-subtle focus-visible:ring-harbor-accent"
               @input="meetingCodeError = ''"
             />
             <Button
               type="submit"
               size="lg"
               :disabled="!meetingCode.trim()"
-              class="h-12 shrink-0 rounded-full bg-white px-6 text-[#102F35] hover:bg-[#E6F4F1]"
+              class="h-12 shrink-0 rounded-full bg-harbor-accent px-6 text-white hover:bg-harbor-accent-deep"
             >
               {{ t('landing.joinRoom') }}
             </Button>
@@ -227,7 +230,7 @@ onUnmounted(() => {
               v-if="meetingCodeError"
               id="meeting-code-error"
               role="alert"
-              class="px-3 text-sm text-[#FFC7BD] sm:absolute sm:mt-14"
+              class="px-3 text-sm text-harbor-danger-strong sm:absolute sm:mt-14"
             >
               {{ meetingCodeError }}
             </p>
@@ -247,7 +250,7 @@ onUnmounted(() => {
             <SplitText
               as="p"
               :text="t('landing.exploreEyebrow')"
-              class="text-sm font-semibold uppercase tracking-[0.16em] text-[#0B7A75]"
+              class="text-sm font-semibold uppercase tracking-[0.16em] text-harbor-accent"
             />
             <SplitText
               as="h2"
@@ -259,7 +262,7 @@ onUnmounted(() => {
               as="p"
               :text="t('landing.exploreDescription')"
               :delay="140"
-              class="mt-5 text-lg leading-8 text-[#61777B]"
+              class="mt-5 text-lg leading-8 text-harbor-muted"
             />
           </div>
 
@@ -275,7 +278,7 @@ onUnmounted(() => {
             >
               <RouterLink
                 :to="page.path"
-                class="group flex min-h-64 flex-col justify-between rounded-[2rem] border border-[#D8E7E3] bg-white p-6 transition-[border-color,box-shadow] hover:border-[#9BCFC7] hover:shadow-[0_18px_45px_rgba(16,47,53,0.09)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B7A75]"
+                class="group flex min-h-64 flex-col justify-between rounded-[2rem] border border-harbor-line bg-harbor-surface p-6 transition-[border-color,box-shadow] hover:border-harbor-accent/40 hover:shadow-harbor-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent"
               >
                 <span :class="['flex size-12 items-center justify-center rounded-2xl', page.accent]">
                   <component :is="page.icon" class="size-6" />
@@ -286,9 +289,9 @@ onUnmounted(() => {
                     as="span"
                     :text="t(page.descriptionKey)"
                     :delay="80"
-                    class="mt-3 block leading-7 text-[#61777B]"
+                    class="mt-3 block leading-7 text-harbor-muted"
                   />
-                  <span class="mt-5 flex items-center gap-2 font-semibold text-[#0B7A75]">
+                  <span class="mt-5 flex items-center gap-2 font-semibold text-harbor-accent">
                     {{ t(page.titleKey) }}
                     <ArrowRight class="size-4 transition-transform group-hover:translate-x-1" />
                   </span>
@@ -310,7 +313,7 @@ onUnmounted(() => {
           <SplitText
             as="p"
             :text="t('landing.readyEyebrow')"
-            class="text-sm font-semibold uppercase tracking-[0.16em] text-[#0B7A75]"
+            class="text-sm font-semibold uppercase tracking-[0.16em] text-harbor-accent"
           />
           <SplitText
             as="h2"
