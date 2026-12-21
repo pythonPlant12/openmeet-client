@@ -9,6 +9,8 @@ import {
   LogOut,
   Mail,
   MailOpen,
+  Pin,
+  PinOff,
   Plus,
   Trash2,
   UserPlus,
@@ -49,6 +51,7 @@ import { useHorizontalSwipe } from '@/composables/useHorizontalSwipe';
 import { usePaneTitleSwap } from '@/composables/usePaneTitleSwap';
 import { userStatusOption } from '@/config/user-status.config';
 import { showsLiveCallRing } from '@/lib/live-call';
+import { MAX_PINNED_CONVERSATIONS } from '@/pages/dashboard-chat-state';
 import { playHaptic } from '@/services/haptics';
 import type {
   ChatSegment,
@@ -86,6 +89,8 @@ const props = defineProps<{
   segments: ChatSegment[];
   /** Chats that need attention in each segment, by segment ID. */
   segmentUnreadCounts: Record<string, number>;
+  /** The user has pinned as many conversations as allowed, so Pin is disabled. */
+  pinLimitReached: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -107,6 +112,8 @@ const emit = defineEmits<{
   (event: 'decline-group-invitation', invitation: GroupInvitation): void;
   (event: 'group-invitation-details', invitation: GroupInvitation): void;
   (event: 'toggle-read', conversation: Conversation): void;
+  /** Pins the chat, or unpins it when it is already pinned. */
+  (event: 'toggle-pin', conversation: Conversation): void;
   /** A new segment, starting with `conversation` when it comes from a chat's menu. */
   (event: 'create-segment', conversation?: Conversation): void;
   (event: 'rename-segment', segment: ChatSegment): void;
@@ -345,7 +352,7 @@ onBeforeUnmount(clearLongPress);
               : view.emptyText
         }}
       </p>
-      <nav v-else aria-label="Persistent conversations">
+      <nav v-else aria-label="Persistent conversations" class="flex flex-col gap-0.5">
         <SwipeableRow
           v-for="conversation in conversations"
           :id="`conversation-${conversation.id}`"
@@ -480,7 +487,12 @@ onBeforeUnmount(clearLongPress);
                 >
                 <template #subtitle>{{ conversationIdentifier(conversation) }}</template>
                 <template #trailing
-                  ><LockKeyhole
+                  ><Pin
+                    v-if="conversation.pinnedAt"
+                    data-conversation-pinned
+                    class="size-4 shrink-0 text-harbor-subtle"
+                    role="img"
+                    aria-label="Pinned" /><LockKeyhole
                     v-if="conversation.accessPolicy === 'password'"
                     class="size-4 shrink-0 text-harbor-subtle"
                     aria-label="Password protected" /><CountBadge v-if="unreadCount(conversation)" :count="unreadCount(conversation)" /><span
@@ -508,6 +520,21 @@ onBeforeUnmount(clearLongPress);
                 ><MailOpen v-if="isUnread(conversation)" /><Mail v-else />{{
                   isUnread(conversation) ? 'Mark as read' : 'Mark as unread'
                 }}</ContextMenuItem
+              ><ContextMenuItem
+                v-if="conversation.pinnedAt"
+                data-pin-toggle
+                @select="emit('toggle-pin', conversation)"
+                ><PinOff />Unpin</ContextMenuItem
+              ><ContextMenuItem
+                v-else
+                data-pin-toggle
+                :disabled="pinLimitReached"
+                @select="emit('toggle-pin', conversation)"
+                ><Pin /><span class="flex min-w-0 flex-col"
+                  >Pin<span v-if="pinLimitReached" data-pin-limit-hint class="text-xs text-harbor-muted"
+                    >You can pin up to {{ MAX_PINNED_CONVERSATIONS }} chats</span
+                  ></span
+                ></ContextMenuItem
               ><ContextMenuSub
                 ><ContextMenuSubTrigger data-segment-menu><FolderPlus />Add to segment</ContextMenuSubTrigger
                 ><ContextMenuSubContent class="min-w-48"
