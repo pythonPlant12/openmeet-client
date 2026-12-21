@@ -426,6 +426,32 @@ function handleVisibilityChange() {
   if (document.visibilityState === 'visible') void systemAlerts.drainActions();
 }
 
+// Every conversations update can announce a new message, and connecting can follow time offline, so this device
+// reports then that it received every message so far; their senders see them as delivered. A report asked for while
+// one is on its way runs once more after it.
+let isReportingDelivered = false;
+let deliveredReportPending = false;
+async function reportConversationsDelivered() {
+  const token = authActor.snapshot.value.context.accessToken;
+  if (!token || authActor.snapshot.value.value !== 'authenticated') return;
+  if (isReportingDelivered) {
+    deliveredReportPending = true;
+    return;
+  }
+  isReportingDelivered = true;
+  try {
+    await socialApi.markConversationsDelivered(token);
+  } catch (error) {
+    console.error('[App] Failed to report delivered messages:', error);
+  } finally {
+    isReportingDelivered = false;
+    if (deliveredReportPending) {
+      deliveredReportPending = false;
+      void reportConversationsDelivered();
+    }
+  }
+}
+
 function handleSocialEvent(resource: SocialEventResource) {
   if (resource === 'calls') {
     void pollIncomingCalls();
@@ -433,13 +459,17 @@ function handleSocialEvent(resource: SocialEventResource) {
   }
   if (resource === 'notifications') void pollNotifications();
   if (resource === 'friends') window.dispatchEvent(new Event('openmeet:social-friends-updated'));
-  if (resource === 'conversations') window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+  if (resource === 'conversations') {
+    void reportConversationsDelivered();
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+  }
   if (resource === 'segments') window.dispatchEvent(new Event('openmeet:social-segments-updated'));
 }
 
 function refreshSocialState() {
   void pollIncomingCalls();
   void pollNotifications();
+  void reportConversationsDelivered();
   window.dispatchEvent(new Event('openmeet:social-friends-updated'));
   window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
   window.dispatchEvent(new Event('openmeet:social-segments-updated'));

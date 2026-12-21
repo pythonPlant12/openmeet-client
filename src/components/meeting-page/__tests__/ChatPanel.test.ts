@@ -172,9 +172,13 @@ function message(sequence: number, senderId: string, content: string): Conversat
   };
 }
 
-function page(messages: ConversationMessage[], nextBefore: number | null = null) {
+function page(
+  messages: ConversationMessage[],
+  nextBefore: number | null = null,
+  receipts = { deliveredThroughSequence: 0, readThroughSequence: 0 },
+) {
   // The API lists newest first.
-  return { messages: messages.slice().reverse(), nextBefore, firstUnreadSequence: null };
+  return { messages: messages.slice().reverse(), nextBefore, firstUnreadSequence: null, ...receipts };
 }
 
 function mountCallPanel(open = true, conversationId = 'team') {
@@ -253,6 +257,64 @@ describe('ChatPanel in a call', () => {
     expect(api.createConversationMessage).toHaveBeenCalledWith('token', 'team', 'Hello from the call', undefined);
     expect(lastBubble(wrapper).text()).toContain('Hello from the call');
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it("shows a clock on the reader's message while it sends, then the ticks its receipts allow", async () => {
+    let storeMessage: (sent: ConversationMessage) => void = () => undefined;
+    api.createConversationMessage.mockReturnValue(new Promise((resolve) => (storeMessage = resolve)));
+    const wrapper = mountCallPanel();
+    await flushPromises();
+    const lastStatus = () => lastBubble(wrapper).get('[data-message-status]').attributes('data-status');
+
+    await wrapper.get('textarea').setValue('Did you get this?');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(lastBubble(wrapper).text()).toContain('Did you get this?');
+    expect(lastStatus()).toBe('sending');
+
+    storeMessage(message(2, 'me', 'Did you get this?'));
+    await flushPromises();
+    expect(wrapper.findAll('[data-message-bubble]')).toHaveLength(2);
+    expect(lastStatus()).toBe('sent');
+
+    const history = [message(1, 'bob', 'Before the call'), message(2, 'me', 'Did you get this?')];
+    api.listConversationMessages.mockResolvedValue(
+      page(history, null, { deliveredThroughSequence: 2, readThroughSequence: 1 }),
+    );
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+    expect(lastStatus()).toBe('delivered');
+
+    api.listConversationMessages.mockResolvedValue(
+      page(history, null, { deliveredThroughSequence: 2, readThroughSequence: 2 }),
+    );
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+    expect(lastStatus()).toBe('read');
+    // Other people's messages never show a status.
+    expect(wrapper.findAll('[data-message-bubble]')[0]!.find('[data-message-status]').exists()).toBe(false);
+  });
+
+  it('keeps a message that failed to send with Retry, and Retry sends it', async () => {
+    api.createConversationMessage
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(message(2, 'me', 'Try again'));
+    const wrapper = mountCallPanel();
+    await flushPromises();
+
+    await wrapper.get('textarea').setValue('Try again');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(lastBubble(wrapper).get('[data-message-status]').attributes('data-status')).toBe('failed');
+
+    await wrapper.get('[data-message-failed] button').trigger('click');
+    await flushPromises();
+
+    expect(api.createConversationMessage).toHaveBeenCalledTimes(2);
+    expect(api.createConversationMessage).toHaveBeenLastCalledWith('token', 'team', 'Try again', undefined);
+    expect(wrapper.find('[data-message-failed]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-message-bubble]')).toHaveLength(2);
+    expect(lastBubble(wrapper).get('[data-message-status]').attributes('data-status')).toBe('sent');
   });
 
   it('sends attachments to the conversation', async () => {
