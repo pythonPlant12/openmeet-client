@@ -367,7 +367,7 @@ onBeforeUnmount(clearLongPress);
               type="button"
               data-swipe-action
               class="flex h-full w-full items-center justify-start text-white transition-colors"
-              :class="armed ? 'bg-harbor-ink-soft' : 'bg-harbor-icon'"
+              :class="armed ? 'bg-harbor-fill-strong' : 'bg-harbor-fill'"
               :aria-label="isUnread(conversation) ? 'Mark as read' : 'Mark as unread'"
               @click="
                 close();
@@ -468,13 +468,13 @@ onBeforeUnmount(clearLongPress);
                       surface="directMessages"
                       :online="conversation.kind === 'direct' && isDirectOnline(conversation)"
                       :status="directStatus(conversation)"
-                      class="size-3.5 border-[3px] border-white"
+                      class="size-3.5 border-[3px] border-harbor-surface"
                     /><CountBadge
                       v-if="isUnread(conversation)"
                       data-rail-unread
                       aria-hidden="true"
                       :count="unreadCount(conversation)"
-                      class="absolute -right-1 -top-1 hidden border-2 border-white px-1 text-[10px]" /></span
+                      class="absolute -right-1 -top-1 hidden border-2 border-harbor-surface px-1 text-[10px]" /></span
                   ></template
                 >
                 {{ conversationName(conversation) }}

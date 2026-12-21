@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
   <Dialog :open="open" @update:open="onOpenChange">
     <DialogContent
       hide-close
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       :class="
         phone
           ? 'harbor-media-viewer left-0 top-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 bg-black p-0 shadow-none sm:rounded-none'
@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
       <DialogTitle class="sr-only">{{ t('meeting.preview.title') }}</DialogTitle>
       <DialogDescription class="sr-only">{{ t('meeting.preview.description') }}</DialogDescription>
       <div
-        class="relative overflow-hidden bg-harbor-ink"
+        class="relative overflow-hidden bg-harbor-shade"
         :class="phone ? 'min-h-0 flex-1 bg-black' : 'aspect-video rounded-3xl shadow-harbor-float'"
       >
         <video

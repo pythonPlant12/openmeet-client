@@ -235,7 +235,7 @@ useResizeObserver(tablist, moveThumb);
     </div>
     <div
       v-else-if="countsError"
-      class="flex items-center justify-between gap-3 rounded-2xl border border-harbor-line bg-white px-4 py-3 text-sm text-harbor-muted"
+      class="flex items-center justify-between gap-3 rounded-2xl border border-harbor-line bg-harbor-surface px-4 py-3 text-sm text-harbor-muted"
     >
       Could not load shared media.
       <button
@@ -248,7 +248,7 @@ useResizeObserver(tablist, moveThumb);
     </div>
     <p
       v-else-if="!visibleTabs.length"
-      class="rounded-2xl border border-harbor-line bg-white px-4 py-6 text-center text-sm text-harbor-muted"
+      class="rounded-2xl border border-harbor-line bg-harbor-surface px-4 py-6 text-center text-sm text-harbor-muted"
     >
       Photos, files, voice messages, and links sent in this chat appear here.
     </p>
@@ -263,7 +263,7 @@ useResizeObserver(tablist, moveThumb);
           @keydown="handleTabKeydown"
         >
           <span
-            class="pointer-events-none absolute inset-y-1 rounded-full bg-white shadow-harbor-soft transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            class="pointer-events-none absolute inset-y-1 rounded-full bg-harbor-surface shadow-harbor-soft transition-[left,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
             :style="{ left: `${thumb.left}px`, width: `${thumb.width}px` }"
           />
           <button
@@ -326,7 +326,7 @@ useResizeObserver(tablist, moveThumb);
             <ImageIcon v-else class="absolute inset-0 m-auto size-6 text-harbor-subtle" />
             <span
               v-if="isVideo(attachment)"
-              class="absolute bottom-1.5 left-1.5 flex size-7 items-center justify-center rounded-full bg-harbor-ink/45 text-white backdrop-blur-sm"
+              class="absolute bottom-1.5 left-1.5 flex size-7 items-center justify-center rounded-full bg-harbor-shade/45 text-white backdrop-blur-sm"
               ><Play class="ml-0.5 size-3.5 fill-current"
             /></span>
           </button>

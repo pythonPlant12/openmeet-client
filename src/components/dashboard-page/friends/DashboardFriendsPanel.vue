@@ -60,7 +60,7 @@ function userInitials(name: string) {
     :initial="entranceInitial"
     :animate="{ opacity: 1, y: 0 }"
     :transition="{ duration: 0.5, delay: 0.18 }"
-    class="h-fit min-w-0 rounded-[2rem] border border-harbor-line bg-white p-5 shadow-[0_18px_55px_rgba(16,47,53,0.07)] sm:p-6 xl:sticky xl:top-24"
+    class="h-fit min-w-0 rounded-[2rem] border border-harbor-line bg-harbor-surface p-5 shadow-[0_18px_55px_rgba(16,47,53,0.07)] sm:p-6 xl:sticky xl:top-24"
   >
     <div class="flex items-start justify-between gap-4">
       <div>
@@ -193,7 +193,7 @@ function userInitials(name: string) {
             {{ userInitials(friend.name) }}
             <span
               :class="[
-                'absolute bottom-0 right-0 size-3 rounded-full border-2 border-white',
+                'absolute bottom-0 right-0 size-3 rounded-full border-2 border-harbor-surface',
                 friend.isOnline ? 'bg-[#29A899]' : 'bg-harbor-waveform',
               ]"
             />
@@ -234,7 +234,7 @@ function userInitials(name: string) {
       </Button>
     </section>
 
-    <div class="mt-6 flex items-center gap-3 rounded-2xl bg-harbor-ink p-4 text-white">
+    <div class="mt-6 flex items-center gap-3 rounded-2xl bg-harbor-shade p-4 text-white">
       <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10">
         <Plus class="size-4" />
       </span>

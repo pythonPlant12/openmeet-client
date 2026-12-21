@@ -2834,7 +2834,7 @@ async function startConversationCall(conversation: Conversation) {
       :initial="{ y: 10 }"
       :animate="{ y: 0 }"
       :transition="{ duration: 0.35 }"
-      class="relative mx-auto h-full max-w-[1600px] overflow-hidden bg-white sm:rounded-[1.75rem] sm:border sm:border-harbor-line sm:shadow-[0_20px_70px_rgba(17,27,33,0.08)] lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
+      class="relative mx-auto h-full max-w-[1600px] overflow-hidden bg-harbor-surface sm:rounded-[1.75rem] sm:border sm:border-harbor-line sm:shadow-[0_20px_70px_rgba(17,27,33,0.08)] lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]"
       :class="
         !sidebarSize.isResizing.value &&
         'lg:transition-[grid-template-columns] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
@@ -2843,7 +2843,7 @@ async function startConversationCall(conversation: Conversation) {
       <aside
         ref="sidebar"
         :data-sidebar-collapsed="isSidebarCollapsed || undefined"
-        class="flex h-full min-h-0 flex-col bg-white transition-[opacity,transform] max-sm:pt-[env(safe-area-inset-top)] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:border-r lg:border-harbor-line"
+        class="flex h-full min-h-0 flex-col bg-harbor-surface transition-[opacity,transform] max-sm:pt-[env(safe-area-inset-top)] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:border-r lg:border-harbor-line"
         :class="
           hasSelectedConversation
             ? 'pointer-events-none absolute inset-0 -translate-x-3 opacity-0 lg:static lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'

@@ -116,14 +116,14 @@ defineExpose({
       @removed="emit('group-removed', $event)"
     />
     <div v-else-if="selectedConversation || pendingFriend" class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
-      <div class="rounded-2xl border border-harbor-line bg-white p-4">
+      <div class="rounded-2xl border border-harbor-line bg-harbor-surface p-4">
         <p class="text-xs font-semibold uppercase tracking-[0.12em] text-harbor-muted">Message storage</p>
         <div class="mt-3 flex gap-3">
           <ShieldCheck class="size-5 shrink-0 text-harbor-accent" />
           <p class="text-sm leading-5 text-harbor-icon">Messages stored by OpenMeet.</p>
         </div>
       </div>
-      <div v-if="selectedIsGroup" class="rounded-2xl border border-harbor-line bg-white p-4">
+      <div v-if="selectedIsGroup" class="rounded-2xl border border-harbor-line bg-harbor-surface p-4">
         <p class="text-sm font-semibold">Group calls</p>
         <p class="mt-1 text-sm leading-5 text-harbor-muted">Start a call with this group.</p>
       </div>
@@ -144,7 +144,7 @@ defineExpose({
         <div class="relative">
           <button
             type="button"
-            class="harbor-ghost-action flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left"
+            class="harbor-ghost-action flex w-full items-center gap-3 rounded-xl bg-harbor-surface p-3 text-left"
             aria-label="Open account settings"
             @click="emit('account')"
             @contextmenu.prevent="isAccountMenuOpen = true"

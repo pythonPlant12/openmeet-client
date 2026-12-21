@@ -56,7 +56,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
         v-else
         variant="outline"
         size="icon"
-        class="size-11 rounded-full border-harbor-line bg-white text-harbor-ink-soft shadow-[0_8px_30px_rgba(16,47,53,0.07)] hover:bg-harbor-hover hover:text-harbor-accent"
+        class="size-11 rounded-full border-harbor-line bg-harbor-surface text-harbor-ink-soft shadow-[0_8px_30px_rgba(16,47,53,0.07)] hover:bg-harbor-hover hover:text-harbor-accent"
         :aria-label="t('dashboard.actions.open')"
         @contextmenu.stop
         @pointerdown.stop
@@ -69,7 +69,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
       :is="MenuContent"
       align="end"
       :side-offset="10"
-      class="harbor-action-menu min-w-72 rounded-[1.25rem] border-harbor-line bg-white p-2 text-harbor-ink shadow-[0_20px_55px_rgba(16,47,53,0.16)]"
+      class="harbor-action-menu min-w-72 rounded-[1.25rem] border-harbor-line bg-harbor-surface p-2 text-harbor-ink shadow-[0_20px_55px_rgba(16,47,53,0.16)]"
     >
       <component
         :is="MenuItem"
@@ -109,7 +109,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
         @select="emit('callFriend', friend)"
       >
         <span
-          class="size-2.5 shrink-0 rounded-full ring-2 ring-white"
+          class="size-2.5 shrink-0 rounded-full ring-2 ring-harbor-surface"
           :class="friend.isOnline ? 'bg-[#29A899]' : 'bg-harbor-waveform'"
         />
         <span class="min-w-0 flex-1 truncate">{{ friend.name }}</span>
