@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useDebounceFn, useMediaQuery, useNow } from '@vueuse/core';
+import { until, useDebounceFn, useMediaQuery, useNow } from '@vueuse/core';
 import { Trash2, UserX } from 'lucide-vue-next';
 import { motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -1308,6 +1308,9 @@ watch(
 
 // Notifications open a conversation with `/dashboard?conversation=<id>`.
 async function openConversationFromRoute(conversationId: string) {
+  // The first workspace load supersedes any conversation refresh started before it, so a page opened with the
+  // query waits for that load instead of racing it.
+  await until(isLoading).toBe(false);
   let conversation = conversations.value.find((item) => item.id === conversationId);
   if (!conversation) {
     await refreshConversationWorkspace();
