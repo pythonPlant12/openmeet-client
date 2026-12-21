@@ -57,7 +57,7 @@ const isAuthBusy = computed(
       :is="profileLink ? DropdownMenuItem : 'div'"
       data-account-profile
       :class="profileLink ? undefined : 'harbor-menu-item flex cursor-default items-center'"
-      v-on="profileLink ? { select: () => router.push('/account') } : {}"
+      v-on="profileLink ? { select: () => router.push('/account/me') } : {}"
     >
       <span class="min-w-0 flex-1">
         <span class="block truncate font-semibold">{{ accountName }}</span>
