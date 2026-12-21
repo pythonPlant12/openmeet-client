@@ -3,7 +3,7 @@ import { computed, inject } from 'vue';
 import type { VideoQuality } from '@/services/video-quality';
 import type { DeviceConstraints } from '@/services/webrtc-sfu';
 import { getServices } from '@/xstate/machines/webrtc/actors';
-import type { ChatMessage, Participant } from '@/xstate/machines/webrtc/types';
+import type { Participant } from '@/xstate/machines/webrtc/types';
 
 // Type for the full useMachine return object
 type WebrtcActor = {
@@ -74,8 +74,7 @@ export function useWebrtc() {
   const error = computed(() =>
     webrtcActor.snapshot.value.context.error ? new Error(webrtcActor.snapshot.value.context.error) : null,
   );
-  const chatMessages = computed(() => webrtcActor.snapshot.value.context.chatMessages as ChatMessage[]);
-  const hasLoadedChatHistory = computed(() => webrtcActor.snapshot.value.context.hasLoadedChatHistory as boolean);
+  const guestChatToken = computed(() => webrtcActor.snapshot.value.context.guestChatToken as string | null);
 
   const localParticipant = computed(() =>
     localParticipantId.value ? participants.value.get(localParticipantId.value) : null,
@@ -119,10 +118,6 @@ export function useWebrtc() {
     webrtcActor.send({ type: 'RETRY' });
   };
 
-  const sendChatMessage = (message: string, replyToId?: number) => {
-    webrtcActor.send({ type: 'SEND_CHAT_MESSAGE', message, replyToId });
-  };
-
   // Device and quality changes act on the live media service directly; they change no machine state.
   const switchDevice = async (kind: 'audio' | 'video', deviceId: string) => {
     const { webrtcService } = getServices();
@@ -142,10 +137,6 @@ export function useWebrtc() {
   };
 
   const activeDeviceId = (kind: 'audio' | 'video') => getServices().webrtcService?.getActiveDeviceId(kind) ?? null;
-
-  const sendChatReaction = (messageId: number, emoji: string) => {
-    webrtcActor.send({ type: 'SEND_CHAT_REACTION', messageId, emoji });
-  };
 
   return {
     // State
@@ -180,8 +171,7 @@ export function useWebrtc() {
     connectionQualityReason,
     packetLossRatio,
     isReconnecting,
-    chatMessages,
-    hasLoadedChatHistory,
+    guestChatToken,
 
     // Actions
     initMedia,
@@ -192,8 +182,6 @@ export function useWebrtc() {
     toggleParticipantAudio,
     muteParticipant,
     toggleParticipantVideo,
-    sendChatMessage,
-    sendChatReaction,
     switchDevice,
     setCameraEnabled,
     setVideoQuality,

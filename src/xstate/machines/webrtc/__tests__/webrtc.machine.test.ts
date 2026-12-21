@@ -285,42 +285,40 @@ describe('WebRTC Machine', () => {
     actor.stop();
   });
 
-  it('loads room chat history before appending live messages', async () => {
-    const actor = createTestActor();
-    actor.start();
-
-    actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
-    await waitFor(actor, (state) => state.matches('mediaReady'));
-    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
-    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
-
-    actor.send({
-      type: 'CHAT_HISTORY_RECEIVED',
-      messages: [
-        {
-          id: 1,
-          participantId: 'participant-2',
-          participantName: 'Bob',
-          message: 'Earlier message',
-          timestamp: 1,
+  it("keeps a guest's meeting chat pass from the join until the call ends or the room is rejoined", async () => {
+    const actor = createActor(
+      webrtcMachine.provide({
+        actors: {
+          initMedia: fromPromise(async () => ({ getTracks: () => [] }) as unknown as MediaStream),
+          joinRoom: fromCallback(({ sendBack }) => {
+            sendBack({
+              type: 'JOINED',
+              participantId: 'participant-1',
+              participantName: 'Guest',
+              guestChatToken: 'guest-pass',
+            });
+            sendBack({ type: 'CONNECTION_STATE_CHANGED', state: 'connected' });
+          }),
         },
-      ],
-    });
-    actor.send({
-      type: 'CHAT_MESSAGE_RECEIVED',
-      id: 2,
-      participantId: 'participant-2',
-      participantName: 'Bob',
-      message: 'Live message',
-      timestamp: 2,
-      replyTo: { id: 1, participantId: 'participant-2', participantName: 'Bob', message: 'Earlier message' },
-    });
+      }),
+    );
+    actor.start();
+    expect(actor.getSnapshot().context.guestChatToken).toBeNull();
 
-    expect(actor.getSnapshot().context.chatMessages.map((message) => message.message)).toEqual([
-      'Earlier message',
-      'Live message',
-    ]);
-    expect(actor.getSnapshot().context.chatMessages[1]?.replyTo?.id).toBe(1);
+    actor.send({ type: 'INIT_MEDIA', participantName: 'Guest' });
+    await waitFor(actor, (state) => state.matches('mediaReady'));
+    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Guest' });
+    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+    expect(actor.getSnapshot().context.guestChatToken).toBe('guest-pass');
+
+    // The server ends the pass with the old connection; the rejoin brings a new one.
+    actor.send({ type: 'SIGNALING_RESTORED' });
+    expect(actor.getSnapshot().context.guestChatToken).toBeNull();
+    actor.send({ type: 'JOINED', participantId: 'participant-2', participantName: 'Guest', guestChatToken: 'new-pass' });
+    expect(actor.getSnapshot().context.guestChatToken).toBe('new-pass');
+
+    actor.send({ type: 'LEAVE_ROOM' });
+    expect(actor.getSnapshot().context.guestChatToken).toBeNull();
     actor.stop();
   });
 
@@ -350,34 +348,6 @@ describe('WebRTC Machine', () => {
     expect(actor.getSnapshot().context.participants.get('participant-1')?.audioEnabled).toBe(false);
     expect(loadCallSettings().micOn).toBe(false);
     expect(toast).toHaveBeenCalledWith({ title: expect.stringContaining('Bob') });
-    actor.stop();
-  });
-
-  it('replaces the reactions of the changed chat message only', async () => {
-    const actor = createTestActor();
-    actor.start();
-
-    actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
-    await waitFor(actor, (state) => state.matches('mediaReady'));
-    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
-    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
-
-    actor.send({
-      type: 'CHAT_HISTORY_RECEIVED',
-      messages: [
-        { id: 1, participantId: 'participant-2', participantName: 'Bob', message: 'One', timestamp: 1 },
-        { id: 2, participantId: 'participant-2', participantName: 'Bob', message: 'Two', timestamp: 2 },
-      ],
-    });
-    actor.send({
-      type: 'CHAT_REACTIONS_CHANGED',
-      messageId: 2,
-      reactions: [{ emoji: '👍', participantIds: ['participant-1'] }],
-    });
-
-    const [first, second] = actor.getSnapshot().context.chatMessages;
-    expect(first?.reactions).toBeUndefined();
-    expect(second?.reactions).toEqual([{ emoji: '👍', participantIds: ['participant-1'] }]);
     actor.stop();
   });
 });

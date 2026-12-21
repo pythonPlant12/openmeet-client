@@ -22,30 +22,35 @@ import type { MessageStatus } from './message-status';
 import { QUICK_REACTIONS } from './reactions';
 import { type SenderAvatar, isAudioAttachment } from './voice-message';
 
-const props = defineProps<{
-  message: ConversationMessage;
-  local: boolean;
-  /** Follows a message from the same sender, so the name and spacing are tightened. */
-  grouped: boolean;
-  /** Group chats name the sender of incoming messages. */
-  showSender: boolean;
-  /** The first visible message opens its reaction picker below, so the list edge cannot clip it. */
-  first?: boolean;
-  animateIn: boolean;
-  highlighted: boolean;
-  reactionPickerOpen: boolean;
-  replySelected: boolean;
-  prefersReducedMotion: boolean;
-  formatTime: (value: string) => string;
-  attachmentUrls: Record<string, string>;
-  isAttachmentLoading: (path: string) => boolean;
-  hasAttachmentError: (path: string) => boolean;
-  loadAttachment: (path: string) => void | Promise<void>;
-  /** The sender's picture, shown beside voice messages. */
-  senderAvatar?: SenderAvatar;
-  /** Set only on the reader's own messages. */
-  status?: MessageStatus | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    message: ConversationMessage;
+    local: boolean;
+    /** Follows a message from the same sender, so the name and spacing are tightened. */
+    grouped: boolean;
+    /** Group chats name the sender of incoming messages. */
+    showSender: boolean;
+    /** The first visible message opens its reaction picker below, so the list edge cannot clip it. */
+    first?: boolean;
+    animateIn: boolean;
+    highlighted: boolean;
+    reactionPickerOpen: boolean;
+    replySelected: boolean;
+    prefersReducedMotion: boolean;
+    formatTime: (value: string) => string;
+    attachmentUrls: Record<string, string>;
+    isAttachmentLoading: (path: string) => boolean;
+    hasAttachmentError: (path: string) => boolean;
+    loadAttachment: (path: string) => void | Promise<void>;
+    /** The sender's picture, shown beside voice messages. */
+    senderAvatar?: SenderAvatar;
+    /** Set only on the reader's own messages. */
+    status?: MessageStatus | null;
+    /** Whether the reader may react. A guest in a meeting chat may not, but still sees the reactions. */
+    canReact?: boolean;
+  }>(),
+  { first: false, senderAvatar: undefined, status: null, canReact: true },
+);
 const emit = defineEmits<{
   (event: 'reply'): void;
   (event: 'react', emoji: string): void;
@@ -138,11 +143,11 @@ function formatFileSize(byteSize: number) {
       class="-mx-2 w-[calc(100%+1rem)] px-2"
       clip-horizontally
       :leading-width="canReply ? SWIPE_DISTANCE : 0"
-      :trailing-width="SWIPE_DISTANCE"
+      :trailing-width="canReact ? SWIPE_DISTANCE : 0"
       :full-swipe-distance="SWIPE_DISTANCE"
       :max-distance="MAX_SWIPE_DISTANCE"
       :full-swipe-leading="canReply"
-      full-swipe-trailing
+      :full-swipe-trailing="canReact"
       momentary
       @full-swipe-leading="emit('reply')"
       @full-swipe-trailing="emit('open-reactions')"
@@ -156,7 +161,7 @@ function formatFileSize(byteSize: number) {
           /></span>
         </span>
       </template>
-      <template #trailing="{ armed }">
+      <template v-if="canReact" #trailing="{ armed }">
         <span class="flex flex-1 items-center justify-end pr-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
@@ -183,7 +188,8 @@ function formatFileSize(byteSize: number) {
             >
               <p v-if="showSender && !local && !grouped" class="mb-0.5 text-xs font-semibold text-harbor-accent">
                 {{ message.senderName }}
-                <span v-if="message.senderNickname" class="font-medium text-harbor-subtle"
+                <span v-if="message.senderIsGuest" data-sender-guest class="font-medium text-harbor-subtle">Guest</span>
+                <span v-else-if="message.senderNickname" class="font-medium text-harbor-subtle"
                   >@{{ message.senderNickname }}</span
                 >
               </p>
@@ -323,7 +329,12 @@ function formatFileSize(byteSize: number) {
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent data-message-menu class="min-w-56">
-          <div class="flex items-center justify-between gap-1 px-1 pb-1" role="group" aria-label="React">
+          <div
+            v-if="canReact"
+            class="flex items-center justify-between gap-1 px-1 pb-1"
+            role="group"
+            aria-label="React"
+          >
             <ContextMenuItem v-for="emoji in QUICK_REACTIONS" :key="emoji" as-child @select="emit('react', emoji)">
               <button
                 type="button"
@@ -334,7 +345,7 @@ function formatFileSize(byteSize: number) {
               </button>
             </ContextMenuItem>
           </div>
-          <ContextMenuSeparator />
+          <ContextMenuSeparator v-if="canReact" />
           <ContextMenuItem v-if="canReply" @select="emit('reply')"><Reply />Reply</ContextMenuItem>
           <ContextMenuItem @select="emit('copy')"><Copy />Copy</ContextMenuItem>
         </ContextMenuContent>
@@ -353,7 +364,7 @@ function formatFileSize(byteSize: number) {
     <!-- The picker floats over the list so opening it never shifts the messages around it. -->
     <AnimatePresence>
       <motion.div
-        v-if="reactionPickerOpen"
+        v-if="reactionPickerOpen && canReact"
         data-reaction-picker
         :initial="prefersReducedMotion ? false : { opacity: 0, scale: 0.8, y: first ? -8 : 8 }"
         :animate="{ opacity: 1, scale: 1, y: 0 }"
@@ -390,11 +401,7 @@ function formatFileSize(byteSize: number) {
     </AnimatePresence>
     <!-- Reactions tuck under the bubble's edge. The row appears and leaves at once, so the messages around it
          move in one step instead of sliding while it grows or shrinks. -->
-    <div
-      v-if="reactions.length"
-      data-reaction-row
-      class="relative z-10 -mb-1 mt-[-10px] max-w-[82%] sm:max-w-[68%]"
-    >
+    <div v-if="reactions.length" data-reaction-row class="relative z-10 -mb-1 mt-[-10px] max-w-[82%] sm:max-w-[68%]">
       <div class="flex flex-wrap gap-1 px-2 pb-1 pt-1" :class="local ? 'justify-end' : 'justify-start'">
         <!-- popLayout lifts a leaving chip out of the flow at once, so the remaining chips glide over. -->
         <AnimatePresence mode="popLayout">
@@ -409,10 +416,9 @@ function formatFileSize(byteSize: number) {
             :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.5 }"
             :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 28 }"
             class="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums shadow-[0_1px_3px_rgba(16,47,53,0.12)] ring-2 ring-harbor-surface"
-            :class="
-              reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'
-            "
+            :class="reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'"
             :aria-pressed="reaction.reactedByMe"
+            :disabled="!canReact"
             :aria-label="`${reaction.emoji} ${reaction.count}${reaction.reactedByMe ? ', including you' : ''}`"
             @click="emit('react', reaction.emoji)"
           >

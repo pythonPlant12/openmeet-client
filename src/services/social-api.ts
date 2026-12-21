@@ -404,7 +404,10 @@ export interface VoiceMessageDetails {
 export interface ConversationMessage {
   sequence: number;
   conversationId: string;
+  /** The sender's account, or a guest's in-room ID when `senderIsGuest`. */
   senderId: string;
+  /** A guest in a meeting sent it: they have no account, only the name they joined with. */
+  senderIsGuest?: boolean;
   senderName: string;
   senderNickname?: string;
   content: string;
@@ -514,13 +517,33 @@ async function publicRequest<T>(path: string, init?: RequestInit): Promise<T> {
   );
 }
 
-async function request<T>(path: string, _accessToken: string, init?: RequestInit): Promise<T> {
-  const response = await sendAuthorizedRequest((accessToken) =>
+const GUEST_SCHEME = 'Guest ';
+
+/**
+ * The credential a guest uses for the meeting chat of the room they are in: the guest pass from the signaling join,
+ * sent as `Authorization: Guest <pass>`. Pass it where the chat calls take an access token. The server accepts it
+ * only on the meeting chat routes, and only while the guest is in the room.
+ */
+export function guestChatCredential(guestPass: string) {
+  return `${GUEST_SCHEME}${guestPass}`;
+}
+
+/**
+ * Sends a request as a guest when `accessToken` is a guest chat credential, else as the signed-in user. A guest pass
+ * has no refresh: a 401 means the guest left the room.
+ */
+function sendChatRequest(accessToken: string, send: (authorization: string) => Promise<Response>) {
+  if (accessToken.startsWith(GUEST_SCHEME)) return send(accessToken);
+  return sendAuthorizedRequest((token) => send(`Bearer ${token}`));
+}
+
+async function request<T>(path: string, accessToken: string, init?: RequestInit): Promise<T> {
+  const response = await sendChatRequest(accessToken, (authorization) =>
     fetch(`${API_BASE_URL}/social${path}`, {
       ...init,
       headers: {
         ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: authorization,
         ...init?.headers,
       },
     }),
@@ -553,10 +576,10 @@ export const socialApi = {
     return response.blob();
   },
 
-  async loadConversationAttachment(_accessToken: string, path: string) {
-    const response = await sendAuthorizedRequest((accessToken) =>
+  async loadConversationAttachment(accessToken: string, path: string) {
+    const response = await sendChatRequest(accessToken, (authorization) =>
       fetch(this.resolveMediaUrl(path)!, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { Authorization: authorization },
       }),
     );
     if (!response.ok) {

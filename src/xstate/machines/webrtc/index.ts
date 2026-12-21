@@ -3,11 +3,10 @@ import { assign, setup } from 'xstate';
 import { toast } from '@/components/ui/toast';
 import { i18n } from '@/i18n';
 import { saveCallSettings } from '@/lib/call-settings';
-import type { SignalingChatReaction } from '@/services/signaling';
 import type { DeviceConstraints } from '@/services/webrtc-sfu';
 
 import { clearServices, getServices, getSignalingService, initMediaActor, joinRoomActor } from './actors';
-import type { ChatMessage, Participant, SFUContext, SFUEvents } from './types';
+import type { Participant, SFUContext, SFUEvents } from './types';
 
 // Re-export for convenience
 export { getServices } from './actors';
@@ -30,8 +29,7 @@ const initialContext: SFUContext = {
   packetLossRatio: 0,
   isReconnecting: false,
   streamOwnerMap: new Map(),
-  chatMessages: [],
-  hasLoadedChatHistory: false,
+  guestChatToken: null,
   error: null,
 };
 
@@ -211,29 +209,10 @@ export const webrtcMachine = setup({
       error: (_, params: { error: string }) => params.error,
     }),
 
-    addChatMessage: assign({
-      chatMessages: ({ context }, params: ChatMessage) => [...context.chatMessages, params],
+    setGuestChatToken: assign({
+      guestChatToken: (_, params: { guestChatToken: string | null }) => params.guestChatToken,
     }),
 
-    setChatReactions: assign({
-      chatMessages: ({ context }, params: { messageId: number; reactions: SignalingChatReaction[] }) =>
-        context.chatMessages.map((message) =>
-          message.id === params.messageId ? { ...message, reactions: params.reactions } : message,
-        ),
-    }),
-
-    setChatHistory: assign({
-      chatMessages: (_, params: { messages: ChatMessage[] }) => params.messages,
-      hasLoadedChatHistory: true,
-    }),
-
-    sendChatMessage: (_, params: { message: string; replyToId?: number }) => {
-      getSignalingService()?.sendChatMessage(params.message, params.replyToId);
-    },
-
-    sendChatReaction: (_, params: { messageId: number; emoji: string }) => {
-      getSignalingService()?.sendChatReaction(params.messageId, params.emoji);
-    },
 
     muteParticipant: (_, params: { participantId: string }) => {
       getSignalingService()?.sendMuteParticipant(params.participantId);
@@ -309,6 +288,7 @@ export const webrtcMachine = setup({
       localParticipantId: () => null,
       participants: () => new Map(),
       streamOwnerMap: () => new Map<string, string>(),
+      guestChatToken: () => null,
     }),
     resetContext: assign({
       localStream: null,
@@ -327,8 +307,7 @@ export const webrtcMachine = setup({
       packetLossRatio: 0,
       isReconnecting: false,
       streamOwnerMap: () => new Map<string, string>(),
-      chatMessages: () => [] as ChatMessage[],
-      hasLoadedChatHistory: false,
+      guestChatToken: null,
       error: null,
     }),
   },
@@ -442,7 +421,10 @@ export const webrtcMachine = setup({
           actions: ['resetRoomMembers'],
         },
         JOINED: {
-          actions: [{ type: 'setLocalParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
+          actions: [
+            { type: 'setLocalParticipant', params: ({ event }) => ({ participantId: event.participantId }) },
+            { type: 'setGuestChatToken', params: ({ event }) => ({ guestChatToken: event.guestChatToken ?? null }) },
+          ],
         },
         STREAM_OWNER: {
           actions: [
@@ -572,54 +554,6 @@ export const webrtcMachine = setup({
         },
         LEAVE_ROOM: {
           target: 'endingCall',
-        },
-        CHAT_MESSAGE_RECEIVED: {
-          actions: [
-            {
-              type: 'addChatMessage',
-              params: ({ event }) => ({
-                id: event.id,
-                participantId: event.participantId,
-                participantName: event.participantName,
-                message: event.message,
-                timestamp: event.timestamp,
-                replyTo: event.replyTo ?? null,
-                reactions: event.reactions ?? [],
-              }),
-            },
-          ],
-        },
-        CHAT_HISTORY_RECEIVED: {
-          actions: [
-            {
-              type: 'setChatHistory',
-              params: ({ event }) => ({ messages: event.messages }),
-            },
-          ],
-        },
-        CHAT_REACTIONS_CHANGED: {
-          actions: [
-            {
-              type: 'setChatReactions',
-              params: ({ event }) => ({ messageId: event.messageId, reactions: event.reactions }),
-            },
-          ],
-        },
-        SEND_CHAT_MESSAGE: {
-          actions: [
-            {
-              type: 'sendChatMessage',
-              params: ({ event }) => ({ message: event.message, replyToId: event.replyToId }),
-            },
-          ],
-        },
-        SEND_CHAT_REACTION: {
-          actions: [
-            {
-              type: 'sendChatReaction',
-              params: ({ event }) => ({ messageId: event.messageId, emoji: event.emoji }),
-            },
-          ],
         },
         MUTE_PARTICIPANT: {
           actions: [{ type: 'muteParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],

@@ -5,7 +5,6 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 
 import ChatPanel from '@/components/meeting-page/ChatPanel.vue';
 import { type Conversation, type ConversationMessage, socialApi } from '@/services/social-api';
-import type { ChatMessage } from '@/xstate/machines/webrtc/types';
 
 vi.mock('@/services/haptics', () => ({ playHaptic: vi.fn() }));
 vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }));
@@ -28,115 +27,7 @@ vi.mock('@/services/social-api', async (importOriginal) => {
 
 enableAutoUnmount(afterEach);
 
-const messages: ChatMessage[] = [
-  { id: 1, participantId: 'bob', participantName: 'Bob', message: 'Hello https://example.com', timestamp: 1 },
-  {
-    id: 2,
-    participantId: 'me',
-    participantName: 'Me',
-    message: 'Hi Bob',
-    timestamp: 2,
-    replyTo: { id: 1, participantId: 'bob', participantName: 'Bob', message: 'Hello' },
-    reactions: [{ emoji: '👍', participantIds: ['bob', 'me'] }],
-  },
-];
-
 const passthrough = { template: '<div><slot /></div>' };
-
-function mountPanel() {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: passthrough }] });
-  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false });
-  return mount(ChatPanel, {
-    props: { open: true, roomId: 'room-1', messages, localParticipantId: 'me' },
-    global: {
-      plugins: [router, i18n],
-      stubs: {
-        Sheet: passthrough,
-        SheetContent: passthrough,
-        SheetHeader: passthrough,
-        SheetTitle: passthrough,
-        SheetDescription: passthrough,
-      },
-    },
-  });
-}
-
-describe('ChatPanel', () => {
-  it('renders meeting messages with the conversation chat bubbles, quotes, reactions, and links', () => {
-    const wrapper = mountPanel();
-    const bubbles = wrapper.findAll('[data-message-bubble]');
-
-    expect(bubbles).toHaveLength(2);
-    expect(bubbles[0]!.attributes('data-repliable')).toBe('true');
-    expect(bubbles[1]!.attributes('data-repliable')).toBe('false');
-    expect(wrapper.get('[data-message-quote]').text()).toContain('Bob');
-    const chip = wrapper.get('[data-reaction-chip]');
-    expect(chip.attributes('aria-pressed')).toBe('true');
-    expect(chip.text()).toContain('2');
-    const link = bubbles[0]!.get('a[href="https://example.com"]');
-    expect(link.attributes('target')).toBe('_blank');
-    expect(link.attributes('rel')).toContain('noopener');
-  });
-
-  it('sends replies with the quoted message ID and clears the composer', async () => {
-    const wrapper = mountPanel();
-    await wrapper.findAllComponents({ name: 'ChatMessage' })[0]!.vm.$emit('reply');
-    await wrapper.get('textarea').setValue('Sure');
-    await wrapper.get('form').trigger('submit');
-
-    expect(wrapper.emitted('send')).toEqual([['Sure', 1]]);
-    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('');
-    expect(wrapper.find('[data-reply-preview]').exists()).toBe(false);
-  });
-
-  it('reacts by message ID', async () => {
-    const wrapper = mountPanel();
-    await wrapper.get('[data-reaction-chip]').trigger('click');
-
-    expect(wrapper.emitted('react')).toEqual([[2, '👍']]);
-  });
-
-  it('treats slash commands as ordinary meeting-chat text because GIF attachments are unavailable', async () => {
-    const wrapper = mountPanel();
-
-    await wrapper.get('textarea').setValue('/giphy wave');
-    await wrapper.get('form').trigger('submit');
-
-    expect(wrapper.find('[data-chat-command-menu]').exists()).toBe(false);
-    expect(wrapper.find('[data-gif-picker]').exists()).toBe(false);
-    expect(wrapper.emitted('send')).toEqual([['/giphy wave', undefined]]);
-  });
-});
-
-describe('ChatPanel on a phone', () => {
-  it('opens as a half-height sheet that expands to full height and shrinks back', async () => {
-    const wrapper = mountPanel();
-    const sheet = () => wrapper.get('[data-chat-size]');
-    const expandButton = () => wrapper.get('[data-chat-expand]');
-
-    expect(sheet().attributes('data-chat-size')).toBe('half');
-    expect(expandButton().attributes('aria-expanded')).toBe('false');
-
-    await expandButton().trigger('click');
-    expect(sheet().attributes('data-chat-size')).toBe('full');
-    expect(expandButton().attributes('aria-expanded')).toBe('true');
-
-    await expandButton().trigger('click');
-    expect(sheet().attributes('data-chat-size')).toBe('half');
-  });
-
-  it('opens at half height again after it was closed expanded', async () => {
-    const wrapper = mountPanel();
-    await wrapper.get('[data-chat-expand]').trigger('click');
-
-    await wrapper.setProps({ open: false });
-    await wrapper.setProps({ open: true });
-
-    expect(wrapper.get('[data-chat-size]').attributes('data-chat-size')).toBe('half');
-  });
-});
-
-const api = vi.mocked(socialApi);
 
 function conversation(overrides: Partial<Conversation> = {}): Conversation {
   return {
@@ -181,11 +72,15 @@ function page(
   return { messages: messages.slice().reverse(), nextBefore, firstUnreadSequence: null, ...receipts };
 }
 
-function mountCallPanel(open = true, conversationId = 'team') {
+function mountCallPanel(
+  open = true,
+  conversationId = 'team',
+  reader: { accessToken?: string; localUserId?: string; guest?: boolean } = {},
+) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: passthrough }] });
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false });
   return mount(ChatPanel, {
-    props: { open, conversationId, accessToken: 'token', localUserId: 'me' },
+    props: { open, conversationId, accessToken: 'token', localUserId: 'me', ...reader },
     global: {
       plugins: [router, i18n],
       stubs: {
@@ -455,5 +350,123 @@ describe('ChatPanel in a meeting', () => {
 
     expect(api.getConversation).toHaveBeenCalledWith('token', 'meeting-chat');
     expect(lastUnreadCount(wrapper)).toEqual([4]);
+  });
+});
+
+describe('ChatPanel on a phone', () => {
+  beforeEach(() => {
+    Element.prototype.scrollTo = vi.fn();
+    api.getConversation.mockResolvedValue(conversation());
+    api.listConversationMessages.mockResolvedValue(page([]));
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('opens as a half-height sheet that expands to full height and shrinks back', async () => {
+    const wrapper = mountCallPanel();
+    const sheet = () => wrapper.get('[data-chat-size]');
+    const expandButton = () => wrapper.get('[data-chat-expand]');
+
+    expect(sheet().attributes('data-chat-size')).toBe('half');
+    expect(expandButton().attributes('aria-expanded')).toBe('false');
+
+    await expandButton().trigger('click');
+    expect(sheet().attributes('data-chat-size')).toBe('full');
+    expect(expandButton().attributes('aria-expanded')).toBe('true');
+
+    await expandButton().trigger('click');
+    expect(sheet().attributes('data-chat-size')).toBe('half');
+  });
+
+  it('opens at half height again after it was closed expanded', async () => {
+    const wrapper = mountCallPanel();
+    await wrapper.get('[data-chat-expand]').trigger('click');
+
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+
+    expect(wrapper.get('[data-chat-size]').attributes('data-chat-size')).toBe('half');
+  });
+});
+
+const api = vi.mocked(socialApi);
+
+describe('ChatPanel for a guest in a meeting', () => {
+  const guestCredential = 'Guest guest-pass';
+  const meetingChat = () =>
+    conversation({ id: 'meeting-chat', kind: 'meeting', title: null, accessPolicy: null, groupCode: null, role: null });
+  const guestMessage = (sequence: number, senderId: string, name: string, content: string): ConversationMessage => ({
+    ...message(sequence, senderId, content),
+    conversationId: 'meeting-chat',
+    senderName: name,
+    senderNickname: '',
+    senderIsGuest: true,
+  });
+  const mountGuestPanel = () =>
+    mountCallPanel(true, 'meeting-chat', { accessToken: guestCredential, localUserId: 'participant-me', guest: true });
+
+  beforeEach(() => {
+    Element.prototype.scrollTo = vi.fn();
+    api.getConversation.mockResolvedValue(meetingChat());
+    api.listConversationMessages.mockResolvedValue(
+      page([
+        {
+          ...message(1, 'bob', 'Welcome'),
+          conversationId: 'meeting-chat',
+          reactions: [{ emoji: '👍', count: 1, reactedByMe: false }],
+        },
+        guestMessage(2, 'participant-other', 'Ada', 'Hi all'),
+      ]),
+    );
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads the meeting chat with the guest pass and marks other guests as guests', async () => {
+    const wrapper = mountGuestPanel();
+    await flushPromises();
+
+    expect(api.getConversation).toHaveBeenCalledWith(guestCredential, 'meeting-chat');
+    expect(api.listConversationMessages).toHaveBeenCalledWith(guestCredential, 'meeting-chat', undefined, 50);
+    expect(lastBubble(wrapper).text()).toContain('Ada');
+    expect(lastBubble(wrapper).get('[data-sender-guest]').text()).toBe('Guest');
+  });
+
+  it("sends with the guest pass and shows the guest's own message as theirs", async () => {
+    api.createConversationMessage.mockResolvedValue(guestMessage(3, 'participant-me', 'Me', 'Hello from a guest'));
+    const wrapper = mountGuestPanel();
+    await flushPromises();
+
+    await wrapper.get('textarea').setValue('Hello from a guest');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(api.createConversationMessage).toHaveBeenCalledWith(
+      guestCredential,
+      'meeting-chat',
+      'Hello from a guest',
+      undefined,
+    );
+    expect(lastBubble(wrapper).text()).toContain('Hello from a guest');
+    expect(lastBubble(wrapper).find('[data-sender-guest]').exists()).toBe(false);
+    expect(lastBubble(wrapper).find('[data-message-status]').exists()).toBe(true);
+  });
+
+  it('shows reactions but offers no way to react, and no commands, which need an account', async () => {
+    const wrapper = mountGuestPanel();
+    await flushPromises();
+
+    const chip = wrapper.get('[data-reaction-chip]');
+    expect(chip.attributes('disabled')).toBeDefined();
+    await chip.trigger('click');
+    expect(api.toggleMessageReaction).not.toHaveBeenCalled();
+
+    await wrapper.get('textarea').setValue('/giphy wave');
+    expect(wrapper.find('[data-chat-command-menu]').exists()).toBe(false);
+    expect(wrapper.find('[data-gif-picker]').exists()).toBe(false);
   });
 });

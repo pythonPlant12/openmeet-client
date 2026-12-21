@@ -67,6 +67,8 @@ const props = withDefaults(
     /** Voice messages are sent as audio attachments, so they also need attachments enabled. */
     voiceMessagesEnabled?: boolean;
     commandsEnabled?: boolean;
+    /** Off for a guest in a meeting chat, who may read reactions but not add them. */
+    reactionsEnabled?: boolean;
     groupMembers?: GroupMember[];
     groupMembersHasMore?: boolean;
     gifResults?: GifSearchResult[];
@@ -101,6 +103,7 @@ const props = withDefaults(
     attachmentsEnabled: true,
     voiceMessagesEnabled: true,
     commandsEnabled: true,
+    reactionsEnabled: true,
     groupMembers: () => [],
     groupMembersHasMore: false,
     gifResults: () => [],
@@ -849,6 +852,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               :load-attachment="loadAttachment"
               :sender-avatar="stableSenderAvatar(senderAvatar?.(message))"
               :status="messageStatus(message)"
+              :can-react="reactionsEnabled"
               @reply="startReply(message)"
               @react="(emoji) => react(message, emoji)"
               @open-reactions="reactionPickerSequence = message.sequence"

@@ -81,6 +81,84 @@ test.describe('meeting chat', () => {
       await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
     }
   });
+
+  test('a guest reads and sends in the meeting chat and loses access after leaving', async ({
+    browser,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+    const unique = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+    const alice = await registerAccount(request, `alice_mg_${unique}`, 'Alice Host');
+    const roomPath = `/room/meeting-guest-${unique.replace('_', '-')}`;
+    const roomId = roomPath.slice('/room/'.length);
+
+    const contexts: BrowserContext[] = [];
+    try {
+      const alicePage = await signIn(browser, baseURL!, alice, contexts);
+      await enterRoom(alicePage, roomPath, 1);
+      const alicePanel = await openChat(alicePage);
+      await alicePanel.locator('textarea').fill('Before the guest');
+      await alicePanel.locator('textarea').press('Enter');
+      await expect(alicePanel.locator('[data-message-bubble]', { hasText: 'Before the guest' })).toBeVisible();
+      const chatId = await meetingChatId(request, alice, roomId);
+
+      // A guest with no account joins under a name and opens the meeting chat with the pass from the join.
+      const guestContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
+      contexts.push(guestContext);
+      await guestContext.addInitScript(() => sessionStorage.setItem('participantName', 'Gail Guest'));
+      const guestPage = await guestContext.newPage();
+      await enterRoom(guestPage, roomPath, 2);
+      const guestRequest = guestPage.waitForRequest((sent) =>
+        (sent.headers().authorization ?? '').startsWith('Guest '),
+      );
+      const guestPanel = await openChat(guestPage);
+      const guestAuthorization = (await guestRequest).headers().authorization!;
+
+      // The guest reads earlier messages and sends one, which reaches Alice under the guest's name.
+      await expect(guestPanel.locator('[data-message-bubble]', { hasText: 'Before the guest' })).toBeVisible({
+        timeout: 10_000,
+      });
+      await guestPanel.locator('textarea').fill('Hello from a guest');
+      await guestPanel.locator('textarea').press('Enter');
+      await expect(guestPanel.locator('[data-message-bubble]', { hasText: 'Hello from a guest' })).toBeVisible();
+      const guestBubble = alicePanel.locator('[data-message-bubble]', { hasText: 'Hello from a guest' });
+      await expect(guestBubble).toBeVisible({ timeout: 15_000 });
+      await expect(guestBubble).toContainText('Gail Guest');
+      await expect(guestBubble.locator('[data-sender-guest]')).toHaveText('Guest');
+
+      // Alice's reply reaches the guest live.
+      await alicePanel.locator('textarea').fill('Welcome, Gail');
+      await alicePanel.locator('textarea').press('Enter');
+      await expect(guestPanel.locator('[data-message-bubble]', { hasText: 'Welcome, Gail' })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // The pass opens this meeting chat only: no other route, and not as an access token.
+      const withPass = (path: string, authorization = guestAuthorization) =>
+        request.get(`${apiBaseUrl}/social${path}`, { headers: { Authorization: authorization } });
+      expect((await withPass(`/conversations/${chatId}/messages`)).status()).toBe(200);
+      expect((await withPass('/conversations')).status()).toBe(401);
+      expect((await withPass('/friends')).status()).toBe(401);
+      expect((await withPass(`/conversations/${chatId}/shared/counts`)).status()).toBe(401);
+      expect(
+        (await request.get(`${apiBaseUrl}/auth/me`, { headers: { Authorization: guestAuthorization } })).status(),
+      ).toBe(401);
+      const asBearer = guestAuthorization.replace(/^Guest /, 'Bearer ');
+      expect((await withPass(`/conversations/${chatId}/messages`, asBearer)).status()).toBe(401);
+
+      // Once the guest leaves the room, the pass opens nothing.
+      await guestPage.keyboard.press('Escape');
+      await guestPage.mouse.move(40, 40);
+      await guestPage.getByRole('button', { name: 'End call' }).first().click();
+      await expect
+        .poll(async () => (await withPass(`/conversations/${chatId}/messages`)).status(), { timeout: 10_000 })
+        .toBe(401);
+      expect((await withPass(`/conversations/${chatId}`)).status()).toBe(401);
+    } finally {
+      await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
+    }
+  });
 });
 
 async function registerAccount(request: APIRequestContext, nickname: string, name: string): Promise<Account> {
