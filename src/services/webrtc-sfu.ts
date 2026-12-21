@@ -11,6 +11,7 @@ import {
   type VideoQuality,
   captureConstraints,
   maxLevelForAudience,
+  simulcastEncodings,
 } from './video-quality';
 
 export interface DeviceConstraints {
@@ -381,12 +382,18 @@ export class WebRTCServiceSFU {
     });
 
     // Add local tracks to peer connection. A camera that is off still gets its sender, so turning it on
-    // later only replaces the track and never renegotiates.
+    // later only replaces the track and never renegotiates. Video is published as simulcast layers, which
+    // can only be set when its sender is created.
     this.localSenders = {};
     const stream = this.localStream;
     if (stream) {
+      const sendEncodings = simulcastEncodings(this.videoSource);
       for (const track of stream.getTracks()) {
-        const sender = this.peerConnection.addTrack(track, stream);
+        const sender =
+          track.kind === 'video'
+            ? this.peerConnection.addTransceiver(track, { direction: 'sendrecv', streams: [stream], sendEncodings })
+                .sender
+            : this.peerConnection.addTrack(track, stream);
         const kind = track.kind as 'audio' | 'video';
         this.localSenders[kind] ??= sender;
       }
@@ -401,6 +408,7 @@ export class WebRTCServiceSFU {
           this.localSenders[kind] = this.peerConnection.addTransceiver(kind, {
             direction: 'sendrecv',
             streams: [stream],
+            ...(kind === 'video' ? { sendEncodings } : {}),
           }).sender;
         }
       }
