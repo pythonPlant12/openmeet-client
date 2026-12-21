@@ -154,6 +154,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
     createdAt: '2026-12-01T10:00:00Z',
     updatedAt: '2026-12-01T10:00:00Z',
     liveCall: null,
+    pinnedAt: null,
     ...overrides,
   };
 }
