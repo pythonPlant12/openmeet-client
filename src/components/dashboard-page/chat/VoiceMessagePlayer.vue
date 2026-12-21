@@ -115,7 +115,10 @@ function togglePlayback() {
           <template v-else-if="decodeFailed">Voice message</template>
           <template v-else>{{ durationMs ? clock : '0:00' }}</template>
         </span>
-        <time v-if="sentAt && formatTime" :datetime="sentAt" class="shrink-0">{{ formatTime(sentAt) }}</time>
+        <span v-if="sentAt && formatTime" class="flex shrink-0 items-center gap-1">
+          <time :datetime="sentAt">{{ formatTime(sentAt) }}</time>
+          <slot name="status" />
+        </span>
       </p>
     </div>
     <span v-if="avatar" data-voice-avatar class="relative ml-1 shrink-0">

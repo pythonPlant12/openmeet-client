@@ -277,6 +277,7 @@ watch(
         :prefers-reduced-motion="prefersReducedMotion"
         :should-animate="chat.shouldAnimate"
         :is-local="chat.isLocal"
+        :message-status="chat.messageStatus"
         :format-time="formatTime"
         :attachment-urls="attachmentUrls"
         :is-attachment-loading="chat.isAttachmentLoading"
@@ -298,6 +299,7 @@ watch(
         @search-gifs="chat.searchGifs"
         @load-gif-previews="chat.loadGifPreviews"
         @select-gif="chat.selectGif"
+        @retry="chat.retry"
       />
       <ChatThread
         v-else
