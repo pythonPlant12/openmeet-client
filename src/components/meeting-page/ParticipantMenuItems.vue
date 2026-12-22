@@ -21,11 +21,13 @@ import type { Participant } from '@/xstate/machines/webrtc/types';
 
 import MeetingInputVolume from './MeetingInputVolume.vue';
 import OwnMicrophoneVolume from './OwnMicrophoneVolume.vue';
+import OwnSendQualityMenu from './OwnSendQualityMenu.vue';
 import ReceiveQualityMenuItems from './ReceiveQualityMenuItems.vue';
 
 // A tile's menu, from its name tag (a dropdown) or from a right-click or long-press on the tile (`context`): pin,
 // full screen, the name, and sound. Your own tile sets your microphone; another person's tile sets how you hear
-// them, mutes their microphone for everyone, and sets the video quality you receive of them.
+// them, mutes their microphone for everyone, and sets the video quality you receive of them. Your own camera and
+// screen share tiles also set what you send.
 const props = defineProps<{
   participant: Participant;
   context?: boolean;
@@ -119,5 +121,9 @@ function toggleInPlace(event: Event, item: 'microphone' | 'listening') {
     </component>
   </template>
 
-  <ReceiveQualityMenuItems v-if="!participant.isLocal" :participant="participant" :context="context" />
+  <template v-if="participant.isLocal">
+    <component :is="MenuSeparator" />
+    <OwnSendQualityMenu :context="context" :screen="isScreen" />
+  </template>
+  <ReceiveQualityMenuItems v-else :participant="participant" :context="context" />
 </template>
