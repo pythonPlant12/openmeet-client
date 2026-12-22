@@ -1,4 +1,12 @@
-import { type APIRequestContext, type Browser, type BrowserContext, type Page, expect, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  expect,
+  test,
+} from '@playwright/test';
 import process from 'node:process';
 
 // The SFU/API the dev stack exposes; the e2e run points PLAYWRIGHT_BASE_URL at the matching frontend.
@@ -208,7 +216,95 @@ test.describe('meeting chat', () => {
       await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
     }
   });
+
+  test('message status in a meeting chat counts everyone else who was in the room, guests included', async ({
+    browser,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(240_000);
+    const live = { timeout: 15_000 };
+    const unique = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+    const alice = await registerAccount(request, `alice_ms_${unique}`, 'Alice Status');
+    const bob = await registerAccount(request, `bob_ms_${unique}`, 'Bob Status');
+    const carol = await registerAccount(request, `carol_ms_${unique}`, 'Carol Status');
+    const roomPath = `/room/meeting-status-${unique.replace('_', '-')}`;
+
+    const contexts: BrowserContext[] = [];
+    try {
+      // Alice is alone: her message goes to nobody, so it stays at one tick whoever joins later.
+      const alicePage = await signIn(browser, baseURL!, alice, contexts);
+      await enterRoom(alicePage, roomPath, 1);
+      const alicePanel = await openChat(alicePage);
+      await sendInPanel(alicePanel, 'Before anyone');
+      await expect(panelStatus(alicePanel, 'Before anyone')).toHaveAttribute('data-status', 'sent');
+
+      // Bob and a guest join with their chats closed. The guest's delivery report is slow to arrive.
+      const bobPage = await signIn(browser, baseURL!, bob, contexts);
+      await enterRoom(bobPage, roomPath, 2);
+      const guestContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
+      contexts.push(guestContext);
+      await guestContext.addInitScript(() => sessionStorage.setItem('participantName', 'Gail Status'));
+      const guestPage = await guestContext.newPage();
+      await guestPage.route('**/social/conversations/delivered', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+        await route.fallback();
+      });
+      await enterRoom(guestPage, roomPath, 3);
+
+      // One tick until both have received it, then grey ticks.
+      await sendInPanel(alicePanel, 'Hello room');
+      await expect(panelStatus(alicePanel, 'Hello room')).toHaveAttribute('data-status', 'sent');
+      await expect(panelStatus(alicePanel, 'Hello room')).toHaveAttribute('data-status', 'delivered', live);
+
+      // Bob reading is not enough for teal ticks; the guest reading too is.
+      const bobPanel = await openChat(bobPage);
+      await expect(panelRow(bobPanel, 'Hello room')).toBeVisible(live);
+      await expect(panelStatus(alicePanel, 'Hello room')).toHaveAttribute('data-status', 'delivered');
+      const guestPanel = await openChat(guestPage);
+      await expect(panelRow(guestPanel, 'Hello room')).toBeVisible(live);
+      await expect(panelStatus(alicePanel, 'Hello room')).toHaveAttribute('data-status', 'read', live);
+
+      // An attachment reaches teal ticks once both, who have the chat open, read it.
+      await alicePanel
+        .locator('input[type="file"]')
+        .first()
+        .setInputFiles({ name: 'room-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Room notes') });
+      await alicePanel.locator('textarea').press('Enter');
+      await expect(panelRow(bobPanel, 'room-notes.txt')).toBeVisible(live);
+      await expect(panelRow(guestPanel, 'room-notes.txt')).toBeVisible(live);
+      await expect(panelStatus(alicePanel, 'room-notes.txt')).toHaveAttribute('data-status', 'read', live);
+
+      // The guest leaves and Carol joins later. Neither changes the ticks of earlier messages.
+      await guestPage.keyboard.press('Escape');
+      await guestPage.mouse.move(40, 40);
+      await guestPage.getByRole('button', { name: 'End call' }).first().click();
+      const carolPage = await signIn(browser, baseURL!, carol, contexts);
+      await enterRoom(carolPage, roomPath, 3);
+      await sendInPanel(bobPanel, 'After the guest left');
+      await expect(panelRow(alicePanel, 'After the guest left')).toBeVisible(live);
+      await expect(panelStatus(alicePanel, 'Hello room')).toHaveAttribute('data-status', 'read');
+      await expect(panelStatus(alicePanel, 'room-notes.txt')).toHaveAttribute('data-status', 'read');
+      await expect(panelStatus(alicePanel, 'Before anyone')).toHaveAttribute('data-status', 'sent');
+    } finally {
+      await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
+    }
+  });
 });
+
+function panelRow(panel: Locator, text: string) {
+  return panel.locator('li[data-message-sequence]').filter({ hasText: text });
+}
+
+function panelStatus(panel: Locator, text: string) {
+  return panelRow(panel, text).locator('[data-message-status]');
+}
+
+async function sendInPanel(panel: Locator, text: string) {
+  await panel.locator('textarea').fill(text);
+  await panel.locator('textarea').press('Enter');
+  await expect(panelRow(panel, text)).toBeVisible();
+}
 
 async function registerAccount(request: APIRequestContext, nickname: string, name: string): Promise<Account> {
   const response = await request.post(`${apiBaseUrl}/auth/register`, {

@@ -351,6 +351,24 @@ describe('ChatPanel in a meeting', () => {
     expect(api.getConversation).toHaveBeenCalledWith('token', 'meeting-chat');
     expect(lastUnreadCount(wrapper)).toEqual([4]);
   });
+
+  it("shows each of the reader's messages with the ticks of the people it went to", async () => {
+    const own = (sequence: number, content: string, delivered: number, read: number) => ({
+      ...message(sequence, 'me', content),
+      conversationId: 'meeting-chat',
+      receipts: { deliveredThroughSequence: delivered, readThroughSequence: read },
+    });
+    api.listConversationMessages.mockResolvedValue(
+      page([own(1, 'Read by everyone', 1, 1), own(2, 'Received by everyone', 3, 1), own(3, 'Not received yet', 0, 0)]),
+    );
+    const wrapper = mountCallPanel(true, 'meeting-chat');
+    await flushPromises();
+
+    const statuses = wrapper
+      .findAll('[data-message-bubble]')
+      .map((bubble) => bubble.get('[data-message-status]').attributes('data-status'));
+    expect(statuses).toEqual(['read', 'delivered', 'sent']);
+  });
 });
 
 describe('ChatPanel on a phone', () => {
