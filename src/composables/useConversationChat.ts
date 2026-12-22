@@ -105,13 +105,16 @@ export function useConversationChat(options: ConversationChatOptions) {
     return message.senderId === localUserId.value;
   }
 
-  /** The status of the reader's own messages; other people's messages have none. */
+  /**
+   * The status of the reader's own messages; other people's messages have none. A meeting chat message carries the
+   * receipts of the people it went to.
+   */
   function messageStatus(message: ConversationMessage) {
     return statusOfMessage({
       sequence: message.sequence,
       local: isLocal(message),
       pending: pending.pendingStatus(message),
-      receipts: receipts.value,
+      receipts: message.receipts ?? receipts.value,
     });
   }
 
