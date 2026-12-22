@@ -60,6 +60,11 @@ export function simulcastEncodings(source: VideoSource): RTCRtpEncodingParameter
   return SIMULCAST_LAYERS[source].map(({ rid, scaleDown }) => ({ rid, scaleResolutionDownBy: scaleDown }));
 }
 
+/** How much smaller each published layer is than the top one, highest first. */
+export function simulcastScaleDowns(source: VideoSource): number[] {
+  return SIMULCAST_LAYERS[source].map((layer) => layer.scaleDown);
+}
+
 function simulcastLayer(rid: string | undefined) {
   return [...SIMULCAST_LAYERS.camera, ...SIMULCAST_LAYERS.screen].find((layer) => layer.rid === rid) ?? SINGLE_LAYER;
 }

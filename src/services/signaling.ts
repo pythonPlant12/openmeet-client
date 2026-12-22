@@ -1,5 +1,6 @@
 // WebSocket signaling service for connecting to Rust SFU backend
 import { i18n } from '@/i18n';
+import type { ReceiveLayer } from '@/lib/receive-quality';
 import { cookieUtils } from '@/utils';
 
 const SIGNALING_PROTOCOL_VERSION = 2;
@@ -27,6 +28,8 @@ export type SignalingMessage =
   /** Sent to guests, who have no social events connection, when the room's meeting chat changes. */
   | { type: 'meetingChatChanged'; conversationId: string }
   | { type: 'muteParticipant'; targetId: string }
+  /** The video this client receives of another participant's camera or screen share; only its own forwarding changes. */
+  | { type: 'setReceiveLayer'; targetId: string; layer: ReceiveLayer }
   | { type: 'mutedBy'; participantId: string; participantName: string }
   | { type: 'error'; message: string };
 
@@ -194,6 +197,10 @@ export class SignalingService {
 
   sendMuteParticipant(targetId: string): void {
     this.send({ type: 'muteParticipant', targetId });
+  }
+
+  sendReceiveLayer(targetId: string, layer: ReceiveLayer): void {
+    this.send({ type: 'setReceiveLayer', targetId, layer });
   }
 
   onConnectionChange(handler: ConnectionHandler): () => void {

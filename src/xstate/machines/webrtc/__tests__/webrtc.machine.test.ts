@@ -8,6 +8,16 @@ import { webrtcMachine } from '../index';
 
 vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }));
 
+const signaling = vi.hoisted(() => ({
+  sendReceiveLayer: vi.fn(),
+  sendMediaStateChanged: vi.fn(),
+  sendMuteParticipant: vi.fn(),
+}));
+vi.mock('../actors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../actors')>()),
+  getSignalingService: () => signaling,
+}));
+
 describe('WebRTC Machine', () => {
   const createTestActor = () => {
     const machine = webrtcMachine.provide({
@@ -319,6 +329,37 @@ describe('WebRTC Machine', () => {
 
     actor.send({ type: 'LEAVE_ROOM' });
     expect(actor.getSnapshot().context.guestChatToken).toBeNull();
+    actor.stop();
+  });
+
+  it("sends the viewer's video choice for another person and keeps it until the call ends", async () => {
+    const actor = createTestActor();
+    actor.start();
+    actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches('mediaReady'));
+    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    expect(actor.getSnapshot().context.receiveQualities.get('participant-2')).toBeUndefined();
+
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-2', quality: 'low' });
+    expect(signaling.sendReceiveLayer).toHaveBeenLastCalledWith('participant-2', 'low');
+    expect(actor.getSnapshot().context.receiveQualities.get('participant-2')).toBe('low');
+
+    // A rejoin after the signaling dropped: the SFU forgot the choice, so it goes again when Bob is announced.
+    signaling.sendReceiveLayer.mockClear();
+    actor.send({ type: 'SIGNALING_RESTORED' });
+    actor.send({ type: 'JOINED', participantId: 'participant-9', participantName: 'Alice' });
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-3', participantName: 'Cy' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([['participant-2', 'low']]);
+
+    actor.send({ type: 'PARTICIPANT_LEFT', participantId: 'participant-2' });
+    expect(actor.getSnapshot().context.receiveQualities.has('participant-2')).toBe(false);
+
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-3', quality: 'off' });
+    actor.send({ type: 'LEAVE_ROOM' });
+    expect(actor.getSnapshot().context.receiveQualities.size).toBe(0);
     actor.stop();
   });
 

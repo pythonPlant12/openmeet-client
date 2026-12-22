@@ -276,6 +276,63 @@ test.describe('multi-participant media', () => {
     }
   });
 
+  test('choosing Low lowers the received video and Video off stops it while audio plays', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+
+    // A 720p camera, so the sender publishes all three layers.
+    const session = await joinParticipants(browser, baseURL!, twoParticipantCount, 'receive-quality-e2e', 'stun+turn', {
+      initScript: useHdCanvasCamera,
+    });
+    const [sender, viewer] = session.pages;
+
+    try {
+      await waitForParticipantCount(session.pages, twoParticipantCount);
+      await waitForAllConnections(session.pages);
+      await waitForHtmlVideoPlayback(session.pages, twoParticipantCount);
+      await expectTopLayerReceived(sender!, 'first', viewer!);
+
+      // Low: the viewer decodes the sender's quarter-height layer, from its next keyframe.
+      await chooseReceiveQuality(viewer!, 'low');
+      await expect
+        .poll(
+          async () => {
+            const quarter = (await sender!.evaluate(sentVideoLayers, 'first')).find((layer) => layer.rid === 'q');
+            const received = await viewer!.evaluate(receivedVideoHeights);
+            return !!quarter?.frameHeight && received.length === 1 && received[0] === quarter.frameHeight;
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(true);
+
+      // Video off: no more video packets arrive, while the sender's audio keeps arriving.
+      await chooseReceiveQuality(viewer!, 'off');
+      await expect
+        .poll(
+          async () => {
+            const before = await viewer!.evaluate(inboundPacketCounts);
+            await viewer!.waitForTimeout(2_000);
+            const after = await viewer!.evaluate(inboundPacketCounts);
+            return { videoStopped: after.video === before.video, audioPlays: after.audio > before.audio };
+          },
+          { timeout: 30_000 },
+        )
+        .toEqual({ videoStopped: true, audioPlays: true });
+      await expect(
+        viewer!.locator('[data-testid="participant-tile"][data-participant-local="false"] [data-participant-avatar]'),
+      ).toBeVisible();
+
+      // Back to High: the full-size layer arrives again.
+      await chooseReceiveQuality(viewer!, 'high');
+      await expectTopLayerReceived(sender!, 'first', viewer!);
+    } finally {
+      test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });
+      await closeContexts(session.contexts);
+    }
+  });
+
   test('turning the camera off releases it and turning it on reaches the other person again', async ({
     browser,
     baseURL,
@@ -975,6 +1032,29 @@ async function receivedVideoHeights() {
     }
   });
   return heights;
+}
+
+/** Picks a receive quality from the other person's tile menu (a right-click on their tile). */
+async function chooseReceiveQuality(page: Page, quality: 'high' | 'medium' | 'low' | 'off') {
+  await page
+    .locator('[data-testid="participant-tile"][data-participant-local="false"] [data-participant-surface]')
+    .first()
+    .click({ button: 'right' });
+  await page.locator(`[data-receive-quality="${quality}"]`).click();
+  await expect(page.locator('[data-receive-quality]').first()).toBeHidden();
+}
+
+/** RTP packets received so far by kind, over the connected peer connection. */
+async function inboundPacketCounts() {
+  const pc = window.__openmeetPeerConnections?.find((candidate) => candidate.connectionState === 'connected');
+  const counts = { audio: 0, video: 0 };
+  (await pc?.getStats())?.forEach((stat) => {
+    const rtp = stat as RTCInboundRtpStreamStats;
+    if (stat.type === 'inbound-rtp' && (rtp.kind === 'audio' || rtp.kind === 'video')) {
+      counts[rtp.kind] += rtp.packetsReceived ?? 0;
+    }
+  });
+  return counts;
 }
 
 /** The receiver decodes the sender's full-size layer, which is taller than its half-height layer. */

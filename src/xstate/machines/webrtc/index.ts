@@ -3,6 +3,7 @@ import { assign, setup } from 'xstate';
 import { toast } from '@/components/ui/toast';
 import { i18n } from '@/i18n';
 import { saveCallSettings } from '@/lib/call-settings';
+import { type ReceiveQuality, receiveLayerOf } from '@/lib/receive-quality';
 import type { DeviceConstraints } from '@/services/webrtc-sfu';
 
 import { clearServices, getServices, getSignalingService, initMediaActor, joinRoomActor } from './actors';
@@ -29,6 +30,7 @@ const initialContext: SFUContext = {
   packetLossRatio: 0,
   isReconnecting: false,
   streamOwnerMap: new Map(),
+  receiveQualities: new Map(),
   guestChatToken: null,
   error: null,
 };
@@ -218,6 +220,32 @@ export const webrtcMachine = setup({
       getSignalingService()?.sendMuteParticipant(params.participantId);
     },
 
+    setReceiveQuality: assign({
+      receiveQualities: ({ context }, params: { participantId: string; quality: ReceiveQuality }) =>
+        new Map(context.receiveQualities).set(params.participantId, params.quality),
+    }),
+
+    forgetReceiveQuality: assign({
+      receiveQualities: ({ context }, params: { participantId: string }) => {
+        if (!context.receiveQualities.has(params.participantId)) return context.receiveQualities;
+        const qualities = new Map(context.receiveQualities);
+        qualities.delete(params.participantId);
+        return qualities;
+      },
+    }),
+
+    // Sends the participant's choice to the SFU; a participant without one gets the default and needs nothing.
+    sendReceiveLayer: ({ context }, params: { participantId: string }) => {
+      const quality = context.receiveQualities.get(params.participantId);
+      if (!quality) return;
+      try {
+        getSignalingService()?.sendReceiveLayer(params.participantId, receiveLayerOf(quality));
+      } catch (error) {
+        // A dropped connection forgets the choice on the SFU; it is sent again after the rejoin.
+        console.warn('[webrtcMachine] Could not send the receive layer:', error);
+      }
+    },
+
     // Only you can turn your microphone back on, so the mute is kept like one from your own button.
     announceMutedBy: (_, params: { participantName: string }) => {
       saveCallSettings({ micOn: false });
@@ -307,6 +335,7 @@ export const webrtcMachine = setup({
       packetLossRatio: 0,
       isReconnecting: false,
       streamOwnerMap: () => new Map<string, string>(),
+      receiveQualities: () => new Map<string, ReceiveQuality>(),
       guestChatToken: null,
       error: null,
     }),
@@ -444,10 +473,14 @@ export const webrtcMachine = setup({
                 screenShareOf: event.screenShareOf,
               }),
             },
+            { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
           ],
         },
         PARTICIPANT_LEFT: {
-          actions: [{ type: 'removeParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
+          actions: [
+            { type: 'removeParticipant', params: ({ event }) => ({ participantId: event.participantId }) },
+            { type: 'forgetReceiveQuality', params: ({ event }) => ({ participantId: event.participantId }) },
+          ],
         },
         REMOTE_TRACK_RECEIVED: {
           actions: [
@@ -557,6 +590,15 @@ export const webrtcMachine = setup({
         },
         MUTE_PARTICIPANT: {
           actions: [{ type: 'muteParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
+        },
+        SET_RECEIVE_QUALITY: {
+          actions: [
+            {
+              type: 'setReceiveQuality',
+              params: ({ event }) => ({ participantId: event.participantId, quality: event.quality }),
+            },
+            { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
+          ],
         },
         MUTED_BY: {
           actions: [
