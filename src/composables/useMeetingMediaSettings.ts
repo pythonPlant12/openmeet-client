@@ -14,16 +14,20 @@ export type MediaKind = 'audio' | 'video';
 /** Speech rarely passes a quarter of full scale, so the meter fills at that level. */
 const FULL_METER_LEVEL = 0.25;
 
+// One camera per tab: the camera button's menu and your own tile's menu show and set the same send quality.
+const cameraQuality = ref<VideoQuality>(loadVideoQuality());
+/** Height the camera sends right now, which auto quality changes. */
+const cameraSentHeight = ref<number | null>(null);
+
 /** Source and quality choices for the local microphone or camera during a call. */
 export function useMeetingMediaSettings(kind: MediaKind) {
   const { audioDevices, videoDevices, audioOutputDevices, enumerateDevices } = useMediaDevices();
   const { switchDevice, setVideoQuality, activeDeviceId } = useWebrtc();
   const devices = kind === 'audio' ? audioDevices : videoDevices;
   const activeId = ref('');
-  const quality = ref<VideoQuality>(loadVideoQuality());
+  const quality = cameraQuality;
   const busy = ref(false);
-  /** Height the camera sends right now, which auto quality changes. */
-  const sentHeight = ref<number | null>(null);
+  const sentHeight = cameraSentHeight;
   /** The speaker list shows only where the browser can switch outputs. */
   const canChooseSpeaker = canChooseAudioOutput();
   const speakers = audioOutputDevices;
