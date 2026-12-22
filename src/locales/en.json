@@ -570,6 +570,13 @@
       "muteForEveryone": "Mute for everyone",
       "mutedYou": "{name} muted you"
     },
+    "receiveQuality": {
+      "title": "Video quality",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "off": "Video off"
+    },
     "actions": {
       "open": "Open meeting actions",
       "openChat": "Open chat",

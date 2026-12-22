@@ -106,3 +106,28 @@ describe('SignalingService reconnection', () => {
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
 });
+
+describe('SignalingService receive layer', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("tells the SFU which layer to forward of another participant's video, or none", async () => {
+    const { service } = await connectedService();
+
+    service.sendReceiveLayer('peer-2', 'low');
+    service.sendReceiveLayer('peer-3', 'off');
+
+    expect(latestSocket().sent.slice(-2)).toEqual([
+      { type: 'setReceiveLayer', targetId: 'peer-2', layer: 'low' },
+      { type: 'setReceiveLayer', targetId: 'peer-3', layer: 'off' },
+    ]);
+  });
+});

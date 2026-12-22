@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 
 import ParticipantTile from '@/components/meeting-page/ParticipantTile.vue';
@@ -335,5 +336,133 @@ describe('ParticipantTile video', () => {
   it("never mirrors another person's camera", () => {
     const remote = mountTile(null, 'grid', { participant: { ...participant, stream } as typeof participant });
     expect(remote.get('[data-testid="participant-video"]').classes()).not.toContain('-scale-x-100');
+  });
+});
+
+describe('ParticipantTile receive quality', () => {
+  const mounted: { unmount: () => void }[] = [];
+  afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  });
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    HTMLElement.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    HTMLElement.prototype.releasePointerCapture = vi.fn();
+  });
+
+  const stream = { getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream;
+  const i18n = createI18n({
+    legacy: false,
+    locale: 'en',
+    messages: {
+      en: {
+        meeting: {
+          receiveQuality: { title: 'Video quality', high: 'High', medium: 'Medium', low: 'Low', off: 'Video off' },
+        },
+      },
+    },
+    missingWarn: false,
+  });
+
+  /** The call, as App.vue provides it: the machine keeps each choice. */
+  function fakeCall() {
+    const snapshot = ref({ context: { receiveQualities: new Map<string, string>() } });
+    const send = vi.fn((event: { type: string; participantId: string; quality: string }) => {
+      snapshot.value = {
+        context: {
+          receiveQualities: new Map(snapshot.value.context.receiveQualities).set(event.participantId, event.quality),
+        },
+      };
+    });
+    return { snapshot, send, actorRef: null };
+  }
+
+  function mountWithCall(tileParticipant: typeof participant & { screenShareOf?: string }, call = fakeCall()) {
+    const tile = mount(ParticipantTile, {
+      attachTo: document.body,
+      props: { participant: { ...tileParticipant, stream } as typeof participant },
+      global: { plugins: [i18n], provide: { webrtcActor: call } },
+    });
+    mounted.push(tile);
+    return { tile, call };
+  }
+
+  /** The tile's video reports the size it receives. */
+  async function receive(tile: ReturnType<typeof mountWithCall>['tile'], width: number, height: number) {
+    const video = tile.get<HTMLVideoElement>('[data-testid="participant-video"]');
+    Object.defineProperty(video.element, 'videoWidth', { configurable: true, value: width });
+    Object.defineProperty(video.element, 'videoHeight', { configurable: true, value: height });
+    await video.trigger('resize');
+  }
+
+  async function openTileMenu(tile: ReturnType<typeof mountWithCall>['tile']) {
+    await tile.get('[data-participant-surface]').trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await flushPromises();
+    return Array.from(document.body.querySelectorAll<HTMLElement>('[data-receive-quality]'));
+  }
+
+  const text = (items: HTMLElement[]) => items.map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
+
+  it("offers High, Medium, Low, and Video off with real heights for another person's camera", async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-cam' });
+    await receive(tile, 1280, 720);
+
+    const items = await openTileMenu(tile);
+
+    expect(document.body.textContent).toContain('Video quality');
+    expect(text(items)).toEqual(['High · 720p', 'Medium · 360p', 'Low · 180p', 'Video off']);
+    expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false']);
+  });
+
+  it('tells the call the chosen layer and checks it', async () => {
+    const { tile, call } = mountWithCall({ ...participant, id: 'p-low' });
+
+    (await openTileMenu(tile)).find((item) => item.dataset.receiveQuality === 'low')!.click();
+    await flushPromises();
+
+    expect(call.send).toHaveBeenCalledWith({ type: 'SET_RECEIVE_QUALITY', participantId: 'p-low', quality: 'low' });
+    const items = await openTileMenu(tile);
+    expect(items.find((item) => item.getAttribute('aria-checked') === 'true')?.dataset.receiveQuality).toBe('low');
+  });
+
+  it('keeps the full height for the labels while a lower layer plays', async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-keep' });
+    await receive(tile, 1920, 1080);
+    (await openTileMenu(tile)).find((item) => item.dataset.receiveQuality === 'low')!.click();
+    await flushPromises();
+    await receive(tile, 480, 270);
+
+    expect(text(await openTileMenu(tile))).toEqual(['High · 1080p', 'Medium · 540p', 'Low · 270p', 'Video off']);
+  });
+
+  it('offers a screen share its two layers and Video off', async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-screen', screenShareOf: 'p-2' });
+    await receive(tile, 1920, 1080);
+
+    expect(text(await openTileMenu(tile))).toEqual(['High · 1080p', 'Medium · 540p', 'Video off']);
+  });
+
+  it('shows the avatar instead of a frozen picture while the video is off', async () => {
+    const call = fakeCall();
+    call.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'p-off', quality: 'off' });
+    const { tile } = mountWithCall({ ...participant, id: 'p-off' }, call);
+    await flushPromises();
+
+    expect(tile.get('[data-testid="participant-video"]').classes()).toContain('hidden');
+    expect(tile.find('[data-participant-avatar]').exists()).toBe(true);
+  });
+
+  it('offers no receive quality on your own tile', async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-own', isLocal: true });
+    expect(await openTileMenu(tile)).toEqual([]);
   });
 });

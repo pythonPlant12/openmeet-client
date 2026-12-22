@@ -1,3 +1,4 @@
+import type { ReceiveQuality } from '@/lib/receive-quality';
 import type { ConnectionQualityStats, DeviceConstraints } from '@/services/webrtc-sfu';
 
 export type ConnectionQuality = 'good' | 'poor';
@@ -45,6 +46,13 @@ export interface SFUContext {
   streamOwnerMap: Map<string, string>;
 
   /**
+   * What you chose to receive of each other participant's video (their camera, or a screen share), by participant
+   * ID. A participant without an entry gets the default. It lasts until you leave the call and is sent again after a
+   * rejoin, since the SFU forgets it with the old connection.
+   */
+  receiveQualities: Map<string, ReceiveQuality>;
+
+  /**
    * A guest's pass to the room's meeting chat, from the join. It ends when this connection leaves the room, so a
    * rejoin brings a new one. `null` for signed-in people, calls, and outside a room.
    */
@@ -71,6 +79,7 @@ export type SFUUserEvents =
   | { type: 'TOGGLE_AUDIO'; participantId: string; enabled: boolean }
   | { type: 'TOGGLE_VIDEO'; participantId: string; enabled: boolean }
   | { type: 'MUTE_PARTICIPANT'; participantId: string }
+  | { type: 'SET_RECEIVE_QUALITY'; participantId: string; quality: ReceiveQuality }
   | { type: 'RETRY' };
 
 // Signaling events (from server via WebSocket)
