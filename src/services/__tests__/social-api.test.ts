@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'v
 
 import { cookieUtils } from '@/utils';
 
-import { type Conversation, SocialApiError, socialApi } from '../social-api';
+import { type Conversation, SocialApiError, guestChatCredential, socialApi } from '../social-api';
 
 describe('socialApi', () => {
   beforeEach(() => {
@@ -470,6 +470,27 @@ describe('socialApi', () => {
       'http://localhost:8081/social/notifications/notification-id/read',
       expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer token' }) }),
     ]);
+  });
+
+  it("sends a guest's meeting chat pass as the Guest scheme and never refreshes it", async () => {
+    cookieUtils.remove('accessToken');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ messages: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Blob(['file']), { status: 200 }))
+      .mockResolvedValueOnce(new Response('Invalid or expired guest pass', { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const guest = guestChatCredential('guest-pass');
+
+    await socialApi.listConversationMessages(guest, 'chat-id');
+    await socialApi.loadConversationAttachment(guest, '/social/conversations/chat-id/attachments/file-id');
+    await expect(socialApi.markConversationRead(guest, 'chat-id')).rejects.toMatchObject({ status: 401 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init.headers.Authorization).toBe('Guest guest-pass');
+    }
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('http://localhost:8081/auth/refresh');
   });
 
   it('refreshes an expired access token and retries once', async () => {

@@ -44,7 +44,13 @@ import { loadVideoQuality } from '@/lib/video-quality';
 import { workspaceReturnRoute } from '@/lib/workspace-return';
 import { playHaptic } from '@/services/haptics';
 import { showSystemNotification } from '@/services/notifications';
-import { type MeetingRoomAccess, SocialApiError, type UserStatus, socialApi } from '@/services/social-api';
+import {
+  type MeetingRoomAccess,
+  SocialApiError,
+  type UserStatus,
+  guestChatCredential,
+  socialApi,
+} from '@/services/social-api';
 import { coverScreenTop } from '@/services/system-bars';
 import type { MediaIssue } from '@/services/webrtc-sfu';
 import { getServices } from '@/xstate/machines/webrtc/actors';
@@ -84,8 +90,7 @@ const {
   isReconnecting,
   state,
   error: webrtcError,
-  chatMessages,
-  hasLoadedChatHistory,
+  guestChatToken,
   initMedia,
   joinRoom,
   leaveRoom: endCall,
@@ -93,8 +98,6 @@ const {
   muteParticipant,
   toggleParticipantVideo,
   setCameraEnabled,
-  sendChatMessage,
-  sendChatReaction,
   retry,
 } = useWebrtc();
 
@@ -241,61 +244,38 @@ const participantName = ref<string>('');
 const initialDialogName = ref<string>('');
 const showNameInput = ref(true);
 
-// Chat state. A call's chat is the conversation it started from, and a signed-in person's meeting chat is the
-// room's kept meeting chat (ChatPanel follows the unread count of either). Guests still use the signaling chat.
+// Chat state. A call's chat is the conversation it started from, and a meeting's chat is the room's kept meeting
+// chat (ChatPanel follows the unread count of either). A guest uses the meeting chat with the pass from their join,
+// which ends when they leave the room; their own ID in it is their participant ID.
 const isChatOpen = ref(false);
-const unreadCount = ref(0);
-const conversationUnreadCount = ref(0);
+const chatUnreadCount = ref(0);
+const chatAccessToken = computed(() => {
+  if (isAuthenticated.value) return accessToken.value;
+  return guestChatToken.value ? guestChatCredential(guestChatToken.value) : null;
+});
+const chatLocalUserId = computed(() => (isAuthenticated.value ? currentUser.value?.id : localParticipantId.value));
 const meetingChat = useMeetingChat({
   roomId: computed(() => sfuRoomId.value ?? meetingId.value),
-  accessToken,
-  inRoom: computed(() => isAuthenticated.value && !isConversationCall.value && state.value === 'inCall'),
+  accessToken: chatAccessToken,
+  inRoom: computed(() => !isConversationCall.value && state.value === 'inCall' && !!chatAccessToken.value),
 });
 const chatConversationId = computed(() => conversationId.value ?? meetingChat.conversationId.value);
-const chatUnreadCount = computed(() => (chatConversationId.value ? conversationUnreadCount.value : unreadCount.value));
-const observedMessageCount = ref(0);
-const isTrackingLiveMessages = ref(false);
 
-// Track unread messages for chat
-watch(chatMessages, (messages) => {
-  if (!isTrackingLiveMessages.value || messages.length < observedMessageCount.value) {
-    observedMessageCount.value = messages.length;
-    return;
-  }
-
-  const newMessages = messages.slice(observedMessageCount.value);
-  observedMessageCount.value = messages.length;
-  const messagesFromOthers = newMessages.filter((message) => message.participantId !== localParticipantId.value);
-
-  if (!isChatOpen.value) {
-    unreadCount.value += messagesFromOthers.length;
-  } else {
-    unreadCount.value = 0;
-  }
-
-  if (document.hidden && messagesFromOthers.length) {
-    showSystemNotification(
-      t('notifications.newMessageTitle'),
-      {
-        body: t('notifications.newMessageBody'),
-        icon: '/favicon.svg',
-        tag: `openmeet-chat-${meetingId.value}`,
-      },
-      () => {
-        isChatOpen.value = true;
-      },
-    );
-  }
+// A meeting chat sends no message alerts, as its readers are in the room; a hidden tab still gets one.
+watch(chatUnreadCount, (count, previous) => {
+  if (!document.hidden || !meetingChat.conversationId.value || count <= previous) return;
+  showSystemNotification(
+    t('notifications.newMessageTitle'),
+    {
+      body: t('notifications.newMessageBody'),
+      icon: '/favicon.svg',
+      tag: `openmeet-chat-${meetingId.value}`,
+    },
+    () => {
+      isChatOpen.value = true;
+    },
+  );
 });
-
-watch(
-  hasLoadedChatHistory,
-  (hasLoaded) => {
-    isTrackingLiveMessages.value = hasLoaded;
-    observedMessageCount.value = chatMessages.value.length;
-  },
-  { immediate: true },
-);
 
 watch(
   localStream,
@@ -326,11 +306,7 @@ watch(
   { immediate: true },
 );
 
-// Reset unread count when chat is opened
 watch(isChatOpen, (isOpen) => {
-  if (isOpen) {
-    unreadCount.value = 0;
-  }
   window.dispatchEvent(new CustomEvent('openmeet:meeting-chat-state', { detail: isOpen }));
 });
 
@@ -998,16 +974,6 @@ function hasCamera(stream: MediaStream | null | undefined) {
   return live || (getServices().webrtcService?.hasCamera() ?? false);
 }
 
-const handleSendMessage = (message: string, replyToId?: number) => {
-  playHaptic('light');
-  sendChatMessage(message, replyToId);
-};
-
-const handleChatReaction = (messageId: number, emoji: string) => {
-  playHaptic('selection');
-  sendChatReaction(messageId, emoji);
-};
-
 const handleEndCall = () => {
   screenShare.stop();
   endCall();
@@ -1304,14 +1270,10 @@ const handleReconnect = () => {
       <ChatPanel
         v-model:open="isChatOpen"
         :conversation-id="chatConversationId"
-        :access-token="accessToken"
-        :local-user-id="currentUser?.id ?? null"
-        :room-id="sfuRoomId ?? meetingId"
-        :messages="chatMessages"
-        :local-participant-id="localParticipantId"
-        @send="handleSendMessage"
-        @react="handleChatReaction"
-        @unread-count="conversationUnreadCount = $event"
+        :access-token="chatAccessToken"
+        :local-user-id="chatLocalUserId ?? null"
+        :guest="!isAuthenticated"
+        @unread-count="chatUnreadCount = $event"
       />
     </div>
 

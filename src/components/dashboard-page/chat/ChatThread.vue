@@ -67,6 +67,8 @@ const props = withDefaults(
     /** Voice messages are sent as audio attachments, so they also need attachments enabled. */
     voiceMessagesEnabled?: boolean;
     commandsEnabled?: boolean;
+    /** Off for a guest in a meeting chat, who may read reactions but not add them. */
+    reactionsEnabled?: boolean;
     groupMembers?: GroupMember[];
     groupMembersHasMore?: boolean;
     gifResults?: GifSearchResult[];
@@ -104,6 +106,7 @@ const props = withDefaults(
     attachmentsEnabled: true,
     voiceMessagesEnabled: true,
     commandsEnabled: true,
+    reactionsEnabled: true,
     groupMembers: () => [],
     groupMembersHasMore: false,
     gifResults: () => [],
@@ -855,6 +858,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               :sender-avatar="stableSenderAvatar(senderAvatar?.(message))"
               :read-only="readOnly"
               :status="messageStatus(message)"
+              :reactions-disabled="!reactionsEnabled"
               @reply="startReply(message)"
               @react="(emoji) => react(message, emoji)"
               @open-reactions="reactionPickerSequence = message.sequence"
@@ -932,6 +936,12 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
             <div class="min-w-0 flex-1 text-xs">
               <p class="font-semibold text-harbor-ink">
                 Replying to {{ isLocal(replyTo) ? 'yourself' : replyTo.senderName }}
+                <span
+                  v-if="!isLocal(replyTo) && replyTo.senderIsGuest"
+                  data-sender-guest
+                  class="font-medium text-harbor-subtle"
+                  >Guest</span
+                >
               </p>
               <p class="text-harbor-icon">
                 <template v-if="replyToAttachmentLabel">

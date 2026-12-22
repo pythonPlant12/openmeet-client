@@ -33,7 +33,10 @@ function mountPanel() {
       plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: {} }, missingWarn: false })],
       stubs: {
         FilePreview: true,
-        SharedLinkRow: { props: ['href', 'text', 'meta'], template: '<a :href="href">{{ text }}</a>' },
+        SharedLinkRow: {
+          props: ['href', 'text', 'meta'],
+          template: '<a :href="href" :data-meta="meta">{{ text }}</a>',
+        },
       },
     },
   });
@@ -109,6 +112,19 @@ describe('SharedMediaPanel', () => {
       'https://example.com/guide',
       'https://www.openmeets.eu/pricing',
     ]);
+  });
+
+  it("marks a guest's shared link as a guest's, so a guest cannot pass for a member", async () => {
+    vi.spyOn(socialApi, 'getSharedMediaCounts').mockResolvedValue({ media: 0, files: 0, voice: 0, links: 1, gifs: 0 });
+    vi.spyOn(socialApi, 'listSharedMedia').mockResolvedValue({
+      items: [{ ...linkMessage, senderName: 'Alice', senderIsGuest: true, content: 'https://example.com' }],
+      nextBefore: null,
+    });
+
+    const wrapper = mountPanel();
+    await flushPromises();
+
+    expect(wrapper.get('a').attributes('data-meta')).toMatch(/^Alice · Guest · /);
   });
 
   it('invites sharing when the chat has nothing shared yet', async () => {

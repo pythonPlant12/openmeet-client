@@ -1,4 +1,3 @@
-import type { SignalingChatMessage, SignalingChatReaction } from '@/services/signaling';
 import type { ConnectionQualityStats, DeviceConstraints } from '@/services/webrtc-sfu';
 
 export type ConnectionQuality = 'good' | 'poor';
@@ -13,8 +12,6 @@ export interface Participant {
   /** Set when this participant is someone's screen share rather than a person. */
   screenShareOf?: string | null;
 }
-
-export type ChatMessage = SignalingChatMessage;
 
 export interface SFUContext {
   // Media
@@ -47,9 +44,11 @@ export interface SFUContext {
   // Internal tracking
   streamOwnerMap: Map<string, string>;
 
-  // Chat
-  chatMessages: ChatMessage[];
-  hasLoadedChatHistory: boolean;
+  /**
+   * A guest's pass to the room's meeting chat, from the join. It ends when this connection leaves the room, so a
+   * rejoin brings a new one. `null` for signed-in people, calls, and outside a room.
+   */
+  guestChatToken: string | null;
 
   // Error
   error: string | null;
@@ -71,21 +70,16 @@ export type SFUUserEvents =
   | { type: 'EXPAND' }
   | { type: 'TOGGLE_AUDIO'; participantId: string; enabled: boolean }
   | { type: 'TOGGLE_VIDEO'; participantId: string; enabled: boolean }
-  | { type: 'SEND_CHAT_MESSAGE'; message: string; replyToId?: number }
-  | { type: 'SEND_CHAT_REACTION'; messageId: number; emoji: string }
   | { type: 'MUTE_PARTICIPANT'; participantId: string }
   | { type: 'RETRY' };
 
 // Signaling events (from server via WebSocket)
 export type SFUSignalingEvents =
-  | { type: 'JOINED'; participantId: string; participantName: string }
+  | { type: 'JOINED'; participantId: string; participantName: string; guestChatToken?: string | null }
   | { type: 'PARTICIPANT_JOINED'; participantId: string; participantName: string; screenShareOf?: string | null }
   | { type: 'PARTICIPANT_LEFT'; participantId: string }
   | { type: 'STREAM_OWNER'; streamId: string; participantId: string; participantName: string }
   | { type: 'MEDIA_STATE_CHANGED'; participantId: string; audioEnabled: boolean; videoEnabled: boolean }
-  | ({ type: 'CHAT_MESSAGE_RECEIVED' } & ChatMessage)
-  | { type: 'CHAT_HISTORY_RECEIVED'; messages: ChatMessage[] }
-  | { type: 'CHAT_REACTIONS_CHANGED'; messageId: number; reactions: SignalingChatReaction[] }
   | { type: 'MUTED_BY'; participantName: string }
   | { type: 'SERVER_ERROR'; message: string };
 

@@ -45,6 +45,8 @@ const props = defineProps<{
   senderAvatar?: SenderAvatar;
   /** A chat the reader can only read, such as a meeting chat from meeting history: no replies or reactions. */
   readOnly?: boolean;
+  /** The reader may not react, as a guest in a meeting chat, but still sees the reactions. */
+  reactionsDisabled?: boolean;
   /** Set only on the reader's own messages. */
   status?: MessageStatus | null;
 }>();
@@ -69,6 +71,7 @@ const myReactions = computed(
 );
 // Only other people's messages can be quoted.
 const canReply = computed(() => !props.local && !props.readOnly);
+const canReact = computed(() => !props.readOnly && !props.reactionsDisabled);
 const isMenuOpen = ref(false);
 // A message lifts only for an open menu, reaction picker, or selected reply.
 const isLifted = computed(() => props.replySelected || props.reactionPickerOpen || isMenuOpen.value);
@@ -140,11 +143,11 @@ function formatFileSize(byteSize: number) {
       class="-mx-2 w-[calc(100%+1rem)] px-2"
       clip-horizontally
       :leading-width="canReply ? SWIPE_DISTANCE : 0"
-      :trailing-width="readOnly ? 0 : SWIPE_DISTANCE"
+      :trailing-width="canReact ? SWIPE_DISTANCE : 0"
       :full-swipe-distance="SWIPE_DISTANCE"
       :max-distance="MAX_SWIPE_DISTANCE"
       :full-swipe-leading="canReply"
-      :full-swipe-trailing="!readOnly"
+      :full-swipe-trailing="canReact"
       momentary
       @full-swipe-leading="emit('reply')"
       @full-swipe-trailing="emit('open-reactions')"
@@ -158,7 +161,7 @@ function formatFileSize(byteSize: number) {
           /></span>
         </span>
       </template>
-      <template v-if="!readOnly" #trailing="{ armed }">
+      <template v-if="canReact" #trailing="{ armed }">
         <span class="flex flex-1 items-center justify-end pr-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
@@ -185,7 +188,8 @@ function formatFileSize(byteSize: number) {
             >
               <p v-if="showSender && !local && !grouped" class="mb-0.5 text-xs font-semibold text-harbor-accent">
                 {{ message.senderName }}
-                <span v-if="message.senderNickname" class="font-medium text-harbor-subtle"
+                <span v-if="message.senderIsGuest" data-sender-guest class="font-medium text-harbor-subtle">Guest</span>
+                <span v-else-if="message.senderNickname" class="font-medium text-harbor-subtle"
                   >@{{ message.senderNickname }}</span
                 >
               </p>
@@ -198,7 +202,10 @@ function formatFileSize(byteSize: number) {
                 @click="emit('jump-to', message.replyTo.sequence)"
               >
                 <span class="mb-0.5 flex items-center gap-1 font-semibold text-harbor-ink"
-                  ><CornerUpLeft class="size-3 shrink-0" />{{ message.replyTo.senderName }}</span
+                  ><CornerUpLeft class="size-3 shrink-0" />{{ message.replyTo.senderName
+                  }}<span v-if="message.replyTo.senderIsGuest" data-sender-guest class="font-medium text-harbor-subtle"
+                    >Guest</span
+                  ></span
                 >
                 <span class="line-clamp-2 block leading-snug">
                   <template v-if="quotedAttachmentLabel">
@@ -326,7 +333,7 @@ function formatFileSize(byteSize: number) {
         </ContextMenuTrigger>
         <ContextMenuContent data-message-menu class="min-w-56">
           <div
-            v-if="!readOnly"
+            v-if="canReact"
             class="flex items-center justify-between gap-1 px-1 pb-1"
             role="group"
             aria-label="React"
@@ -341,7 +348,7 @@ function formatFileSize(byteSize: number) {
               </button>
             </ContextMenuItem>
           </div>
-          <ContextMenuSeparator v-if="!readOnly" />
+          <ContextMenuSeparator v-if="canReact" />
           <ContextMenuItem v-if="canReply" @select="emit('reply')"><Reply />Reply</ContextMenuItem>
           <ContextMenuItem @select="emit('copy')"><Copy />Copy</ContextMenuItem>
         </ContextMenuContent>
@@ -360,7 +367,7 @@ function formatFileSize(byteSize: number) {
     <!-- The picker floats over the list so opening it never shifts the messages around it. -->
     <AnimatePresence>
       <motion.div
-        v-if="reactionPickerOpen"
+        v-if="reactionPickerOpen && canReact"
         data-reaction-picker
         :initial="prefersReducedMotion ? false : { opacity: 0, scale: 0.8, y: first ? -8 : 8 }"
         :animate="{ opacity: 1, scale: 1, y: 0 }"
@@ -414,7 +421,7 @@ function formatFileSize(byteSize: number) {
             class="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums shadow-[0_1px_3px_rgba(16,47,53,0.12)] ring-2 ring-harbor-surface"
             :class="reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'"
             :aria-pressed="reaction.reactedByMe"
-            :disabled="readOnly"
+            :disabled="!canReact"
             :aria-label="`${reaction.emoji} ${reaction.count}${reaction.reactedByMe ? ', including you' : ''}`"
             @click="emit('react', reaction.emoji)"
           >
