@@ -433,4 +433,45 @@ describe('WebRTC Machine', () => {
     expect(toast).toHaveBeenCalledWith({ title: expect.stringContaining('Bob') });
     actor.stop();
   });
+
+  it('applies microphone and camera toggles made while the connection is still being set up', async () => {
+    const microphone = { enabled: true };
+    const camera = { enabled: true };
+    const stream = {
+      getTracks: () => [microphone, camera],
+      getAudioTracks: () => [microphone],
+      getVideoTracks: () => [camera],
+    } as unknown as MediaStream;
+    const actor = createActor(
+      webrtcMachine.provide({
+        actors: {
+          initMedia: fromPromise(async () => stream),
+          joinRoom: fromCallback(({ sendBack }) => {
+            sendBack({ type: 'JOINED', participantId: 'participant-1', participantName: 'Alice' });
+            sendBack({ type: 'ICE_CONNECTION_STATE_CHANGED', state: 'checking' });
+          }),
+        },
+      }),
+    );
+    actor.start();
+    actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches('mediaReady'));
+    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.context.localParticipantId === 'participant-1');
+    expect(actor.getSnapshot().matches({ connected: 'joiningRoom' })).toBe(true);
+
+    actor.send({ type: 'TOGGLE_AUDIO', participantId: 'participant-1', enabled: false });
+    actor.send({ type: 'TOGGLE_VIDEO', participantId: 'participant-1', enabled: false });
+
+    const local = actor.getSnapshot().context.participants.get('participant-1');
+    expect(local?.audioEnabled).toBe(false);
+    expect(local?.videoEnabled).toBe(false);
+    expect(microphone.enabled).toBe(false);
+    expect(camera.enabled).toBe(false);
+
+    actor.send({ type: 'ICE_CONNECTION_STATE_CHANGED', state: 'connected' });
+    expect(actor.getSnapshot().matches({ connected: 'inCall' })).toBe(true);
+    expect(actor.getSnapshot().context.participants.get('participant-1')?.audioEnabled).toBe(false);
+    actor.stop();
+  });
 });

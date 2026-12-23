@@ -621,6 +621,24 @@ export const webrtcMachine = setup({
         MUTE_PARTICIPANT: {
           actions: [{ type: 'muteParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
         },
+        // Your own microphone and camera work as soon as you are in the room, also while the connection is
+        // still being set up; the tracks are local and the room learns the state over signaling.
+        TOGGLE_AUDIO: {
+          actions: [
+            {
+              type: 'toggleLocalAudio',
+              params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
+            },
+          ],
+        },
+        TOGGLE_VIDEO: {
+          actions: [
+            {
+              type: 'toggleLocalVideo',
+              params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
+            },
+          ],
+        },
         SET_RECEIVE_QUALITY: {
           actions: [
             {
@@ -751,22 +769,6 @@ export const webrtcMachine = setup({
                 actions: [{ type: 'setConnectionState', params: ({ event }) => ({ state: event.state }) }],
               },
             ],
-            TOGGLE_AUDIO: {
-              actions: [
-                {
-                  type: 'toggleLocalAudio',
-                  params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
-                },
-              ],
-            },
-            TOGGLE_VIDEO: {
-              actions: [
-                {
-                  type: 'toggleLocalVideo',
-                  params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
-                },
-              ],
-            },
           },
         },
       },
