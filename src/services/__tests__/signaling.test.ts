@@ -30,8 +30,8 @@ class FakeWebSocket {
     this.onopen?.();
   }
 
-  authenticate() {
-    this.onmessage?.({ data: JSON.stringify({ type: 'authenticated', protocolVersion: 2 }) });
+  authenticate(protocolVersion = 3) {
+    this.onmessage?.({ data: JSON.stringify({ type: 'authenticated', protocolVersion }) });
   }
 
   drop() {
@@ -66,6 +66,12 @@ describe('SignalingService reconnection', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('speaks signaling protocol 3, which has the meeting chat and receive layer messages', async () => {
+    await connectedService();
+
+    expect(latestSocket().sent[0]).toMatchObject({ type: 'authenticate', protocolVersion: 3 });
   });
 
   it('reports a lost session and its restoration once the new socket re-authenticates', async () => {
