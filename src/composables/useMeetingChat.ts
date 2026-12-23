@@ -1,6 +1,7 @@
+import { useEventListener } from '@vueuse/core';
 import { type Ref, ref, watch } from 'vue';
 
-import { socialApi } from '@/services/social-api';
+import { isGuestChatCredential, socialApi } from '@/services/social-api';
 
 export interface MeetingChatOptions {
   /** The SFU room of the meeting. */
@@ -28,13 +29,28 @@ export function useMeetingChat(options: MeetingChatOptions) {
       if (!isInRoom || !room || !token) return;
       try {
         const chat = await socialApi.openMeetingChat(token, room);
-        if (current === request) conversationId.value = chat.id;
+        if (current !== request) return;
+        conversationId.value = chat.id;
+        reportGuestDelivered();
       } catch (error) {
         console.error('[MeetingChat] Failed to open the meeting chat:', error);
       }
     },
     { immediate: true },
   );
+
+  // Signed-in people report delivery for all their conversations from App. A guest has no social events connection:
+  // signaling announces each meeting chat change, and the guest reports that every message so far reached them, so
+  // the senders' message status turns delivered.
+  function reportGuestDelivered() {
+    const token = accessToken.value;
+    if (!conversationId.value || !token || !isGuestChatCredential(token)) return;
+    socialApi.markConversationsDelivered(token).catch((error) => {
+      console.error('[MeetingChat] Failed to report delivered messages:', error);
+    });
+  }
+
+  useEventListener(window, 'openmeet:social-conversations-updated', reportGuestDelivered);
 
   return { conversationId };
 }
