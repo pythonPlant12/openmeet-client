@@ -185,15 +185,15 @@ describe('socialApi', () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('[]', { status: 200 })));
     vi.stubGlobal('fetch', fetchMock);
 
-    await socialApi.createConversationMessage('token', 'chat-1', 'Hi', 7);
-    await socialApi.createConversationMessage('token', 'chat-1', 'Plain');
+    await socialApi.createConversationMessage('token', 'chat-1', { content: 'Hi', formatted: true }, 7);
+    await socialApi.createConversationMessage('token', 'chat-1', { content: 'Plain', formatted: false });
     await socialApi.toggleMessageReaction('token', 'chat-1', 7, '👍');
 
     expect(fetchMock.mock.calls[0]?.[1]).toEqual(
-      expect.objectContaining({ body: JSON.stringify({ content: 'Hi', replyToSequence: 7 }) }),
+      expect.objectContaining({ body: JSON.stringify({ content: 'Hi', formatted: true, replyToSequence: 7 }) }),
     );
     expect(fetchMock.mock.calls[1]?.[1]).toEqual(
-      expect.objectContaining({ body: JSON.stringify({ content: 'Plain' }) }),
+      expect.objectContaining({ body: JSON.stringify({ content: 'Plain', formatted: false }) }),
     );
     expect(fetchMock.mock.calls[2]).toEqual([
       'http://localhost:8081/social/conversations/chat-1/messages/7/reactions',
@@ -226,13 +226,20 @@ describe('socialApi', () => {
     vi.stubGlobal('fetch', fetchMock);
     const image = new File(['image'], 'board.png', { type: 'image/png' });
 
-    await socialApi.createConversationMessageWithAttachments('token', 'chat-1', 'Sprint board', [image], 7);
+    await socialApi.createConversationMessageWithAttachments(
+      'token',
+      'chat-1',
+      { content: 'Sprint board', formatted: true },
+      [image],
+      7,
+    );
 
     const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(fetchMock.mock.calls[0]?.[0]).toBe('http://localhost:8081/social/conversations/chat-1/messages/attachments');
     expect(request).toEqual(expect.objectContaining({ method: 'POST', body: expect.any(FormData) }));
     const form = request.body as FormData;
     expect(form.get('content')).toBe('Sprint board');
+    expect(form.get('formatted')).toBe('true');
     expect(form.get('replyToSequence')).toBe('7');
     expect(form.get('file')).toBe(image);
     expect(form.has('voice')).toBe(false);
@@ -244,13 +251,18 @@ describe('socialApi', () => {
     const voice = new File(['audio'], 'voice-message-1.webm', { type: 'audio/webm' });
     const details = { durationMs: 3200, waveform: [12, 255, 40] };
 
-    await socialApi.createConversationMessageWithAttachments('token', 'chat-1', '', [voice], undefined, (file) =>
-      file === voice ? details : undefined,
+    await socialApi.createConversationMessageWithAttachments(
+      'token',
+      'chat-1',
+      { content: '', formatted: false },
+      [voice],
+      undefined,
+      (file) => (file === voice ? details : undefined),
     );
 
     const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const form = request.body as FormData;
-    expect([...form.keys()]).toEqual(['content', 'file', 'voice']);
+    expect([...form.keys()]).toEqual(['content', 'formatted', 'file', 'voice']);
     expect(JSON.parse(form.get('voice') as string)).toEqual(details);
   });
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Copy, CornerUpLeft, Download, FileText, Reply, RotateCw, SmilePlus } from 'lucide-vue-next';
+import { Copy, CornerUpLeft, Download, FileText, Pencil, Reply, RotateCw, SmilePlus } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, nextTick, ref } from 'vue';
 
@@ -15,6 +15,7 @@ import { SwipeableRow } from '@/components/ui/swipeable-row';
 import type { ConversationMessage, ConversationMessageAttachment } from '@/services/social-api';
 
 import MessageContent from './MessageContent.vue';
+import MessageEditForm from './MessageEditForm.vue';
 import MessageStatusTicks from './MessageStatusTicks.vue';
 import VoiceMessagePlayer from './VoiceMessagePlayer.vue';
 import { replyAttachmentLabel } from './chat-composer';
@@ -49,6 +50,10 @@ const props = defineProps<{
   reactionsDisabled?: boolean;
   /** Set only on the reader's own messages. */
   status?: MessageStatus | null;
+  /** The reader may change this message's text. */
+  editable?: boolean;
+  editing?: boolean;
+  savingEdit?: boolean;
 }>();
 const emit = defineEmits<{
   (event: 'reply'): void;
@@ -58,6 +63,9 @@ const emit = defineEmits<{
   (event: 'jump-to', sequence: number): void;
   (event: 'preview', attachments: ConversationMessageAttachment[], index: number): void;
   (event: 'retry'): void;
+  (event: 'edit'): void;
+  (event: 'save-edit', source: string): void;
+  (event: 'cancel-edit'): void;
 }>();
 
 // Swipes only need a short pull on a message; nothing rests open.
@@ -178,8 +186,9 @@ function formatFileSize(byteSize: number) {
               :data-repliable="canReply"
               :animate="isLifted ? { scale: 1.02, y: -2 } : { scale: 1, y: 0 }"
               :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 26 }"
-              class="max-w-[82%] rounded-[1.15rem] px-3 pb-1.5 pt-2 text-[0.9375rem] transition-shadow duration-200 sm:max-w-[68%] [@media(pointer:coarse)]:select-none"
+              class="max-w-[82%] rounded-[1.15rem] px-3 pb-1.5 pt-2 text-[0.9375rem] transition-shadow duration-200 sm:max-w-[68%]"
               :class="[
+                editing ? 'w-full' : '[@media(pointer:coarse)]:select-none',
                 local ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-surface text-harbor-ink',
                 !grouped && (local ? 'rounded-br-md' : 'rounded-bl-md'),
                 isLifted ? 'harbor-message-lifted' : 'harbor-message-resting',
@@ -320,11 +329,19 @@ function formatFileSize(byteSize: number) {
                   +{{ hiddenAttachmentCount }} more files
                 </button>
               </div>
-              <MessageContent v-if="message.content" :content="message.content" />
+              <MessageEditForm
+                v-if="editing"
+                :message="message"
+                :saving="!!savingEdit"
+                @save="(source) => emit('save-edit', source)"
+                @cancel="emit('cancel-edit')"
+              />
+              <MessageContent v-else-if="message.content" :content="message.content" :formatted="message.formatted" />
               <span
-                v-if="!voiceOnly"
+                v-if="!voiceOnly && !editing"
                 class="mt-0.5 flex items-center justify-end gap-1 text-[0.6875rem] tabular-nums text-harbor-muted"
               >
+                <span v-if="message.editedAt" data-message-edited :title="formatTime(message.editedAt)">Edited</span>
                 <time :datetime="message.createdAt">{{ formatTime(message.createdAt) }}</time>
                 <MessageStatusTicks v-if="status" :status="status" />
               </span>
@@ -350,6 +367,7 @@ function formatFileSize(byteSize: number) {
           </div>
           <ContextMenuSeparator v-if="canReact" />
           <ContextMenuItem v-if="canReply" @select="emit('reply')"><Reply />Reply</ContextMenuItem>
+          <ContextMenuItem v-if="editable" @select="emit('edit')"><Pencil />Edit</ContextMenuItem>
           <ContextMenuItem @select="emit('copy')"><Copy />Copy</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>

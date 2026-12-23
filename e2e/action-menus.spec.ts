@@ -58,11 +58,13 @@ test.describe('action menus', () => {
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Open meeting actions' }).click();
+    await page.getByRole('menuitem', { name: 'Layout' }).click();
     await page.getByRole('menuitemradio', { name: 'Speaker view' }).click();
     await expect(page.getByTestId('meeting-video-canvas')).toHaveAttribute('data-view-mode', 'speaker');
 
     // The tile area has no layout menu any more: the ⋮ menu switches back to the grid.
     await page.getByRole('button', { name: 'Open meeting actions' }).click();
+    await page.getByRole('menuitem', { name: 'Layout' }).click();
     await page.getByRole('menuitemradio', { name: 'Grid view' }).click();
     await expect(page.getByTestId('meeting-video-canvas')).toHaveAttribute('data-view-mode', 'grid');
 

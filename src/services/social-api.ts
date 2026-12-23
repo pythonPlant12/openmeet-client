@@ -1,3 +1,4 @@
+import type { MessageBody } from '@/lib/message-format';
 import { API_BASE_URL } from '@/services/api-base-url';
 import { authApi } from '@/services/auth-api';
 import { cookieUtils } from '@/utils';
@@ -236,6 +237,8 @@ export interface Conversation {
   messageCount: number;
   unreadCount: number;
   markedUnread: boolean;
+  /** The start of the last edited message the user has not seen since the edit. */
+  unreadEditPreview?: string | null;
   /** When the current user pinned the conversation, or null when they have not. Only they see it. */
   pinnedAt: string | null;
   createdAt: string;
@@ -398,6 +401,7 @@ export interface SharedMediaItem {
   attachment?: ConversationMessageAttachment;
   /** The message text, set for links only. */
   content?: string;
+  formatted?: boolean;
 }
 
 export interface SharedMediaPage {
@@ -423,7 +427,10 @@ export interface ConversationMessage {
   senderName: string;
   senderNickname?: string;
   content: string;
+  /** `content` is in the stored form of lib/message-format.ts; otherwise it shows exactly as typed. */
+  formatted?: boolean;
   createdAt: string;
+  editedAt?: string | null;
   replyTo?: MessageReplyPreview | null;
   reactions?: MessageReaction[];
   attachments?: ConversationMessageAttachment[];
@@ -444,6 +451,8 @@ export interface ConversationMessagesResponse extends MessageReceipts {
   messages: ConversationMessage[];
   nextBefore: number | null;
   firstUnreadSequence: number | null;
+  /** Messages edited after the reader had read them, oldest first. Filled on the latest page only. */
+  unreadEditSequences?: number[];
 }
 
 export class SocialApiError extends Error {
@@ -1069,23 +1078,43 @@ export const socialApi = {
     return request<void>(`/conversations/${conversationId}/unpin`, accessToken, { method: 'POST' });
   },
 
-  createConversationMessage(accessToken: string, conversationId: string, content: string, replyToSequence?: number) {
+  createConversationMessage(
+    accessToken: string,
+    conversationId: string,
+    { content, formatted }: MessageBody,
+    replyToSequence?: number,
+  ) {
     return request<ConversationMessage>(`/conversations/${conversationId}/messages`, accessToken, {
       method: 'POST',
-      body: JSON.stringify(replyToSequence === undefined ? { content } : { content, replyToSequence }),
+      body: JSON.stringify({ content, formatted, replyToSequence }),
+    });
+  },
+
+  editConversationMessage(accessToken: string, conversationId: string, sequence: number, body: MessageBody) {
+    return request<ConversationMessage>(`/conversations/${conversationId}/messages/${sequence}`, accessToken, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
+
+  /** Reports that the reader saw the new text of an edited message. */
+  markMessageEditRead(accessToken: string, conversationId: string, sequence: number) {
+    return request<void>(`/conversations/${conversationId}/messages/${sequence}/edit/read`, accessToken, {
+      method: 'POST',
     });
   },
 
   createConversationMessageWithAttachments(
     accessToken: string,
     conversationId: string,
-    content: string,
+    { content, formatted }: MessageBody,
     attachments: File[],
     replyToSequence?: number,
     voiceDetails?: (file: File) => VoiceMessageDetails | undefined,
   ) {
     const body = new FormData();
     body.append('content', content);
+    body.append('formatted', String(formatted));
     if (replyToSequence !== undefined) body.append('replyToSequence', String(replyToSequence));
     attachments.forEach((attachment) => {
       body.append('file', attachment);

@@ -11,10 +11,7 @@ import CallsSidebar from '@/components/dashboard-page/calls/CallsSidebar.vue';
 import MeetingChatDialog from '@/components/dashboard-page/calls/MeetingChatDialog.vue';
 import ChatPane from '@/components/dashboard-page/chat/ChatPane.vue';
 import { messageStatus } from '@/components/dashboard-page/chat/message-status';
-import {
-  isVoiceMessageFileName,
-  recordedVoiceMessageDetails,
-} from '@/components/dashboard-page/chat/voice-message';
+import { isVoiceMessageFileName, recordedVoiceMessageDetails } from '@/components/dashboard-page/chat/voice-message';
 import ConversationsSidebar from '@/components/dashboard-page/conversations/ConversationsSidebar.vue';
 import SegmentNameDialog from '@/components/dashboard-page/conversations/SegmentNameDialog.vue';
 import { type ChatFilter, filterConversations } from '@/components/dashboard-page/conversations/chat-filter';
@@ -36,16 +33,19 @@ import { useCallHistory } from '@/composables/useCallHistory';
 import { useChatSegments } from '@/composables/useChatSegments';
 import { useIncomingCalls } from '@/composables/useIncomingCalls';
 import { useMeetingNavigation } from '@/composables/useMeetingNavigation';
+import { useMessageEdits } from '@/composables/useMessageEdits';
 import { useOwnProfile } from '@/composables/useOwnProfile';
 import { type MessageDraft, usePendingMessages } from '@/composables/usePendingMessages';
 import { useProfileAddress } from '@/composables/useProfileAddress';
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarResize } from '@/composables/useSidebarResize';
 import { useWebrtc } from '@/composables/useWebrtc';
+import { composeMessage } from '@/lib/code-highlight';
+import { liveFriendship } from '@/lib/friendship';
 import { askToLeaveActiveCall } from '@/lib/leave-call-prompt';
 import { formatListTime } from '@/lib/list-time';
-import { liveFriendship } from '@/lib/friendship';
 import { leavesActiveCall, showsLiveCallRing } from '@/lib/live-call';
 import { callAgainTargets } from '@/lib/meetings';
+import { type MessageBody, isBlankMessage } from '@/lib/message-format';
 import {
   type ConversationActivity,
   MAX_PINNED_CONVERSATIONS,
@@ -77,7 +77,6 @@ import {
   type FriendRequest,
   type GifSearchResult,
   type GroupAccessPolicy,
-  type MessageReceipts,
   type GroupInfo,
   type GroupInvitation,
   type GroupMember,
@@ -85,6 +84,7 @@ import {
   type MeetingPerson,
   type MeetingSession,
   type MessageReaction,
+  type MessageReceipts,
   type OutgoingFriendRequest,
   SocialApiError,
   type UserSearchResult,
@@ -755,6 +755,12 @@ function unreadCount(conversation: Conversation) {
 // Every message shows in the thread as soon as it is sent, with a clock while it sends or uploads; see
 // usePendingMessages.
 const pendingMessages = usePendingMessages({ messages, attachmentUrls: messageAttachmentCache.urls });
+const messageEdits = useMessageEdits({
+  messages,
+  conversationId: () => selectedConversation.value?.id,
+  accessToken: () => accessToken.value,
+});
+const { unreadEdits } = messageEdits;
 // How far the other participants have received and read the open conversation, from its latest messages.
 const messageReceipts = ref<MessageReceipts | null>(null);
 
@@ -767,7 +773,7 @@ function messageStatusOf(message: ConversationMessage) {
     sequence: message.sequence,
     local: isLocalMessage(message),
     pending: pendingMessages.pendingStatus(message),
-    receipts: messageReceipts.value,
+    receipts: message.receipts ?? messageReceipts.value,
   });
 }
 
@@ -809,6 +815,7 @@ async function loadLatestMessages(conversationId: string) {
       deliveredThroughSequence: response.deliveredThroughSequence,
       readThroughSequence: response.readThroughSequence,
     };
+    messageEdits.applyLatest(response);
     if (!previousMessages.length) unreadStartSequence.value = response.firstUnreadSequence;
     if (previousMessages.length && newMessages.length) {
       animatedMessageSequences.value = new Set([
@@ -895,13 +902,15 @@ async function sendMessage() {
   const conversationId = selectedConversation.value?.id;
   const token = accessToken.value;
   const user = currentUser.value;
-  const content = messageContent.value.trim();
+  const body = isBlankMessage(messageContent.value)
+    ? { content: '', formatted: false }
+    : composeMessage(messageContent.value);
   const files = messageAttachments.value;
   if (
     !conversationId ||
     !token ||
     !user ||
-    (!content && !files.length) ||
+    (!body.content && !files.length) ||
     isLoadingMessages.value ||
     isSendingMessage.value
   )
@@ -909,11 +918,11 @@ async function sendMessage() {
 
   clearFeedback();
   isSendingMessage.value = true;
-  const draft: MessageDraft = { conversationId, content, files, replyTo: messageReplyTo.value };
+  const draft: MessageDraft = { conversationId, ...body, files, replyTo: messageReplyTo.value };
   const pending = pendingMessages.create(draft, user);
   appendMessage(pending);
   // A voice message is sent straight from the recorder, so text typed meanwhile stays in the composer.
-  const isVoiceMessage = !content && files.length === 1 && isVoiceMessageFileName(files[0]!.name);
+  const isVoiceMessage = !body.content && files.length === 1 && isVoiceMessageFileName(files[0]!.name);
   if (!isVoiceMessage) messageContent.value = '';
   messageAttachments.value = [];
   messageReplyTo.value = null;
@@ -935,17 +944,18 @@ async function retryMessage(message: ConversationMessage) {
 /** Stores the draft shown as the pending message `sequence`. A failure leaves it in the thread with Retry. */
 async function deliverMessage(sequence: number, draft: MessageDraft, token: string) {
   try {
+    const body: MessageBody = { content: draft.content, formatted: draft.formatted };
     const replyToSequence = draft.replyTo?.sequence;
     const message = draft.files.length
       ? await socialApi.createConversationMessageWithAttachments(
           token,
           draft.conversationId,
-          draft.content,
+          body,
           draft.files,
           replyToSequence,
           recordedVoiceMessageDetails,
         )
-      : await socialApi.createConversationMessage(token, draft.conversationId, draft.content, replyToSequence);
+      : await socialApi.createConversationMessage(token, draft.conversationId, body, replyToSequence);
     if (selectedConversation.value?.id !== draft.conversationId) return;
 
     playHaptic('light');
@@ -1562,6 +1572,7 @@ watch(selectedConversation, (conversation, previousConversation) => {
   messageRequest += 1;
   messages.value = [];
   pendingMessages.clear();
+  messageEdits.reset();
   messageReceipts.value = null;
   animatedMessageSequences.value = new Set();
   messageContent.value = '';
@@ -3061,6 +3072,8 @@ async function startConversationCall(conversation: Conversation) {
         :is-local="isLocalMessage"
         :format-time="formatMessageTime"
         :unread-start-sequence="unreadStartSequence"
+        :unread-edit-sequences="unreadEdits"
+        :edit-message="messageEdits.edit"
         :attachment-urls="messageAttachmentUrls"
         :is-attachment-loading="messageAttachmentCache.isLoading"
         :has-attachment-error="messageAttachmentCache.hasError"
@@ -3085,6 +3098,7 @@ async function startConversationCall(conversation: Conversation) {
         @call="startSelectedConversationCall"
         @scroll-top="handleMessageScroll"
         @load-unread="loadUnreadMessage"
+        @edit-seen="messageEdits.markSeen"
         @send="sendMessage"
         @request-notifications="requestNotificationPermission"
         @react="toggleMessageReaction"

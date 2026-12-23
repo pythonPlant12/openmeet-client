@@ -23,6 +23,8 @@ export type SocialAlert =
       avatarUrl: string | null;
       preview: string;
       hasAttachments: boolean;
+      /** An edit of a message the user had already read. */
+      edited?: boolean;
     }
   | {
       kind: 'incomingCall';

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   ArrowRightAnimated,
-  CirclePlusAnimated,
   CodeAnimated,
   HeartHandshakeAnimated,
   LightbulbAnimated,
@@ -22,11 +21,11 @@ import {
   Github,
   LogOut,
   Menu,
+  Phone,
   ServerCog,
   Settings,
   ShieldCheck,
   SunMoon,
-  Video,
   X,
 } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
@@ -176,7 +175,7 @@ const workspaceTabs = computed<LiquidTab[]>(() => [
         {
           key: 'start',
           label: t('common.startMeeting'),
-          icon: CirclePlusAnimated,
+          icon: PhoneAnimated,
           variant: 'primary' as const,
           disabled: isAuthBusy.value,
         },
@@ -217,7 +216,7 @@ const publicTabs = computed<LiquidTab[]>(() => {
       : {
           key: 'start',
           label: t('common.startMeeting'),
-          icon: CirclePlusAnimated,
+          icon: PhoneAnimated,
           variant: 'primary' as const,
           disabled: isAuthBusy.value,
         },
@@ -1003,7 +1002,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
               :disabled="isAuthBusy"
               @click="isMeetingPage ? handleQuitMeeting() : handleStartMeeting()"
             >
-              <LogOut v-if="isMeetingPage" class="size-5 shrink-0" /><Video v-else class="size-5 shrink-0" />
+              <LogOut v-if="isMeetingPage" class="size-5 shrink-0" /><Phone v-else class="size-5 shrink-0" />
               {{ isMeetingPage ? t('common.quitMeeting') : t('common.startMeeting') }}
             </button>
           </div>
@@ -1542,7 +1541,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                     :disabled="isAuthBusy"
                     @click="handleStartMeeting"
                   >
-                    <Video class="size-4" />
+                    <Phone class="size-4" />
                     {{ t('common.startMeeting') }}
                   </Button>
                 </motion.div>

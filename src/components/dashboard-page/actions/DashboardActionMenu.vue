@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bug, LoaderCircle, MoreHorizontal, PhoneCall, Users, Video } from 'lucide-vue-next';
+import { Bug, LoaderCircle, MoreHorizontal, Phone, PhoneCall, Users } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -76,7 +76,7 @@ const reportUrl = buildGitHubIssueUrl('dashboard');
         class="min-h-11 cursor-pointer rounded-xl px-3 py-2.5 font-semibold text-harbor-accent focus:bg-harbor-hover focus:text-harbor-accent-hover"
         @select="emit('createMeeting')"
       >
-        <Video class="size-4" />
+        <Phone class="size-4" />
         {{ t('dashboard.newMeeting') }}
       </component>
 

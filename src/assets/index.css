@@ -29,6 +29,20 @@
       .liquid-menu
     ) {
     --harbor-ink: 17 27 33;
+    /* Code in messages, after the default-light and default-dark editor themes. */
+    --harbor-code-surface: 252 252 252;
+    --harbor-code-text: 76 79 105;
+    --harbor-code-comment: 151 155 170;
+    --harbor-code-string: 47 111 78;
+    --harbor-code-number: 14 114 148;
+    --harbor-code-keyword: 168 99 26;
+    --harbor-code-function: 45 109 184;
+    --harbor-code-type: 138 114 32;
+    --harbor-code-constant: 124 82 174;
+    --harbor-code-parameter: 122 72 179;
+    --harbor-code-tag: 53 111 175;
+    --harbor-code-attribute: 142 83 36;
+    --harbor-code-punctuation: 76 79 105;
     --harbor-ink-soft: 59 74 84;
     --harbor-icon: 84 101 111;
     --harbor-muted: 102 119 129;
@@ -125,6 +139,19 @@
      on it stays legible. The call screen keeps its own dark palette further down, which wins inside its scope. */
   .dark {
     --harbor-ink: 233 237 239;
+    --harbor-code-surface: 25 26 28;
+    --harbor-code-text: 213 216 224;
+    --harbor-code-comment: 123 126 132;
+    --harbor-code-string: 126 160 134;
+    --harbor-code-number: 56 160 170;
+    --harbor-code-keyword: 195 142 115;
+    --harbor-code-function: 95 164 228;
+    --harbor-code-type: 219 163 157;
+    --harbor-code-constant: 189 128 179;
+    --harbor-code-parameter: 199 172 233;
+    --harbor-code-tag: 213 216 224;
+    --harbor-code-attribute: 195 142 115;
+    --harbor-code-punctuation: 112 115 121;
     --harbor-ink-soft: 209 215 219;
     --harbor-icon: 174 186 193;
     --harbor-muted: 150 163 171;
@@ -333,7 +360,8 @@
   @media (max-width: 639px) {
     input,
     select,
-    textarea {
+    textarea,
+    .harbor-message-editor {
       font-size: 16px !important;
     }
   }
@@ -784,6 +812,19 @@
 /* Dark menus redefine the palette, so token colors inside them turn light. */
 .meeting-immersive .liquid-menu {
   --harbor-ink: 233 237 239;
+  --harbor-code-surface: 25 26 28;
+  --harbor-code-text: 213 216 224;
+  --harbor-code-comment: 123 126 132;
+  --harbor-code-string: 126 160 134;
+  --harbor-code-number: 56 160 170;
+  --harbor-code-keyword: 195 142 115;
+  --harbor-code-function: 95 164 228;
+  --harbor-code-type: 219 163 157;
+  --harbor-code-constant: 189 128 179;
+  --harbor-code-parameter: 199 172 233;
+  --harbor-code-tag: 213 216 224;
+  --harbor-code-attribute: 195 142 115;
+  --harbor-code-punctuation: 112 115 121;
   --harbor-ink-soft: 233 237 239;
   --harbor-icon: 174 186 193;
   --harbor-muted: 174 186 193;
@@ -840,6 +881,19 @@
 /* The chat panel redefines the palette, so every token color inside it turns dark. */
 .meeting-immersive .harbor-chat-panel {
   --harbor-ink: 230 244 241;
+  --harbor-code-surface: 25 26 28;
+  --harbor-code-text: 213 216 224;
+  --harbor-code-comment: 123 126 132;
+  --harbor-code-string: 126 160 134;
+  --harbor-code-number: 56 160 170;
+  --harbor-code-keyword: 195 142 115;
+  --harbor-code-function: 95 164 228;
+  --harbor-code-type: 219 163 157;
+  --harbor-code-constant: 189 128 179;
+  --harbor-code-parameter: 199 172 233;
+  --harbor-code-tag: 213 216 224;
+  --harbor-code-attribute: 195 142 115;
+  --harbor-code-punctuation: 112 115 121;
   --harbor-ink-soft: 230 244 241;
   --harbor-icon: 143 165 168;
   --harbor-muted: 143 165 168;
@@ -2053,6 +2107,19 @@ button.harbor-soft-danger:active:not(:disabled) {
       .harbor-toaster
     ) {
     --harbor-ink: 233 237 239;
+    --harbor-code-surface: 25 26 28;
+    --harbor-code-text: 213 216 224;
+    --harbor-code-comment: 123 126 132;
+    --harbor-code-string: 126 160 134;
+    --harbor-code-number: 56 160 170;
+    --harbor-code-keyword: 195 142 115;
+    --harbor-code-function: 95 164 228;
+    --harbor-code-type: 219 163 157;
+    --harbor-code-constant: 189 128 179;
+    --harbor-code-parameter: 199 172 233;
+    --harbor-code-tag: 213 216 224;
+    --harbor-code-attribute: 195 142 115;
+    --harbor-code-punctuation: 112 115 121;
     --harbor-ink-soft: 209 215 219;
     --harbor-icon: 174 186 193;
     --harbor-muted: 150 163 171;
@@ -2463,4 +2530,150 @@ button.harbor-soft-danger:active:not(:disabled) {
     );
   background-origin: padding-box, border-box;
   background-clip: padding-box, border-box;
+}
+
+/* The look of a message's formatting, shared by sent messages and the editor. */
+.harbor-formatted :is(p, li, blockquote, ul, ol) {
+  overflow-wrap: anywhere;
+}
+
+.harbor-formatted p {
+  min-height: 1lh;
+  white-space: pre-wrap;
+}
+
+.harbor-formatted :is(ul, ol) {
+  padding-left: 1.375rem;
+}
+
+.harbor-formatted ul {
+  list-style: disc;
+}
+
+.harbor-formatted ol {
+  list-style: decimal;
+}
+
+.harbor-formatted li::marker {
+  color: rgb(var(--harbor-muted));
+}
+
+.harbor-formatted ul[data-type='taskList'] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.harbor-formatted ul[data-type='taskList'] ul[data-type='taskList'] {
+  padding-left: 1.375rem;
+}
+
+.harbor-formatted ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.harbor-formatted ul[data-type='taskList'] > li > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.harbor-formatted ul[data-type='taskList'] > li > label {
+  display: flex;
+  height: 1lh;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.harbor-formatted input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: rgb(var(--harbor-accent));
+}
+
+.harbor-formatted blockquote {
+  margin: 0.125rem 0;
+  border-left: 3px solid rgb(var(--harbor-accent) / 0.45);
+  padding-left: 0.625rem;
+  color: rgb(var(--harbor-ink-soft));
+}
+
+.harbor-formatted a {
+  color: rgb(var(--harbor-accent));
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--harbor-accent) / 0.4);
+  text-underline-offset: 2px;
+}
+
+.harbor-formatted :not(pre) > code {
+  border-radius: 0.375rem;
+  background: rgb(var(--harbor-ink) / 0.07);
+  padding: 0.125rem 0.3125rem;
+  font-family: theme('fontFamily.code');
+  font-size: 0.875em;
+}
+
+.harbor-code {
+  /* Its surface is close to a white bubble's, so a thin line marks where the code starts. */
+  box-shadow: inset 0 0 0 1px rgb(var(--harbor-line));
+  background: rgb(var(--harbor-code-surface));
+  color: rgb(var(--harbor-code-text));
+  font-family: theme('fontFamily.code');
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-ligatures: none;
+  line-height: 1.25rem;
+  tab-size: 2;
+}
+
+.harbor-code :is(.hljs-comment, .hljs-quote) {
+  color: rgb(var(--harbor-code-comment));
+}
+
+.harbor-code :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: rgb(var(--harbor-code-string));
+}
+
+.harbor-code :is(.hljs-number, .hljs-literal, .hljs-link) {
+  color: rgb(var(--harbor-code-number));
+}
+
+.harbor-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta, .hljs-deletion) {
+  color: rgb(var(--harbor-code-keyword));
+}
+
+.harbor-code :is(.hljs-title, .hljs-section) {
+  color: rgb(var(--harbor-code-function));
+}
+
+.harbor-code :is(.hljs-type, .hljs-built_in, .hljs-title.class_) {
+  color: rgb(var(--harbor-code-type));
+}
+
+.harbor-code :is(.hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-template-variable, .hljs-variable.constant_) {
+  color: rgb(var(--harbor-code-constant));
+}
+
+.harbor-code .hljs-params {
+  color: rgb(var(--harbor-code-parameter));
+}
+
+.harbor-code :is(.hljs-tag, .hljs-name) {
+  color: rgb(var(--harbor-code-tag));
+}
+
+.harbor-code :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-class, .hljs-selector-id) {
+  color: rgb(var(--harbor-code-attribute));
+}
+
+.harbor-code :is(.hljs-punctuation, .hljs-operator) {
+  color: rgb(var(--harbor-code-punctuation));
+}
+
+.harbor-message-editor p.is-editor-empty:first-child::before {
+  float: left;
+  height: 0;
+  color: rgb(var(--harbor-muted));
+  content: attr(data-placeholder);
+  pointer-events: none;
 }

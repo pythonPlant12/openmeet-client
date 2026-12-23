@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, FileText, Image, Mic, Plus, Reply, X } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, FileText, Image, Mic, Pencil, Plus, Reply, X } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -7,6 +7,8 @@ import ChatMessage from '@/components/dashboard-page/chat/ChatMessage.vue';
 import EmojiPickerButton from '@/components/dashboard-page/chat/EmojiPickerButton.vue';
 import FilePreview from '@/components/dashboard-page/chat/FilePreview.vue';
 import VoiceRecorder from '@/components/dashboard-page/chat/VoiceRecorder.vue';
+import FormatMenu from '@/components/dashboard-page/chat/editor/FormatMenu.vue';
+import MessageEditor from '@/components/dashboard-page/chat/editor/MessageEditor.vue';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,6 +19,7 @@ import {
 import { LoadingRipple } from '@/components/ui/loading';
 import { RoundButton } from '@/components/ui/round-button';
 import { toast } from '@/components/ui/toast';
+import { messageText, plainContent, plainDocument, serializeMessage } from '@/lib/message-format';
 import { playHaptic } from '@/services/haptics';
 import { hasNativeMediaPicker, pickNativeMedia } from '@/services/media-picker';
 import type {
@@ -26,13 +29,7 @@ import type {
   GroupMember,
 } from '@/services/social-api';
 
-import {
-  CHAT_COMMANDS,
-  activeMention,
-  matchingMembers,
-  mentionReplacement,
-  replyAttachmentLabel,
-} from './chat-composer';
+import { CHAT_COMMANDS, activeMention, matchingMembers, replyAttachmentLabel } from './chat-composer';
 import type { MessageStatus } from './message-status';
 import { createScrollHaptics } from './scroll-haptics';
 import {
@@ -89,6 +86,10 @@ const props = withDefaults(
     readOnlyNote?: string;
     /** The status of each message, set only on the reader's own messages. */
     messageStatus?: (message: ConversationMessage) => MessageStatus | null;
+    /** Messages edited after the reader had read them, until they are on screen again. */
+    unreadEditSequences?: number[];
+    /** Saves new text for the reader's own message, and answers whether it was saved. Without it nothing is editable. */
+    editMessage?: (message: ConversationMessage, source: string) => Promise<boolean>;
   }>(),
   {
     loading: false,
@@ -117,6 +118,8 @@ const props = withDefaults(
     readOnly: false,
     readOnlyNote: 'This chat is read-only.',
     messageStatus: () => null,
+    unreadEditSequences: () => [],
+    editMessage: undefined,
   },
 );
 const emit = defineEmits<{
@@ -129,6 +132,8 @@ const emit = defineEmits<{
   (event: 'load-gif-previews', gifs: GifSearchResult[]): void;
   (event: 'select-gif', gif: GifSearchResult): void;
   (event: 'retry', message: ConversationMessage): void;
+  /** An edited message the reader had not seen is on screen. */
+  (event: 'edit-seen', sequence: number): void;
 }>();
 const content = defineModel<string>('content', { required: true });
 const replyTo = defineModel<ConversationMessage | null>('replyTo', { default: null });
@@ -142,20 +147,21 @@ let highlightTimer: number | undefined;
 const MESSAGE_GROUP_WINDOW_MS = 5 * 60 * 1000;
 const pane = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
-const composer = ref<HTMLTextAreaElement | null>(null);
+const composer = ref<InstanceType<typeof MessageEditor> | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 const mediaInput = ref<HTMLInputElement | null>(null);
 const previewUrls = new Map<File, string>();
 let pendingBottomScroll: ScrollBehavior | null = null;
-const composerCaret = ref(0);
+// The composer's line with the caret, where a mention can be typed.
+const composerLine = ref({ text: '', caret: 0 });
 // Typing on a phone brings up the keyboard over the home indicator area (see the composer's padding).
 const isComposerFocused = ref(false);
 // Only a field that opens the keyboard counts. iOS also focuses a tapped button, such as the voice message's
 // send button; dropping the padding for it moved the bar under the finger, so that tap missed the button.
 function opensKeyboard(target: EventTarget | null) {
   return (
-    (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && target.type === 'text')) &&
-    !target.readOnly
+    (target instanceof HTMLElement && !!target.closest('[data-message-editor]')) ||
+    (target instanceof HTMLInputElement && target.type === 'text' && !target.readOnly)
   );
 }
 const commandSelection = ref(0);
@@ -170,10 +176,11 @@ const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MAX_ATTACHMENT_TOTAL_BYTES = 25 * 1024 * 1024;
 
+const contentText = computed(() => messageText(content.value));
 const slashCommandQuery = computed(() => {
   if (!props.commandsEnabled) return null;
-  if (!content.value.startsWith('/')) return null;
-  const command = content.value.slice(1);
+  if (!contentText.value.startsWith('/')) return null;
+  const command = contentText.value.slice(1);
   return /\s/.test(command) ? null : command;
 });
 const matchingCommands = computed(() => {
@@ -182,10 +189,10 @@ const matchingCommands = computed(() => {
 });
 const giphySearchQuery = computed(() => {
   if (!props.commandsEnabled) return null;
-  const match = content.value.match(/^\/giphy(?:\s(.*))?$/i);
+  const match = contentText.value.match(/^\/giphy(?:\s(.*))?$/i);
   return match ? (match[1] ?? '').trim() : null;
 });
-const activeMentionToken = computed(() => activeMention(content.value, composerCaret.value));
+const activeMentionToken = computed(() => activeMention(composerLine.value.text, composerLine.value.caret));
 const matchingMentions = computed(() => {
   const mention = activeMentionToken.value;
   return mention ? matchingMembers(props.groupMembers, mention.query) : [];
@@ -212,35 +219,35 @@ const activeOptionId = computed(() => {
   return undefined;
 });
 
+// The field owns the suggestions menu above it, for screen readers.
+const composerAttributes = computed(() => ({
+  'aria-busy': String(props.sending),
+  'aria-autocomplete': 'list',
+  'aria-expanded': String(!!activePickerId.value),
+  ...(activePickerId.value ? { 'aria-controls': activePickerId.value } : {}),
+  ...(activeOptionId.value ? { 'aria-activedescendant': activeOptionId.value } : {}),
+}));
+
 function highlightParts(value: string, query: string) {
   const index = value.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
   if (index < 0 || !query) return [value, '', ''];
   return [value.slice(0, index), value.slice(index, index + query.length), value.slice(index + query.length)];
 }
 
-function updateComposerCaret() {
-  composerCaret.value = composer.value?.selectionStart ?? content.value.length;
-}
-
-function setComposerValue(value: string, caret: number) {
-  content.value = value;
-  void nextTick(() => {
-    composer.value?.focus();
-    composer.value?.setSelectionRange(caret, caret);
-    composerCaret.value = caret;
-  });
+function setComposerText(text: string) {
+  content.value = serializeMessage(plainDocument(text));
+  focusComposer();
 }
 
 function selectCommand(name: string) {
-  const value = `/${name} `;
-  setComposerValue(value, value.length);
+  setComposerText(`/${name} `);
 }
 
 function selectMention(member: GroupMember) {
   const mention = activeMentionToken.value;
   if (!mention) return;
-  const replacement = mentionReplacement(content.value, mention.start, mention.end, member.nickname);
-  setComposerValue(replacement.value, replacement.caret);
+  const isLineEnd = mention.end >= composerLine.value.text.length;
+  composer.value?.replaceInLine(mention.start, mention.end, `@${member.nickname}${isLineEnd ? ' ' : ''}`);
 }
 
 function selectGif(gif: GifSearchResult) {
@@ -257,7 +264,7 @@ const voiceMessagesAvailable = computed(
 const showVoiceRecorder = computed(
   () =>
     voiceRecorderActive.value ||
-    (voiceMessagesAvailable.value && !sendFlightActive.value && !content.value.trim() && !attachments.value.length),
+    (voiceMessagesAvailable.value && !sendFlightActive.value && !contentText.value.trim() && !attachments.value.length),
 );
 
 // A voice message goes out as the message's only attachment, keeping any reply that was selected.
@@ -269,7 +276,7 @@ function sendVoiceMessage(file: File) {
 const canSend = computed(
   () =>
     !giphyCommandActive.value &&
-    (!!content.value.trim() || (props.attachmentsEnabled && attachments.value.length > 0)) &&
+    (!!contentText.value.trim() || (props.attachmentsEnabled && attachments.value.length > 0)) &&
     !props.loading &&
     !props.sending,
 );
@@ -283,6 +290,7 @@ let sendFlightTimer: number | undefined;
 
 function sendFromComposer() {
   if (canSend.value) {
+    composer.value?.closeTouchMenu();
     sendAnimationKey.value += 1;
     if (!props.prefersReducedMotion) {
       sendFlightActive.value = true;
@@ -318,7 +326,7 @@ function handleComposerKeydown(event: KeyboardEvent) {
     }
     if (event.key === 'Escape') {
       event.preventDefault();
-      setComposerValue('', 0);
+      setComposerText('');
       return;
     }
   }
@@ -367,7 +375,11 @@ function handleComposerKeydown(event: KeyboardEvent) {
     }
   }
 
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (event.key === 'ArrowUp' && !content.value && !attachments.value.length && startEditingLast()) {
+    event.preventDefault();
+    return;
+  }
+  if (event.key === 'Enter' && !composer.value?.addsLine(event)) {
     event.preventDefault();
     sendFromComposer();
   } else if (event.key === 'Escape') {
@@ -428,6 +440,10 @@ function addFiles(selected: File[], rejectedForSizeAlready = false) {
     toast({ title: `You can send up to ${MAX_ATTACHMENTS} attachments at once.`, variant: 'destructive' });
   }
   if (available > 0) attachments.value = [...attachments.value, ...allowed.slice(0, available)];
+}
+
+function attachPastedFiles(files: File[]) {
+  if (props.attachmentsEnabled) addFiles(files);
 }
 
 // Files dragged from the desktop attach on drop. Without this, the browser handles the drop itself: it opens an
@@ -516,6 +532,12 @@ function restoreScroll(state: { height: number; top: number } | null) {
 function focusComposer() {
   void nextTick(() => composer.value?.focus());
 }
+
+// Several picks in a row work on touch screens too: focusing there would bring up the keyboard over the picker.
+function insertEmoji(emoji: string) {
+  composer.value?.insertText(emoji);
+  if (window.matchMedia?.('(hover: hover)').matches) composer.value?.focus();
+}
 // More hidden newer messages than this shows the jump-to-latest button.
 const JUMP_TO_LATEST_THRESHOLD = 10;
 const NEAR_BOTTOM_DISTANCE = 80;
@@ -558,7 +580,27 @@ function updateScrollState() {
   wasNearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_DISTANCE;
   showJumpToLatest.value = !wasNearBottom && countMessagesBelowView() > JUMP_TO_LATEST_THRESHOLD;
   const unreadStart = props.unreadStartSequence;
+  markVisibleEditsSeen();
   showJumpToUnread.value = wasNearBottom && unreadStart !== null && isMessageOutOfView(unreadStart);
+}
+
+// The oldest edited message that is out of view, or not loaded, gets a button that goes to it.
+const nextUnreadEdit = ref<number | null>(null);
+
+function markVisibleEditsSeen() {
+  const isShown = document.visibilityState === 'visible';
+  const unseen = props.unreadEditSequences.filter((sequence) => {
+    if (!isShown || isMessageOutOfView(sequence)) return true;
+    flash(sequence);
+    emit('edit-seen', sequence);
+    return false;
+  });
+  nextUnreadEdit.value = unseen[0] ?? null;
+}
+
+function jumpToEdit() {
+  const sequence = nextUnreadEdit.value;
+  if (sequence !== null && !scrollToMessage(sequence, { haptics: true })) emit('load-unread', sequence);
 }
 
 function isNearBottom() {
@@ -603,6 +645,8 @@ watch(
   pane,
   (element, previous) => {
     if (previous) paneResizeObserver?.unobserve(previous);
+    // The messages can load before the opening animation mounts the history, so what is in view is checked then.
+    if (element && scrollFrame === undefined) scrollFrame = requestAnimationFrame(updateScrollState);
     if (!element || !('ResizeObserver' in window)) return;
     paneResizeObserver ??= new ResizeObserver(keepBottomAfterPaneResize);
     paneResizeObserver.observe(element);
@@ -661,6 +705,49 @@ function startReply(message: ConversationMessage) {
   focusComposer();
 }
 
+// One message at a time is edited, in its own bubble; the composer keeps what is being written.
+const editingSequence = ref<number | null>(null);
+const isSavingEdit = ref(false);
+
+// Someone else's message, a voice message, and one that is still being sent have no text of the reader's to change.
+function isEditable(message: ConversationMessage) {
+  if (!props.editMessage || props.readOnly || !props.isLocal(message)) return false;
+  if (['sending', 'failed'].includes(props.messageStatus(message) ?? '')) return false;
+  return !message.attachments?.some((attachment) => attachment.voice || isVoiceMessageFileName(attachment.fileName));
+}
+
+function startEditing(message: ConversationMessage) {
+  editingSequence.value = message.sequence;
+  isSavingEdit.value = false;
+  void nextTick(() => {
+    pane.value
+      ?.querySelector(`[data-message-sequence="${message.sequence}"]`)
+      ?.scrollIntoView({ block: 'nearest', behavior: props.prefersReducedMotion ? 'auto' : 'smooth' });
+  });
+}
+
+function startEditingLast() {
+  const last = [...props.messages].reverse().find(isEditable);
+  if (last) startEditing(last);
+  return !!last;
+}
+
+function cancelEditing() {
+  editingSequence.value = null;
+  // On touch screens this would bring the keyboard back up.
+  if (window.matchMedia?.('(hover: hover)').matches) focusComposer();
+}
+
+async function saveEdit(message: ConversationMessage, source: string) {
+  if (isSavingEdit.value || !props.editMessage) return;
+  isSavingEdit.value = true;
+  const saved = await props.editMessage(message, source);
+  // The reader may have started on another message meanwhile.
+  if (editingSequence.value !== message.sequence) return;
+  isSavingEdit.value = false;
+  if (saved) cancelEditing();
+}
+
 function react(message: ConversationMessage, emoji: string) {
   reactionPickerSequence.value = null;
   emit('react', message, emoji);
@@ -668,7 +755,7 @@ function react(message: ConversationMessage, emoji: string) {
 
 async function copyMessage(message: ConversationMessage) {
   try {
-    await navigator.clipboard.writeText(message.content);
+    await navigator.clipboard.writeText(plainContent(message));
     toast({ title: 'Message copied', variant: 'success' });
   } catch (error) {
     console.error('[ChatThread] Failed to copy message:', error);
@@ -705,6 +792,7 @@ watch(
     scrollHaptics.cancel();
     reactionPickerSequence.value = null;
     highlightedSequence.value = null;
+    editingSequence.value = null;
     commandSelection.value = 0;
     mentionSelection.value = 0;
   },
@@ -752,12 +840,8 @@ watch(
   { immediate: true },
 );
 
-// After the render, so the first unread message is in the DOM to measure.
-watch(
-  () => props.unreadStartSequence,
-  () => updateScrollState(),
-  { flush: 'post' },
-);
+// After the render, so the messages are in the DOM to measure.
+watch([() => props.unreadStartSequence, () => props.unreadEditSequences], () => updateScrollState(), { flush: 'post' });
 
 watch(attachments, (nextAttachments) => {
   for (const [file, url] of previewUrls) {
@@ -769,6 +853,7 @@ watch(attachments, (nextAttachments) => {
 });
 
 window.visualViewport?.addEventListener('resize', keepBottomAfterPaneResize);
+document.addEventListener('visibilitychange', updateScrollState);
 
 function isGroupedWithPrevious(index: number) {
   const message = props.messages[index];
@@ -788,6 +873,7 @@ onBeforeUnmount(() => {
   previewUrls.forEach((url) => URL.revokeObjectURL(url));
   window.visualViewport?.removeEventListener('resize', keepBottomAfterPaneResize);
   document.removeEventListener('pointerdown', closeReactionPickerOnOutsidePress, true);
+  document.removeEventListener('visibilitychange', updateScrollState);
 });
 
 defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focusComposer, scrollToMessage });
@@ -862,6 +948,12 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               @reply="startReply(message)"
               @react="(emoji) => react(message, emoji)"
               @open-reactions="reactionPickerSequence = message.sequence"
+              :editable="isEditable(message)"
+              :editing="editingSequence === message.sequence"
+              :saving-edit="isSavingEdit"
+              @edit="startEditing(message)"
+              @save-edit="(source) => saveEdit(message, source)"
+              @cancel-edit="cancelEditing"
               @copy="copyMessage(message)"
               @jump-to="jumpToMessage"
               @preview="openPreview"
@@ -870,6 +962,21 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
           </template>
         </ol>
       </div>
+      <AnimatePresence>
+        <motion.button
+          v-if="nextUnreadEdit !== null"
+          type="button"
+          data-jump-to-edit
+          :initial="prefersReducedMotion ? false : { opacity: 0, y: 12 }"
+          :animate="{ opacity: 1, y: 0 }"
+          :exit="prefersReducedMotion ? undefined : { opacity: 0, y: 12 }"
+          :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30 }"
+          class="absolute bottom-4 left-1/2 z-30 -ml-20 flex h-10 w-40 items-center justify-center gap-2 rounded-full bg-harbor-surface text-sm font-semibold text-harbor-accent shadow-harbor-raised [@media(hover:hover)]:hover:bg-harbor-hover"
+          @click="jumpToEdit"
+        >
+          <Pencil class="size-4" />Edited message
+        </motion.button>
+      </AnimatePresence>
       <AnimatePresence>
         <motion.button
           v-if="showJumpToUnread || showJumpToLatest"
@@ -947,9 +1054,9 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
                 <template v-if="replyToAttachmentLabel">
                   <strong v-if="replyTo.content" class="block font-semibold">{{ replyToAttachmentLabel }}</strong>
                   <span v-else>{{ replyToAttachmentLabel }}</span>
-                  <span v-if="replyTo.content" class="block">{{ replyTo.content }}</span>
+                  <span v-if="replyTo.content" class="block">{{ plainContent(replyTo) }}</span>
                 </template>
-                <template v-else>{{ replyTo.content }}</template>
+                <template v-else>{{ plainContent(replyTo) }}</template>
               </p>
             </div>
             <button
@@ -1119,6 +1226,8 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
           </button>
         </div>
       </div>
+      <!-- Above the field with room to spare: the phone's own Cut, Copy, and Paste bubble shows in between. -->
+      <FormatMenu v-if="composer?.touchMenuOpen" :editor="composer.editor" class="mb-12 ml-auto" />
       <form class="relative flex items-end gap-2" @submit.prevent="submitComposer">
         <input ref="fileInput" type="file" multiple class="sr-only" @change="addAttachments" />
         <input
@@ -1156,31 +1265,19 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
           class="flex min-h-11 min-w-0 flex-1 items-end rounded-[1.375rem] border border-harbor-line bg-harbor-surface shadow-[0_1px_1px_rgb(var(--harbor-ink)/0.04)]"
           :class="{ 'pointer-events-none opacity-0': voiceRecorderActive }"
         >
-          <textarea
+          <MessageEditor
             ref="composer"
             v-model="content"
-            rows="1"
-            maxlength="2000"
+            label="Message"
             :placeholder="placeholder"
-            :readonly="sending || voiceRecorderActive"
-            :aria-busy="sending"
-            :aria-expanded="!!activePickerId"
-            :aria-controls="activePickerId"
-            :aria-activedescendant="activeOptionId"
-            aria-autocomplete="list"
-            aria-label="Message"
-            class="max-h-32 min-h-[2.625rem] min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 pr-1 text-[0.9375rem] leading-[1.375rem] text-harbor-ink [field-sizing:content] placeholder:text-harbor-muted focus-visible:outline-none"
-            @input="updateComposerCaret"
-            @click="updateComposerCaret"
-            @keyup="updateComposerCaret"
+            :locked="sending || voiceRecorderActive"
+            :attributes="composerAttributes"
+            class="max-h-48 min-h-[2.625rem] min-w-0 flex-1 overflow-y-auto py-2.5 pl-4 pr-1 text-[0.9375rem] leading-[1.375rem] text-harbor-ink"
+            @caret="(text, caret) => (composerLine = { text, caret })"
+            @files="attachPastedFiles"
             @keydown="handleComposerKeydown"
           />
-          <EmojiPickerButton
-            v-model="content"
-            :composer="composer"
-            :prefers-reduced-motion="prefersReducedMotion"
-            :disabled="sending"
-          />
+          <EmojiPickerButton @pick="insertEmoji" :prefers-reduced-motion="prefersReducedMotion" :disabled="sending" />
         </div>
         <!-- Sending keeps the composer focused, so the mobile keyboard stays open: the read-only state above
              replaces `disabled`, which would blur it, and the button below never takes focus. -->

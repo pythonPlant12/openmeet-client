@@ -368,6 +368,7 @@
     "callBody": "Incoming call",
     "groupCallBody": "{name} is calling",
     "attachmentBody": "Sent an attachment",
+    "editedBody": "Edited: {text}",
     "reply": "Reply",
     "replyPlaceholder": "Message",
     "send": "Send",

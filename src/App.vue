@@ -371,7 +371,7 @@ async function replyFromNotification(conversationId: string, text: string) {
   const token = authActor.snapshot.value.context.accessToken;
   if (!token) return;
   try {
-    await socialApi.createConversationMessage(token, conversationId, text);
+    await socialApi.createConversationMessage(token, conversationId, { content: text, formatted: false });
   } catch (error) {
     console.error('[App] Failed to send reply from notification:', error);
     toast({ title: i18n.global.t('notifications.replyFailed'), variant: 'destructive' });

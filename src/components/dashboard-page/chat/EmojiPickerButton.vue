@@ -9,13 +9,12 @@ import { Button } from '@/components/ui/button';
 import { LoadingRipple } from '@/components/ui/loading';
 import { useOverlayFocusReturn } from '@/lib/overlay-focus';
 
-const props = defineProps<{
+defineProps<{
   prefersReducedMotion: boolean;
-  composer: HTMLTextAreaElement | null;
   disabled?: boolean;
 }>();
 
-const content = defineModel<string>({ required: true });
+const emit = defineEmits<{ (event: 'pick', emoji: string): void }>();
 const mount = ref<HTMLElement | null>(null);
 const isOpen = ref(false);
 const isLoading = ref(false);
@@ -26,19 +25,8 @@ let loadPromise: Promise<void> | null = null;
 
 function insertEmoji(event: CustomEvent<{ unicode?: string }>) {
   const emoji = event.detail.unicode;
-  if (!emoji) return;
-
-  const composer = props.composer;
-  const start = composer?.selectionStart ?? content.value.length;
-  const end = composer?.selectionEnd ?? content.value.length;
-  content.value = `${content.value.slice(0, start)}${emoji}${content.value.slice(end)}`;
-
-  // The picker stays open for several picks; touch devices skip focusing so the keyboard does not cover it.
-  void nextTick(() => {
-    const cursor = start + emoji.length;
-    if (window.matchMedia?.('(hover: hover)').matches) composer?.focus();
-    composer?.setSelectionRange(cursor, cursor);
-  });
+  // The picker stays open for several picks.
+  if (emoji) emit('pick', emoji);
 }
 
 async function ensurePicker() {
@@ -110,12 +98,11 @@ const focusReturn = useOverlayFocusReturn();
     <PopoverPortal>
       <!-- Picking an emoji focuses the composer on pointer devices; that must not close the picker. -->
       <PopoverContent
-        id="emoji-picker"
         side="top"
         align="end"
         :side-offset="8"
         :collision-padding="12"
-        class="z-[2000] flex max-h-[var(--reka-popover-content-available-height)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-1 shadow-[0_18px_48px_rgba(16,47,53,0.18)] focus:outline-none"
+        class="z-[2000] flex max-h-[var(--reka-popover-content-available-height)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl bg-harbor-surface p-1 shadow-harbor-raised focus:outline-none"
         :class="
           prefersReducedMotion
             ? ''
@@ -141,6 +128,7 @@ const focusReturn = useOverlayFocusReturn();
         </div>
         <div
           ref="mount"
+          data-emoji-picker-mount
           class="max-h-[min(26rem,55dvh)] min-h-0 flex-1 overflow-y-auto [&>emoji-picker]:w-full"
           :class="{ hidden: isLoading || error }"
         />
@@ -148,3 +136,23 @@ const focusReturn = useOverlayFocusReturn();
     </PopoverPortal>
   </PopoverRoot>
 </template>
+
+<!-- Not scoped: the picker element is created in script. It reads its colours from these properties, so they follow the
+     app's appearance rather than the device's. -->
+<style>
+[data-emoji-picker-mount] emoji-picker {
+  --border-size: 0;
+  --background: rgb(var(--harbor-surface));
+  --border-color: rgb(var(--harbor-line));
+  --indicator-color: rgb(var(--harbor-accent));
+  --input-border-color: rgb(var(--harbor-line));
+  --input-border-radius: 999px;
+  --input-padding: 0.25rem 0.75rem;
+  --input-font-color: rgb(var(--harbor-ink));
+  --input-placeholder-color: rgb(var(--harbor-muted));
+  --outline-color: rgb(var(--harbor-subtle));
+  --category-font-color: rgb(var(--harbor-ink));
+  --button-hover-background: rgb(var(--harbor-hover));
+  --button-active-background: rgb(var(--harbor-line));
+}
+</style>

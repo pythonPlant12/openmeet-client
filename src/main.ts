@@ -1,3 +1,4 @@
+import '@fontsource/jetbrains-mono/500.css';
 import { createApp } from 'vue';
 
 import { reveal } from '@/directives/reveal';

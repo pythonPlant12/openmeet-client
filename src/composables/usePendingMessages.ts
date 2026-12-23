@@ -2,12 +2,14 @@ import { type Ref, ref } from 'vue';
 
 import type { PendingMessageStatus } from '@/components/dashboard-page/chat/message-status';
 import { recordedVoiceMessageDetails, shareDecodedVoiceMessage } from '@/components/dashboard-page/chat/voice-message';
+import { plainContent } from '@/lib/message-format';
 import type { ConversationMessage } from '@/services/social-api';
 
 /** What the reader sent, kept so a failed send can be tried again. */
 export interface MessageDraft {
   conversationId: string;
   content: string;
+  formatted: boolean;
   files: File[];
   replyTo: ConversationMessage | null;
 }
@@ -80,6 +82,7 @@ export function usePendingMessages(options: {
       senderName: sender.name,
       senderNickname: sender.nickname ?? undefined,
       content: draft.content,
+      formatted: draft.formatted,
       createdAt: new Date().toISOString(),
       replyTo: replyTo
         ? {
@@ -88,7 +91,7 @@ export function usePendingMessages(options: {
             senderIsGuest: replyTo.senderIsGuest,
             senderName: replyTo.senderName,
             senderNickname: replyTo.senderNickname ?? '',
-            content: replyTo.content,
+            content: plainContent(replyTo),
             attachmentFileName: replyTo.attachments?.[0]?.fileName ?? null,
             attachmentCount: replyTo.attachments?.length || null,
           }

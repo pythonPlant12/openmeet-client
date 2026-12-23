@@ -7,6 +7,7 @@ import FilePreview from '@/components/dashboard-page/chat/FilePreview.vue';
 import VoiceMessagePlayer from '@/components/dashboard-page/chat/VoiceMessagePlayer.vue';
 import { LoadingRipple } from '@/components/ui/loading';
 import { useAttachmentCache } from '@/composables/useAttachmentCache';
+import { linkSearchText, parseMessage } from '@/lib/message-format';
 import { splitMessageLinks } from '@/lib/message-links';
 import {
   type ConversationMessageAttachment,
@@ -72,10 +73,11 @@ const items = computed(() => active.value?.items ?? []);
 const visualAttachments = computed(() => items.value.flatMap((item) => (item.attachment ? [item.attachment] : [])));
 const linkRows = computed(() =>
   items.value.flatMap((item) =>
-    splitMessageLinks(item.content ?? '').flatMap((segment, index) =>
-      segment.kind === 'link'
-        ? [{ key: `${item.sequence}-${index}`, href: segment.href, text: segment.text, item }]
-        : [],
+    splitMessageLinks(item.formatted ? linkSearchText(parseMessage(item.content ?? '')) : (item.content ?? '')).flatMap(
+      (segment, index) =>
+        segment.kind === 'link'
+          ? [{ key: `${item.sequence}-${index}`, href: segment.href, text: segment.text, item }]
+          : [],
     ),
   ),
 );
@@ -256,7 +258,10 @@ useResizeObserver(tablist, moveThumb);
     </p>
     <template v-else>
       <!-- The tabs stay in reach while a long grid or list scrolls in the dialog. -->
-      <div class="sticky top-0 z-10 -mx-1 overflow-x-auto bg-harbor-surface px-1 py-1 [scrollbar-width:none]" data-no-swipe>
+      <div
+        class="sticky top-0 z-10 -mx-1 overflow-x-auto bg-harbor-surface px-1 py-1 [scrollbar-width:none]"
+        data-no-swipe
+      >
         <div
           ref="tablist"
           role="tablist"

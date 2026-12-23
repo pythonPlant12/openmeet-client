@@ -56,8 +56,8 @@ test.describe('call chat', () => {
       });
 
       // A message sent during the call appears in the conversation in Bob's workspace.
-      await panel.locator('textarea').fill('Sent during the call');
-      await panel.locator('textarea').press('Enter');
+      await panel.locator('[data-message-editor]').fill('Sent during the call');
+      await panel.locator('[data-message-editor]').press('Enter');
       await expect(panel.locator('[data-message-bubble]', { hasText: 'Sent during the call' })).toBeVisible();
       await openConversation(bobPage, 'Alice Chat');
       await expect(bobPage.locator('[data-message-bubble]', { hasText: 'Sent during the call' })).toBeVisible({
@@ -65,8 +65,8 @@ test.describe('call chat', () => {
       });
 
       // And the other way round: Bob's reply from the workspace appears in the room's chat.
-      await bobPage.locator('[data-chat-pane] textarea').fill('Reply from the workspace');
-      await bobPage.locator('[data-chat-pane] textarea').press('Enter');
+      await bobPage.locator('[data-chat-pane] [data-message-editor]').fill('Reply from the workspace');
+      await bobPage.locator('[data-chat-pane] [data-message-editor]').press('Enter');
       await expect(panel.locator('[data-message-bubble]', { hasText: 'Reply from the workspace' })).toBeVisible({
         timeout: 15_000,
       });

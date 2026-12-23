@@ -32,7 +32,7 @@ const chat = useConversationChat({
   visible: open,
   scroller: thread,
 });
-const { messages, content, isLoading, isLoadingOlder, unreadStartSequence, attachmentUrls } = chat;
+const { messages, unreadEdits, content, isLoading, isLoadingOlder, unreadStartSequence, attachmentUrls } = chat;
 
 async function openChat(roomId: string) {
   const current = ++request;
@@ -117,6 +117,8 @@ watch(
         :has-attachment-error="chat.hasAttachmentError"
         :load-attachment="chat.loadAttachment"
         :unread-start-sequence="unreadStartSequence"
+        :unread-edit-sequences="unreadEdits"
+        @edit-seen="chat.markEditSeen"
         empty-text="No messages in this meeting chat."
         @scroll-top="chat.loadOlder"
         @load-unread="chat.loadUnread"

@@ -115,7 +115,6 @@ vi.mock('@respeak/lucide-motion-vue', async () => {
 
   return {
     ArrowRightAnimated: iconStub('arrow-right'),
-    CirclePlusAnimated: iconStub('circle-plus'),
     CodeAnimated: iconStub('code'),
     HeartHandshakeAnimated: iconStub('heart-handshake'),
     LightbulbAnimated: iconStub('lightbulb'),
