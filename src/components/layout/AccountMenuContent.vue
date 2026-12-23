@@ -4,18 +4,17 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
+import AppearanceIcon from '@/components/layout/AppearanceIcon.vue';
 import {
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { LoadingRipple } from '@/components/ui/loading';
-import { APP_APPEARANCES, type AppAppearance, useAppearance } from '@/composables/useAppearance';
+import { APP_APPEARANCES, useAppearance } from '@/composables/useAppearance';
 import { useAuth } from '@/composables/useAuth';
 import { USER_STATUS_OPTIONS, userStatusOption } from '@/config/user-status.config';
 import type { UserStatus } from '@/services/social-api';
@@ -113,19 +112,18 @@ const isAuthBusy = computed(
         <span class="flex-1">{{ t('appearance.title') }}</span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent class="marketing-font min-w-44">
-        <DropdownMenuRadioGroup
-          :model-value="appAppearance"
-          @update:model-value="(value) => setAppAppearance(value as AppAppearance)"
+        <DropdownMenuItem
+          v-for="appearance in APP_APPEARANCES"
+          :key="appearance"
+          role="menuitemradio"
+          :aria-checked="appearance === appAppearance"
+          :data-appearance-option="appearance"
+          @select="setAppAppearance(appearance)"
         >
-          <DropdownMenuRadioItem
-            v-for="appearance in APP_APPEARANCES"
-            :key="appearance"
-            :value="appearance"
-            :data-appearance-option="appearance"
-          >
-            {{ t(`appearance.${appearance}`) }}
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
+          <AppearanceIcon :appearance="appearance" class="size-4 text-harbor-icon" />
+          <span class="min-w-0 flex-1">{{ t(`appearance.${appearance}`) }}</span>
+          <Check v-if="appearance === appAppearance" class="size-4 text-harbor-icon" />
+        </DropdownMenuItem>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
     <slot name="actions">

@@ -294,7 +294,6 @@ function onLeave() {
       <div class="call-tray" data-controls-group="actions">
         <MeetingActionMenu
           :participants="participants"
-          :pinned-participant-id="layout.pinnedParticipantId.value"
           :view-mode="shownViewMode"
           :meeting-id="meetingId"
           :invite-mode="inviteMode"
@@ -302,7 +301,6 @@ function onLeave() {
           :is-presenting="isPresenting"
           @open-change="onMenuOpenChange"
           @set-view-mode="layout.setViewMode"
-          @toggle-pin="layout.togglePin"
           @invite="emit('open-call-screen')"
           @toggle-stats="emit('open-call-screen')"
           @start-screen-share="emit('start-screen-share')"

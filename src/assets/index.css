@@ -46,6 +46,8 @@
     --harbor-accent-soft: 217 238 234;
     /* A teal fill under white text darkens on hover in both appearances (accent-hover lightens in dark). */
     --harbor-accent-deep: 8 99 95;
+    --harbor-soft-primary-hover: color-mix(in srgb, rgb(var(--harbor-accent-soft)) 86%, rgb(var(--harbor-accent)));
+    --harbor-soft-danger-hover: color-mix(in srgb, rgb(var(--harbor-danger-soft)) 90%, rgb(var(--harbor-danger)));
     --harbor-danger: 196 81 61;
     --harbor-danger-strong: 169 67 50;
     --harbor-danger-soft: 255 240 234;
@@ -430,8 +432,8 @@
   min-height: 2.25rem;
   border-radius: 999px;
   padding: 0 1rem;
-  background: rgb(var(--harbor-accent));
-  color: #ffffff;
+  background: rgb(var(--harbor-accent-soft));
+  color: rgb(var(--harbor-accent-hover));
   font-weight: 600;
 }
 
@@ -457,7 +459,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .harbor-toaster [data-sonner-toast] [data-button]:hover {
-    background: rgb(var(--harbor-accent-deep));
+    background: var(--harbor-soft-primary-hover);
   }
 
   .harbor-toaster [data-sonner-toast] [data-cancel]:hover {
@@ -1590,6 +1592,46 @@
   .harbor-segment-chip:not([aria-pressed='true']):hover {
     color: rgb(var(--harbor-ink));
     background: rgb(var(--harbor-line));
+  }
+}
+
+/* Tinted surfaces with coloured text, shared by actions and notices: teal for the main action, red for destructive
+   actions and errors. */
+.harbor-soft-primary {
+  color: rgb(var(--harbor-accent-hover));
+  background: rgb(var(--harbor-accent-soft));
+}
+
+.harbor-soft-danger {
+  color: rgb(var(--harbor-danger-strong));
+  background: rgb(var(--harbor-danger-soft));
+}
+
+button.harbor-soft-primary,
+button.harbor-soft-danger {
+  font-weight: 600;
+  transition:
+    background-color 0.2s,
+    transform 0.15s;
+}
+
+button.harbor-soft-primary:active:not(:disabled) {
+  background: var(--harbor-soft-primary-hover);
+  transform: scale(0.98);
+}
+
+button.harbor-soft-danger:active:not(:disabled) {
+  background: var(--harbor-soft-danger-hover);
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.harbor-soft-primary:not(:disabled):hover {
+    background: var(--harbor-soft-primary-hover);
+  }
+
+  button.harbor-soft-danger:not(:disabled):hover {
+    background: var(--harbor-soft-danger-hover);
   }
 }
 

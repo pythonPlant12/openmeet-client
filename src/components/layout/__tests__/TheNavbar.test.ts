@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import TheNavbar from '@/components/layout/TheNavbar.vue';
+import { useAppearance } from '@/composables/useAppearance';
 
 const media = vi.hoisted(() => ({ desktop: true, hover: true, mobile: false, reduced: false }));
 const auth = vi.hoisted(() => ({ authenticated: false }));
@@ -244,6 +245,7 @@ describe('TheNavbar', () => {
       'deploy',
       'login',
       'github',
+      'appearance',
       'start',
     ]);
     expect(bar.get('[aria-current="page"]').attributes('data-tab')).toBe('home');
@@ -256,6 +258,24 @@ describe('TheNavbar', () => {
     await router.push('/technologies');
     await flushPromises();
     expect(bar.get('[aria-current="page"]').attributes('data-tab')).toBe('why');
+    wrapper.unmount();
+  });
+
+  it.each([true, false])('steps through the appearances from the guest navbar (desktop: %s)', async (desktop) => {
+    media.desktop = desktop;
+    const { wrapper } = await mountNavbar();
+    const { setAppAppearance } = useAppearance();
+    setAppAppearance('system');
+    await flushPromises();
+    const toggle = wrapper.get('[data-appearance-toggle]');
+
+    const seen = [toggle.attributes('data-appearance')];
+    for (let step = 0; step < 3; step += 1) {
+      await toggle.trigger('click');
+      seen.push(toggle.attributes('data-appearance'));
+    }
+
+    expect(seen).toEqual(['system', 'light', 'dark', 'system']);
     wrapper.unmount();
   });
 
@@ -395,7 +415,7 @@ describe('TheNavbar', () => {
     media.desktop = false;
     media.hover = false;
     const { wrapper } = await mountNavbar();
-    const icon = wrapper.get('[data-motion-tag="span"]');
+    const icon = wrapper.get('button[aria-expanded] [data-motion-tag="span"]');
 
     await wrapper.get('button[aria-expanded="false"]').trigger('click');
     await vi.advanceTimersByTimeAsync(300);
@@ -417,7 +437,7 @@ describe('TheNavbar', () => {
     media.desktop = false;
     media.hover = false;
     const { wrapper } = await mountNavbar();
-    const icon = wrapper.get('[data-motion-tag="span"]');
+    const icon = wrapper.get('button[aria-expanded] [data-motion-tag="span"]');
     const shell = wrapper.get('.harbor-nav-layout').element;
     const capsule = wrapper.get('.harbor-nav-capsule').element;
     const getComputedStyle = vi.spyOn(window, 'getComputedStyle').mockImplementation(
@@ -769,6 +789,7 @@ describe('TheNavbar', () => {
       'friends',
       'calls',
       'account',
+      'appearance',
       'start',
     ]);
     expect(tabs.get('[data-tab="friends"]').attributes('href')).toBe('/dashboard?panel=friends');

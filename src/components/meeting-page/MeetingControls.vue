@@ -19,7 +19,6 @@ interface Props {
   meetingId: string;
   videoAvailable: boolean;
   participants: Participant[];
-  pinnedParticipantId: string | null;
   viewMode: 'grid' | 'speaker';
   /** Inviting needs a session; conversation calls invite through their conversation instead. */
   inviteMode?: 'enabled' | 'signedOut' | 'hidden';
@@ -49,7 +48,6 @@ interface Emits {
   (e: 'start-screen-share'): void;
   (e: 'stop-screen-share'): void;
   (e: 'set-view-mode', mode: 'grid' | 'speaker'): void;
-  (e: 'toggle-pin', participantId: string): void;
 }
 
 withDefaults(defineProps<Props>(), {
@@ -114,7 +112,6 @@ function onLeave() {
       <div class="group relative">
         <MeetingActionMenu
           :participants="participants"
-          :pinned-participant-id="pinnedParticipantId"
           :view-mode="viewMode"
           :meeting-id="meetingId"
           :invite-mode="inviteMode"
@@ -122,7 +119,6 @@ function onLeave() {
           :is-presenting="isPresenting"
           :show-connection-status="showConnectionStatus"
           @set-view-mode="emit('set-view-mode', $event)"
-          @toggle-pin="emit('toggle-pin', $event)"
           @invite="emit('invite')"
           @start-screen-share="emit('start-screen-share')"
           @stop-screen-share="emit('stop-screen-share')"

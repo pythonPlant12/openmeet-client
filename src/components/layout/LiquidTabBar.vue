@@ -262,9 +262,11 @@ onUnmounted(() => {
   color: rgb(var(--harbor-ink));
 }
 
-/* Primary actions read like the other items; only their place at the end of the bar sets them apart. */
+/* The primary action, such as Start meeting, is always tinted in the soft teal. */
 .liquid-tab[data-variant='primary'] {
   margin-left: 4px;
+  color: rgb(var(--harbor-accent-hover));
+  background: rgb(var(--harbor-accent-soft));
 }
 
 .liquid-tab:disabled {
@@ -275,6 +277,11 @@ onUnmounted(() => {
 @media (hover: hover) and (pointer: fine) {
   .liquid-tab:hover {
     color: rgb(var(--harbor-ink));
+  }
+
+  .liquid-tab[data-variant='primary']:not(:disabled):hover {
+    color: rgb(var(--harbor-accent-hover));
+    background: var(--harbor-soft-primary-hover);
   }
 
   .liquid-tab:hover .liquid-tab-avatar {
