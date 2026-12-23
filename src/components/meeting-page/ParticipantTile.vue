@@ -10,6 +10,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { LoadingRipple } from '@/components/ui/loading';
 import { useElementVisibility } from '@/composables/useOwnWindowObservers';
+import { useAutoReceiveLayer, useReceiveQuality } from '@/composables/useReceiveQuality';
 import { userStatusOption } from '@/config/user-status.config';
 import { localCameraMirrored } from '@/lib/camera-facing';
 import { TILE_LONG_PRESS_MS } from '@/lib/meeting-layout';
@@ -105,7 +106,14 @@ const tileRoot = ref<HTMLElement | null>(null);
 const isOnScreen = useElementVisibility(tileRoot, { initialValue: true });
 const rendersVideo = computed(() => !props.offscreen && isOnScreen.value);
 const mediaStream = computed(() => (rendersVideo.value ? props.participant.stream : null));
-const showsVideo = computed(() => props.participant.videoEnabled && rendersVideo.value);
+// Another person's video you turned off shows their avatar, not its last frame.
+const receiveQuality = useReceiveQuality();
+const receivesVideo = computed(
+  () => props.participant.isLocal || receiveQuality.layerOf(props.participant.id) !== 'off',
+);
+const showsVideo = computed(() => props.participant.videoEnabled && rendersVideo.value && receivesVideo.value);
+// On Auto (the default), the tile's rendered size picks the layer it receives.
+useAutoReceiveLayer(() => props.participant, tileRoot);
 const isMediaLoading = computed(
   () =>
     !props.participant.isLocal &&
@@ -122,6 +130,9 @@ function markVideoFrames() {
   if (!videoRef.value || videoRef.value.videoWidth <= 0) return;
   hasVideoFrames.value = true;
   reportAspect();
+  if (!props.participant.isLocal) {
+    receiveQuality.reportSize(props.participant.id, videoRef.value.videoWidth, videoRef.value.videoHeight);
+  }
 }
 
 const playAttachedVideo = async () => {

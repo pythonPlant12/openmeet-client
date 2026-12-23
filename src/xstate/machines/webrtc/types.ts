@@ -1,3 +1,4 @@
+import type { ReceiveQuality, VideoLayer } from '@/lib/receive-quality';
 import type { ConnectionQualityStats, DeviceConstraints } from '@/services/webrtc-sfu';
 
 export type ConnectionQuality = 'good' | 'poor';
@@ -45,6 +46,19 @@ export interface SFUContext {
   streamOwnerMap: Map<string, string>;
 
   /**
+   * What you chose to receive of each other participant's video (their camera, or a screen share), by participant
+   * ID. A participant without an entry gets the default (Auto). It lasts until you leave the call and is sent again
+   * after a rejoin, since the SFU forgets it with the old connection.
+   */
+  receiveQualities: Map<string, ReceiveQuality>;
+
+  /**
+   * The layer Auto picked for each other participant from their tiles' size and your connection, kept while a fixed
+   * choice is in use too, so going back to Auto receives it at once. Without an entry Auto receives the top layer.
+   */
+  autoReceiveLayers: Map<string, VideoLayer>;
+
+  /**
    * A guest's pass to the room's meeting chat, from the join. It ends when this connection leaves the room, so a
    * rejoin brings a new one. `null` for signed-in people, calls, and outside a room.
    */
@@ -71,6 +85,9 @@ export type SFUUserEvents =
   | { type: 'TOGGLE_AUDIO'; participantId: string; enabled: boolean }
   | { type: 'TOGGLE_VIDEO'; participantId: string; enabled: boolean }
   | { type: 'MUTE_PARTICIPANT'; participantId: string }
+  | { type: 'SET_RECEIVE_QUALITY'; participantId: string; quality: ReceiveQuality }
+  /** The participant's tiles picked a new layer for Auto. */
+  | { type: 'AUTO_RECEIVE_LAYER'; participantId: string; layer: VideoLayer }
   | { type: 'RETRY' };
 
 // Signaling events (from server via WebSocket)

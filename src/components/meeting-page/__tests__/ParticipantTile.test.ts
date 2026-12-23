@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 
 import ParticipantTile from '@/components/meeting-page/ParticipantTile.vue';
@@ -335,5 +336,264 @@ describe('ParticipantTile video', () => {
   it("never mirrors another person's camera", () => {
     const remote = mountTile(null, 'grid', { participant: { ...participant, stream } as typeof participant });
     expect(remote.get('[data-testid="participant-video"]').classes()).not.toContain('-scale-x-100');
+  });
+});
+
+describe('ParticipantTile receive quality', () => {
+  const mounted: { unmount: () => void }[] = [];
+  afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  });
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    HTMLElement.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    HTMLElement.prototype.releasePointerCapture = vi.fn();
+  });
+
+  const stream = { getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream;
+  const i18n = createI18n({
+    legacy: false,
+    locale: 'en',
+    messages: {
+      en: {
+        meeting: {
+          receiveQuality: {
+            title: 'Video quality',
+            auto: 'Auto',
+            high: 'High',
+            medium: 'Medium',
+            low: 'Low',
+            off: 'Video off',
+          },
+        },
+      },
+    },
+    missingWarn: false,
+  });
+
+  /** The call, as App.vue provides it: the machine keeps each choice and Auto's layer. */
+  function fakeCall() {
+    const snapshot = ref({
+      context: {
+        receiveQualities: new Map<string, string>(),
+        autoReceiveLayers: new Map<string, string>(),
+        connectionQuality: 'good' as 'good' | 'poor',
+      },
+    });
+    type Event =
+      | { type: 'SET_RECEIVE_QUALITY'; participantId: string; quality: string }
+      | { type: 'AUTO_RECEIVE_LAYER'; participantId: string; layer: string };
+    const send = vi.fn((event: Event) => {
+      const context = { ...snapshot.value.context };
+      if (event.type === 'SET_RECEIVE_QUALITY') {
+        context.receiveQualities = new Map(context.receiveQualities).set(event.participantId, event.quality);
+      } else {
+        context.autoReceiveLayers = new Map(context.autoReceiveLayers).set(event.participantId, event.layer);
+      }
+      snapshot.value = { context };
+    });
+    const setConnection = (quality: 'good' | 'poor') => {
+      snapshot.value = { context: { ...snapshot.value.context, connectionQuality: quality } };
+    };
+    return { snapshot, send, setConnection, actorRef: null };
+  }
+
+  function mountWithCall(tileParticipant: typeof participant & { screenShareOf?: string }, call = fakeCall()) {
+    const tile = mount(ParticipantTile, {
+      attachTo: document.body,
+      props: { participant: { ...tileParticipant, stream } as typeof participant },
+      global: { plugins: [i18n], provide: { webrtcActor: call } },
+    });
+    mounted.push(tile);
+    return { tile, call };
+  }
+
+  /** The tile's video reports the size it receives. */
+  async function receive(tile: ReturnType<typeof mountWithCall>['tile'], width: number, height: number) {
+    const video = tile.get<HTMLVideoElement>('[data-testid="participant-video"]');
+    Object.defineProperty(video.element, 'videoWidth', { configurable: true, value: width });
+    Object.defineProperty(video.element, 'videoHeight', { configurable: true, value: height });
+    await video.trigger('resize');
+  }
+
+  async function openTileMenu(tile: ReturnType<typeof mountWithCall>['tile']) {
+    await tile.get('[data-participant-surface]').trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await flushPromises();
+    return Array.from(document.body.querySelectorAll<HTMLElement>('[data-receive-quality]'));
+  }
+
+  const text = (items: HTMLElement[]) => items.map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
+
+  it("offers Auto (checked), High, Medium, Low, and Video off with real heights for another person's camera", async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-cam' });
+    await receive(tile, 1280, 720);
+
+    const items = await openTileMenu(tile);
+
+    expect(document.body.textContent).toContain('Video quality');
+    // Without a reported layer Auto receives the top layer, so showing its height is accurate.
+    expect(text(items)).toEqual(['Auto · 720p', 'High · 720p', 'Medium · 360p', 'Low · 180p', 'Video off']);
+    expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+  });
+
+  it('tells the call the chosen layer and checks it', async () => {
+    const { tile, call } = mountWithCall({ ...participant, id: 'p-low' });
+
+    (await openTileMenu(tile)).find((item) => item.dataset.receiveQuality === 'low')!.click();
+    await flushPromises();
+
+    expect(call.send).toHaveBeenCalledWith({ type: 'SET_RECEIVE_QUALITY', participantId: 'p-low', quality: 'low' });
+    const items = await openTileMenu(tile);
+    expect(items.find((item) => item.getAttribute('aria-checked') === 'true')?.dataset.receiveQuality).toBe('low');
+  });
+
+  it('keeps the full height for the labels while a lower layer plays', async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-keep' });
+    await receive(tile, 1920, 1080);
+    (await openTileMenu(tile)).find((item) => item.dataset.receiveQuality === 'low')!.click();
+    await flushPromises();
+    await receive(tile, 480, 270);
+
+    expect(text(await openTileMenu(tile))).toEqual([
+      'Auto · 1080p',
+      'High · 1080p',
+      'Medium · 540p',
+      'Low · 270p',
+      'Video off',
+    ]);
+  });
+
+  it('offers a screen share its two layers and Video off', async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-screen', screenShareOf: 'p-2' });
+    await receive(tile, 1920, 1080);
+
+    // Without a reported layer Auto receives the top layer, so showing its height is accurate.
+    expect(text(await openTileMenu(tile))).toEqual(['Auto · 1080p', 'High · 1080p', 'Medium · 540p', 'Video off']);
+  });
+
+  it('shows the avatar instead of a frozen picture while the video is off', async () => {
+    const call = fakeCall();
+    call.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'p-off', quality: 'off' });
+    const { tile } = mountWithCall({ ...participant, id: 'p-off' }, call);
+    await flushPromises();
+
+    expect(tile.get('[data-testid="participant-video"]').classes()).toContain('hidden');
+    expect(tile.find('[data-participant-avatar]').exists()).toBe(true);
+  });
+
+  describe('on Auto', () => {
+    // Every observer of each element, so a resize reaches all of a tile's observers.
+    let observed: { element: Element; callback: ResizeObserverCallback; observer: ResizeObserver }[] = [];
+    /** Resizes the most recently mounted tile. */
+    const resizeTile = (width: number, height: number) => {
+      const tiles = document.body.querySelectorAll('[data-testid="participant-tile"]');
+      const tile = tiles[tiles.length - 1];
+      const entry = { contentRect: { width, height }, borderBoxSize: [{ inlineSize: width, blockSize: height }] };
+      observed
+        .filter((item) => item.element === tile)
+        .forEach((item) => item.callback([entry] as never, item.observer));
+    };
+    beforeEach(() => {
+      observed = [];
+      vi.useFakeTimers();
+      vi.stubGlobal('devicePixelRatio', 2);
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private callback: ResizeObserverCallback) {}
+          observe(element: Element) {
+            observed.push({ element, callback: this.callback, observer: this as never });
+          }
+          unobserve() {}
+          disconnect() {
+            observed = observed.filter((item) => item.observer !== (this as never));
+          }
+        },
+      );
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** The tile is laid out at this size (CSS pixels) and settles. */
+    async function layOut(width: number, height: number) {
+      // A new tile starts observing its size after it renders.
+      await nextTick();
+      resizeTile(width, height);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+
+    const autoLayers = (call: ReturnType<typeof fakeCall>) =>
+      call.send.mock.calls.flatMap(([event]) => (event.type === 'AUTO_RECEIVE_LAYER' ? [event.layer] : []));
+
+    it("receives the layer the tile's size needs and picks again when the layout resizes it", async () => {
+      const { call } = mountWithCall({ ...participant, id: 'p-auto' });
+
+      // A strip tile: 160x90 CSS pixels are 320x180 device pixels on this screen, the 180p layer of a 720p camera.
+      await layOut(160, 90);
+      expect(autoLayers(call)).toEqual(['low']);
+
+      // The same person fills the speaker stage.
+      await layOut(960, 540);
+      expect(autoLayers(call)).toEqual(['low', 'high']);
+    });
+
+    it('drops a layer while the connection is poor and recovers when it improves', async () => {
+      const { call } = mountWithCall({ ...participant, id: 'p-poor' });
+      await layOut(960, 540);
+
+      call.setConnection('poor');
+      await vi.advanceTimersByTimeAsync(1000);
+      call.setConnection('good');
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(autoLayers(call)).toEqual(['high', 'medium', 'high']);
+    });
+
+    it('waits for a resize to settle and tells the call only when the layer changes', async () => {
+      const { call } = mountWithCall({ ...participant, id: 'p-settle' });
+      await layOut(960, 540);
+
+      // A layout animation passes through many sizes; only where it ends counts.
+      for (const [width, height] of [
+        [160, 90],
+        [300, 170],
+        [500, 280],
+      ] as const) {
+        resizeTile(width, height);
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      await layOut(940, 530);
+
+      expect(autoLayers(call)).toEqual(['high']);
+    });
+
+    it('receives what the largest tile needs while a person shows in two', async () => {
+      const call = fakeCall();
+      mountWithCall({ ...participant, id: 'p-two' }, call);
+      await layOut(960, 540);
+      mountWithCall({ ...participant, id: 'p-two' }, call);
+      await layOut(160, 90);
+      expect(autoLayers(call)).toEqual(['high']);
+
+      // The large tile goes, such as at the end of a layout change.
+      mounted.shift()!.unmount();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(autoLayers(call)).toEqual(['high', 'low']);
+    });
+  });
+
+  it('offers no receive quality on your own tile', async () => {
+    const { tile } = mountWithCall({ ...participant, id: 'p-own', isLocal: true });
+    expect(await openTileMenu(tile)).toEqual([]);
   });
 });

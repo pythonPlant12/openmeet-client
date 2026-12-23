@@ -427,6 +427,11 @@ export interface ConversationMessage {
   replyTo?: MessageReplyPreview | null;
   reactions?: MessageReaction[];
   attachments?: ConversationMessageAttachment[];
+  /**
+   * Set on the reader's own meeting chat messages: the receipts of the people that message went to, everyone else in
+   * the room when it was sent. They replace the conversation's receipts for this message.
+   */
+  receipts?: MessageReceipts;
 }
 
 /** The sequences through which every other participant has received and read the conversation's messages. */
@@ -540,12 +545,17 @@ export function guestChatCredential(guestPass: string) {
   return `${GUEST_SCHEME}${guestPass}`;
 }
 
+/** Whether `accessToken` is a guest's chat credential rather than a signed-in user's token. */
+export function isGuestChatCredential(accessToken: string) {
+  return accessToken.startsWith(GUEST_SCHEME);
+}
+
 /**
  * Sends a request as a guest when `accessToken` is a guest chat credential, else as the signed-in user. A guest pass
  * has no refresh: a 401 means the guest left the room.
  */
 function sendChatRequest(accessToken: string, send: (authorization: string) => Promise<Response>) {
-  if (accessToken.startsWith(GUEST_SCHEME)) return send(accessToken);
+  if (isGuestChatCredential(accessToken)) return send(accessToken);
   return sendAuthorizedRequest((token) => send(`Bearer ${token}`));
 }
 

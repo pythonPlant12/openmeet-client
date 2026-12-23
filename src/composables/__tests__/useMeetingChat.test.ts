@@ -3,11 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 
 import { useMeetingChat } from '@/composables/useMeetingChat';
-import { type Conversation, SocialApiError, socialApi } from '@/services/social-api';
+import { type Conversation, SocialApiError, guestChatCredential, socialApi } from '@/services/social-api';
 
 vi.mock('@/services/social-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/social-api')>();
-  return { ...actual, socialApi: { ...actual.socialApi, openMeetingChat: vi.fn() } };
+  return {
+    ...actual,
+    socialApi: { ...actual.socialApi, openMeetingChat: vi.fn(), markConversationsDelivered: vi.fn() },
+  };
 });
 
 const api = vi.mocked(socialApi);
@@ -32,8 +35,8 @@ function meetingChat(id: string): Conversation {
   };
 }
 
-function setup(inRoom = false) {
-  const state = { roomId: ref<string | null>('room-1'), accessToken: ref<string | null>('token'), inRoom: ref(inRoom) };
+function setup(inRoom = false, token = 'token') {
+  const state = { roomId: ref<string | null>('room-1'), accessToken: ref<string | null>(token), inRoom: ref(inRoom) };
   return { ...state, chat: useMeetingChat(state) };
 }
 
@@ -91,5 +94,35 @@ describe('useMeetingChat', () => {
 
     expect(chat.conversationId.value).toBeNull();
     error.mockRestore();
+  });
+
+  it('reports for a guest that the meeting chat reached their device when it opens and whenever it changes', async () => {
+    const guest = guestChatCredential('pass');
+    api.openMeetingChat.mockResolvedValue(meetingChat('chat-1'));
+    api.markConversationsDelivered.mockResolvedValue(undefined);
+    const { inRoom } = setup(true, guest);
+    await flushPromises();
+    expect(api.markConversationsDelivered).toHaveBeenCalledWith(guest);
+
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+    expect(api.markConversationsDelivered).toHaveBeenCalledTimes(2);
+
+    inRoom.value = false;
+    await flushPromises();
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+    expect(api.markConversationsDelivered).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves delivery reports of signed-in people to the app, which reports every conversation', async () => {
+    api.openMeetingChat.mockResolvedValue(meetingChat('chat-1'));
+    setup(true);
+    await flushPromises();
+
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+
+    expect(api.markConversationsDelivered).not.toHaveBeenCalled();
   });
 });

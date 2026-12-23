@@ -3,6 +3,12 @@ import { assign, setup } from 'xstate';
 import { toast } from '@/components/ui/toast';
 import { i18n } from '@/i18n';
 import { saveCallSettings } from '@/lib/call-settings';
+import {
+  DEFAULT_RECEIVE_QUALITY,
+  type ReceiveQuality,
+  type VideoLayer,
+  receiveLayerOf,
+} from '@/lib/receive-quality';
 import type { DeviceConstraints } from '@/services/webrtc-sfu';
 
 import { clearServices, getServices, getSignalingService, initMediaActor, joinRoomActor } from './actors';
@@ -10,6 +16,13 @@ import type { Participant, SFUContext, SFUEvents } from './types';
 
 // Re-export for convenience
 export { getServices } from './actors';
+
+function withoutKey<T>(map: Map<string, T>, params: { participantId: string }) {
+  if (!map.has(params.participantId)) return map;
+  const copy = new Map(map);
+  copy.delete(params.participantId);
+  return copy;
+}
 
 // Initial context
 const initialContext: SFUContext = {
@@ -29,6 +42,8 @@ const initialContext: SFUContext = {
   packetLossRatio: 0,
   isReconnecting: false,
   streamOwnerMap: new Map(),
+  receiveQualities: new Map(),
+  autoReceiveLayers: new Map(),
   guestChatToken: null,
   error: null,
 };
@@ -218,6 +233,41 @@ export const webrtcMachine = setup({
       getSignalingService()?.sendMuteParticipant(params.participantId);
     },
 
+    setReceiveQuality: assign({
+      receiveQualities: ({ context }, params: { participantId: string; quality: ReceiveQuality }) =>
+        new Map(context.receiveQualities).set(params.participantId, params.quality),
+    }),
+
+    setAutoReceiveLayer: assign({
+      autoReceiveLayers: ({ context }, params: { participantId: string; layer: VideoLayer }) =>
+        context.autoReceiveLayers.get(params.participantId) === params.layer
+          ? context.autoReceiveLayers
+          : new Map(context.autoReceiveLayers).set(params.participantId, params.layer),
+    }),
+
+    forgetReceiveQuality: assign({
+      receiveQualities: ({ context }, params: { participantId: string }) => withoutKey(context.receiveQualities, params),
+      autoReceiveLayers: ({ context }, params: { participantId: string }) =>
+        withoutKey(context.autoReceiveLayers, params),
+    }),
+
+    // Sends the layer the participant's choice receives to the SFU. Without a choice or an Auto layer it receives the
+    // SFU's default (top) layer and needs nothing.
+    sendReceiveLayer: ({ context }, params: { participantId: string }) => {
+      const quality = context.receiveQualities.get(params.participantId);
+      const autoLayer = context.autoReceiveLayers.get(params.participantId);
+      if (!quality && !autoLayer) return;
+      try {
+        getSignalingService()?.sendReceiveLayer(
+          params.participantId,
+          receiveLayerOf(quality ?? DEFAULT_RECEIVE_QUALITY, autoLayer),
+        );
+      } catch (error) {
+        // A dropped connection forgets the choice on the SFU; it is sent again after the rejoin.
+        console.warn('[webrtcMachine] Could not send the receive layer:', error);
+      }
+    },
+
     // Only you can turn your microphone back on, so the mute is kept like one from your own button.
     announceMutedBy: (_, params: { participantName: string }) => {
       saveCallSettings({ micOn: false });
@@ -307,11 +357,20 @@ export const webrtcMachine = setup({
       packetLossRatio: 0,
       isReconnecting: false,
       streamOwnerMap: () => new Map<string, string>(),
+      receiveQualities: () => new Map<string, ReceiveQuality>(),
+      autoReceiveLayers: () => new Map<string, VideoLayer>(),
       guestChatToken: null,
       error: null,
     }),
   },
   guards: {
+    // Auto's new layer is only sent while the participant is on Auto and it differs from what they receive now.
+    changesReceivedLayer: ({ context, event }) => {
+      if (event.type !== 'AUTO_RECEIVE_LAYER') return false;
+      const quality = context.receiveQualities.get(event.participantId) ?? DEFAULT_RECEIVE_QUALITY;
+      if (quality !== 'auto') return false;
+      return receiveLayerOf(quality, context.autoReceiveLayers.get(event.participantId)) !== event.layer;
+    },
     isConnectionConnected: ({ context }) => context.connectionState === 'connected',
     isConnectionFailed: ({ context }) => context.connectionState === 'failed',
   },
@@ -444,10 +503,14 @@ export const webrtcMachine = setup({
                 screenShareOf: event.screenShareOf,
               }),
             },
+            { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
           ],
         },
         PARTICIPANT_LEFT: {
-          actions: [{ type: 'removeParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
+          actions: [
+            { type: 'removeParticipant', params: ({ event }) => ({ participantId: event.participantId }) },
+            { type: 'forgetReceiveQuality', params: ({ event }) => ({ participantId: event.participantId }) },
+          ],
         },
         REMOTE_TRACK_RECEIVED: {
           actions: [
@@ -576,6 +639,35 @@ export const webrtcMachine = setup({
             },
           ],
         },
+        SET_RECEIVE_QUALITY: {
+          actions: [
+            {
+              type: 'setReceiveQuality',
+              params: ({ event }) => ({ participantId: event.participantId, quality: event.quality }),
+            },
+            { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
+          ],
+        },
+        AUTO_RECEIVE_LAYER: [
+          {
+            guard: 'changesReceivedLayer',
+            actions: [
+              {
+                type: 'setAutoReceiveLayer',
+                params: ({ event }) => ({ participantId: event.participantId, layer: event.layer }),
+              },
+              { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
+            ],
+          },
+          {
+            actions: [
+              {
+                type: 'setAutoReceiveLayer',
+                params: ({ event }) => ({ participantId: event.participantId, layer: event.layer }),
+              },
+            ],
+          },
+        ],
         MUTED_BY: {
           actions: [
             {
