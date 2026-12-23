@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, SignalHigh, SignalLow, SignalMedium, VideoOff } from 'lucide-vue-next';
+import { Check, SignalHigh, SignalLow, SignalMedium, Sparkles, VideoOff } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -10,19 +10,24 @@ import { useReceiveQuality } from '@/composables/useReceiveQuality';
 import { receiveQualityOptions } from '@/lib/receive-quality';
 import type { Participant } from '@/xstate/machines/webrtc/types';
 
-// The video you receive of another person's camera or screen share: one of the layers its sender publishes, each
-// with its real height, or none. Only what you receive changes.
+// The video you receive of another person's camera or screen share: Auto (the default, which follows the tile's size
+// and your connection), one of the layers its sender publishes, each with its real height, or none. Only what you
+// receive changes.
 const props = defineProps<{ participant: Participant; context?: boolean }>();
 const { t } = useI18n();
-const { canChoose, qualityOf, setQuality, topHeightOf } = useReceiveQuality();
+const { canChoose, qualityOf, autoLayerOf, setQuality, topHeightOf } = useReceiveQuality();
 
 const MenuItem = computed(() => (props.context ? ContextMenuItem : DropdownMenuItem));
 const MenuLabel = computed(() => (props.context ? ContextMenuLabel : DropdownMenuLabel));
 const MenuSeparator = computed(() => (props.context ? ContextMenuSeparator : DropdownMenuSeparator));
-const ICONS = { high: SignalHigh, medium: SignalMedium, low: SignalLow, off: VideoOff };
+const ICONS = { auto: Sparkles, high: SignalHigh, medium: SignalMedium, low: SignalLow, off: VideoOff };
 const quality = computed(() => qualityOf(props.participant.id));
 const options = computed(() =>
-  receiveQualityOptions(props.participant.screenShareOf ? 'screen' : 'camera', topHeightOf(props.participant.id)),
+  receiveQualityOptions(
+    props.participant.screenShareOf ? 'screen' : 'camera',
+    topHeightOf(props.participant.id),
+    autoLayerOf(props.participant.id),
+  ),
 );
 </script>
 
