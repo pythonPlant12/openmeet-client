@@ -47,6 +47,9 @@ const isTouch = useMediaQuery('(pointer: coarse)');
 // On touch screens a long press opens the formatting menu; the owner of the field places it, away from the system's
 // own Cut, Copy, and Paste bubble.
 const touchMenuOpen = ref(false);
+// A right-click opens the menu without a selection too.
+const MENU_KEY = 'formatMenu';
+let menuRequested = false;
 let serialized = model.value;
 let isReplacing = false;
 let isAddingLine = false;
@@ -187,6 +190,11 @@ const editor = new Editor({
       // then no longer closes with it. It has no use for the key, so it does not get it.
       keydown: (_view, event) => {
         if (event.key !== 'Escape' || event.isComposing) return false;
+        if (menuRequested) {
+          event.preventDefault();
+          closeMenu();
+          return true;
+        }
         emit('keydown', event);
         return true;
       },
@@ -207,13 +215,15 @@ const editor = new Editor({
     serialized = serializeMessage(current.getJSON() as FormatNode);
     model.value = serialized;
   },
-  onTransaction: ({ editor: current }) => {
+  onTransaction: ({ editor: current, transaction }) => {
+    if (transaction.docChanged) closeMenu();
     const { $head } = current.state.selection;
     emit('caret', $head.parent.textContent, $head.parentOffset);
   },
   onBlur: ({ event }) => {
     // The menu's own link field takes the focus while the menu stays.
     if (!(event.relatedTarget as Element | null)?.closest('[data-format-menu]')) touchMenuOpen.value = false;
+    if (!(event.relatedTarget as Element | null)?.closest('[data-format-menu]')) menuRequested = false;
   },
 });
 
@@ -236,6 +246,23 @@ watch(
 );
 
 // A long press selects a word on most phones, but not in an empty field, so the press itself is watched too.
+// The browser's own menu would cover the formatting menu, which has its commands.
+function onContextMenu(event: MouseEvent) {
+  event.preventDefault();
+  if (isTouch.value || props.locked || (event as PointerEvent).pointerType === 'touch') return;
+  editor.view.focus();
+  menuRequested = true;
+  editor.view.dispatch(editor.view.state.tr.setMeta(MENU_KEY, 'show'));
+  editor.view.dispatch(editor.view.state.tr.setMeta(MENU_KEY, 'updatePosition'));
+}
+
+function closeMenu() {
+  touchMenuOpen.value = false;
+  if (!menuRequested) return;
+  menuRequested = false;
+  editor.view.dispatch(editor.view.state.tr.setMeta(MENU_KEY, 'hide'));
+}
+
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE = 10;
 let press: { timer: number; x: number; y: number } | null = null;
@@ -246,7 +273,10 @@ function endPress() {
 }
 
 function onPointerDown(event: PointerEvent) {
-  if (event.pointerType === 'mouse') return;
+  if (event.pointerType === 'mouse') {
+    if (event.button === 0) closeMenu();
+    return;
+  }
   endPress();
   // A tap elsewhere in the text puts the menu away.
   touchMenuOpen.value = false;
@@ -277,7 +307,7 @@ function showsSelectionMenu({ state, view, element }: { state: EditorState; view
     !isTouch.value &&
     !props.locked &&
     !(state.selection instanceof NodeSelection) &&
-    !state.selection.empty &&
+    (menuRequested || !state.selection.empty) &&
     (view.hasFocus() || element.contains(document.activeElement))
   );
 }
@@ -285,7 +315,7 @@ function showsSelectionMenu({ state, view, element }: { state: EditorState; view
 defineExpose({
   editor: editorRef,
   touchMenuOpen,
-  closeTouchMenu: () => (touchMenuOpen.value = false),
+  closeMenu,
   addsLine,
   focus: () => editor.commands.focus(),
   /** Puts text in place of the selection. */
@@ -304,6 +334,7 @@ defineExpose({
   <EditorContent
     v-bind="$attrs"
     :editor="editor"
+    @contextmenu="onContextMenu"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="endPress"
@@ -311,11 +342,12 @@ defineExpose({
   />
   <BubbleMenu
     :editor="editor"
+    :plugin-key="MENU_KEY"
     :append-to="menuContainer"
     :should-show="showsSelectionMenu"
     :options="{ placement: 'top', offset: 8, flip: { padding: 12 }, shift: { padding: 12 } }"
     class="z-[2000]"
   >
-    <FormatMenu :editor="editor" />
+    <FormatMenu :editor="editor" @done="closeMenu" />
   </BubbleMenu>
 </template>

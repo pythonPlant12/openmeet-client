@@ -290,7 +290,7 @@ let sendFlightTimer: number | undefined;
 
 function sendFromComposer() {
   if (canSend.value) {
-    composer.value?.closeTouchMenu();
+    composer.value?.closeMenu();
     sendAnimationKey.value += 1;
     if (!props.prefersReducedMotion) {
       sendFlightActive.value = true;
@@ -1227,7 +1227,12 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         </div>
       </div>
       <!-- Above the field with room to spare: the phone's own Cut, Copy, and Paste bubble shows in between. -->
-      <FormatMenu v-if="composer?.touchMenuOpen" :editor="composer.editor" class="mb-12 ml-auto" />
+      <FormatMenu
+        v-if="composer?.touchMenuOpen"
+        :editor="composer.editor"
+        class="mb-12 ml-auto"
+        @done="composer.closeMenu()"
+      />
       <form class="relative flex items-end gap-2" @submit.prevent="submitComposer">
         <input ref="fileInput" type="file" multiple class="sr-only" @change="addAttachments" />
         <input

@@ -209,6 +209,61 @@ test.describe('message formatting and editing', () => {
     await expect(jump).toHaveCount(0);
   });
 
+  test("a right-click opens our menu in place of the browser's, and it copies, cuts, and pastes", async ({
+    browser,
+    baseURL,
+  }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts, {
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    await openConversation(alicePage, 'Bob Chat');
+    await alicePage.evaluate(() => {
+      window.addEventListener('contextmenu', (event) => {
+        document.body.dataset.nativeMenu = String(!event.defaultPrevented);
+      });
+    });
+    const composer = composerOf(alicePage);
+    const menu = alicePage.locator('[data-format-menu]');
+    const openMenu = async () => {
+      await composer.click({ button: 'right', position: { x: 20, y: 20 } });
+      await expect(menu).toBeVisible();
+      await expect(alicePage.locator('body')).toHaveAttribute('data-native-menu', 'false');
+    };
+
+    await openMenu();
+    await alicePage.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    await alicePage.keyboard.type('some `code` here');
+    await openMenu();
+    await menu.getByRole('button', { name: 'Select all' }).click();
+    await shot(alicePage, 'desktop-right-click');
+    await menu.getByRole('button', { name: 'Cut' }).click();
+    await expect(composer).toHaveText('');
+    await expect(menu).toHaveCount(0);
+    await openMenu();
+    await menu.getByRole('button', { name: 'Paste' }).click();
+    await expect(composer).toHaveText('some code here');
+    await expect(composer.locator('code')).toHaveText('code');
+    await expect(menu).toHaveCount(0);
+
+    // The same inside a message being edited, and a message itself keeps the app's message menu.
+    await alicePage.keyboard.press('Enter');
+    await expect(bubble(alicePage, 'some code here')).toBeVisible();
+    await bubble(alicePage, 'some code here').click({ button: 'right' });
+    await expect(alicePage.locator('body')).toHaveAttribute('data-native-menu', 'false');
+    await alicePage.getByRole('menuitem', { name: 'Edit' }).click();
+    const form = alicePage.locator('[data-message-edit]');
+    await form.evaluate((element) =>
+      element.addEventListener('contextmenu', (event) => {
+        document.body.dataset.editMenu = String(!event.defaultPrevented);
+      }),
+    );
+    await form.locator('[data-message-editor]').click({ button: 'right' });
+    await expect(menu).toBeVisible();
+    await expect(alicePage.locator('body')).toHaveAttribute('data-edit-menu', 'false');
+  });
+
   test('on a phone a long press opens the formatting menu above the field', async ({ browser, baseURL }) => {
     const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts, {
       viewport: { width: 390, height: 844 },

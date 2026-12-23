@@ -884,6 +884,16 @@ watch(mobileAccountActionsRef, (element, previous) => {
             </span>
           </div>
           <div data-mobile-account-sheet-body class="space-y-2">
+            <button
+              v-if="!isMeetingPage"
+              type="button"
+              data-mobile-start-meeting
+              class="harbor-soft-primary flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold"
+              :disabled="isAuthBusy"
+              @click="handleStartMeeting()"
+            >
+              <Phone class="size-5 shrink-0" />{{ t('common.startMeeting') }}
+            </button>
             <div v-if="ownStatus" ref="sheetStatusRef" data-sheet-status>
               <button
                 type="button"
@@ -995,15 +1005,14 @@ watch(mobileAccountActionsRef, (element, previous) => {
               <Settings class="size-5 shrink-0 text-harbor-icon" />{{ t('nav.settings') }}
             </button>
             <button
+              v-if="isMeetingPage"
               type="button"
-              data-mobile-start-meeting
-              class="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold"
-              :class="isMeetingPage ? 'harbor-sheet-action text-harbor-danger-strong' : 'harbor-soft-primary'"
+              data-mobile-quit-meeting
+              class="harbor-sheet-action flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold text-harbor-danger-strong"
               :disabled="isAuthBusy"
-              @click="isMeetingPage ? handleQuitMeeting() : handleStartMeeting()"
+              @click="handleQuitMeeting()"
             >
-              <LogOut v-if="isMeetingPage" class="size-5 shrink-0" /><Phone v-else class="size-5 shrink-0" />
-              {{ isMeetingPage ? t('common.quitMeeting') : t('common.startMeeting') }}
+              <LogOut class="size-5 shrink-0" />{{ t('common.quitMeeting') }}
             </button>
           </div>
         </HarborDialogContent>
@@ -1474,6 +1483,26 @@ watch(mobileAccountActionsRef, (element, previous) => {
               </div>
 
               <div class="shrink-0 space-y-3 border-t border-harbor-line pt-5">
+                <motion.div
+                  v-if="!isMeetingPage"
+                  v-bind="
+                    mobileMenuItemMotion(
+                      isAuthenticated ? 0.26 : 0.62,
+                      isAuthenticated ? accountMenuLastItemDelay : undefined,
+                    )
+                  "
+                >
+                  <Button
+                    type="button"
+                    variant="soft-primary"
+                    class="min-h-11 w-full"
+                    :disabled="isAuthBusy"
+                    @click="handleStartMeeting"
+                  >
+                    <Phone class="size-4" />
+                    {{ t('common.startMeeting') }}
+                  </Button>
+                </motion.div>
                 <div v-if="isAuthenticated && !isCheckingSession" class="space-y-2">
                   <motion.div v-bind="mobileMenuItemMotion(0.26, accountMenuLastItemDelay)">
                     <button
@@ -1489,7 +1518,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                   </motion.div>
                 </div>
                 <div class="flex items-center justify-end gap-3">
-                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.62)" class="flex-1">
+                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.68)" class="flex-1">
                     <Button
                       data-mobile-login
                       class="harbor-ghost-action min-h-11 w-full rounded-full border border-harbor-line bg-harbor-surface text-harbor-ink-soft"
@@ -1503,7 +1532,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                       </template>
                     </Button>
                   </motion.div>
-                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.68)">
+                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.74)">
                     <a
                       href="https://github.com/pythonPlant12/openmeet"
                       target="_blank"
@@ -1528,21 +1557,6 @@ watch(mobileAccountActionsRef, (element, previous) => {
                   >
                     <LogOut class="size-4" />
                     {{ t('common.quitMeeting') }}
-                  </Button>
-                </motion.div>
-                <motion.div
-                  v-else
-                  v-bind="mobileMenuItemMotion(isAuthenticated ? 0.32 : 0.74, isAuthenticated ? 0.32 : 0.74)"
-                >
-                  <Button
-                    type="button"
-                    variant="soft-primary"
-                    class="min-h-11 w-full"
-                    :disabled="isAuthBusy"
-                    @click="handleStartMeeting"
-                  >
-                    <Phone class="size-4" />
-                    {{ t('common.startMeeting') }}
                   </Button>
                 </motion.div>
               </div>

@@ -392,7 +392,10 @@ describe('TheNavbar', () => {
     const productionSecurity = publicNavigationMotionItems.find((item) => item.text().includes('nav.deploy.security'));
     const whyOpenMeet = publicNavigationMotionItems.find((item) => item.text().trim() === 'nav.why');
 
-    expect(JSON.parse(startMeeting!.attributes('data-transition'))).toMatchObject({ delay: 0 });
+    expect(JSON.parse(startMeeting!.attributes('data-transition'))).toMatchObject({ delay: 0.12 });
+    // Start meeting leads the menu's buttons.
+    const buttons = wrapper.findAll('button').map((button) => button.text().trim());
+    expect(buttons.indexOf('common.startMeeting')).toBeLessThan(buttons.indexOf('common.logIn'));
     expect(JSON.parse(productionSecurity!.attributes('data-transition'))).toMatchObject({ delay: 0.18 });
     expect(JSON.parse(whyOpenMeet!.attributes('data-transition'))).toMatchObject({ delay: 0.66 });
 
@@ -842,6 +845,9 @@ describe('TheNavbar', () => {
     // You at the top with a copyable nickname, then the status row, which expands to the choices.
     const sheet = wrapper.get('section[aria-label="Account navigation"]');
     expect(sheet.find('[data-mobile-account-sheet-header]').exists()).toBe(true);
+    expect(sheet.get('[data-mobile-account-sheet-body]').element.firstElementChild).toBe(
+      sheet.get('[data-mobile-start-meeting]').element,
+    );
     const statusToggle = sheet.find('[data-sheet-status-toggle]');
     expect(sheet.get('[data-sheet-copy-nickname]').text()).toContain('@ada_l');
     expect(statusToggle.attributes('aria-expanded')).toBe('false');

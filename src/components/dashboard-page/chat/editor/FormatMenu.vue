@@ -7,25 +7,33 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ClipboardPaste,
   Code,
+  Copy,
   Italic,
   Link,
   List,
   ListOrdered,
   ListTodo,
   RemoveFormatting,
+  Scissors,
   SquareCode,
   Strikethrough,
   TextQuote,
+  TextSelect,
   Type,
   Underline,
 } from 'lucide-vue-next';
 import { computed, nextTick, ref } from 'vue';
 
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
 import { safeHref } from '@/lib/message-format';
 
+import { copySelection, pasteClipboard } from './clipboard';
+
 const props = defineProps<{ editor: Editor }>();
+const emit = defineEmits<{ (event: 'done'): void }>();
 
 // Every view stays inside this one surface, so choosing never takes the focus, or a phone's keyboard, from the text.
 const view = ref<'main' | 'blocks' | 'link'>('main');
@@ -114,6 +122,20 @@ function setBlock(id: BlockId) {
     .run();
 }
 
+function copy(command: 'copy' | 'cut') {
+  if (copySelection(props.editor.view, command)) emit('done');
+  else toast({ title: `Could not ${command} the text.`, variant: 'destructive' });
+}
+
+async function paste() {
+  try {
+    await pasteClipboard(props.editor.view);
+    emit('done');
+  } catch {
+    toast({ title: 'Allow access to the clipboard to paste from here.', variant: 'destructive' });
+  }
+}
+
 async function openLink() {
   href.value = props.editor.getAttributes('link').href ?? '';
   view.value = 'link';
@@ -167,8 +189,42 @@ function keepFocus(event: Event) {
     aria-label="Formatting"
     class="w-60 rounded-2xl bg-harbor-surface p-1.5 text-sm text-harbor-ink shadow-harbor-raised"
     @mousedown="keepFocus"
+    @contextmenu="keepFocus"
   >
     <template v-if="view === 'main'">
+      <div class="grid grid-cols-4 gap-0.5">
+        <button
+          v-for="command in ['cut', 'copy'] as const"
+          :key="command"
+          type="button"
+          class="harbor-ghost-action flex h-10 items-center justify-center rounded-xl disabled:opacity-40"
+          :aria-label="command === 'cut' ? 'Cut' : 'Copy'"
+          :title="command === 'cut' ? 'Cut' : 'Copy'"
+          :disabled="editor.state.selection.empty"
+          @click="copy(command)"
+        >
+          <component :is="command === 'cut' ? Scissors : Copy" class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="harbor-ghost-action flex h-10 items-center justify-center rounded-xl"
+          aria-label="Paste"
+          title="Paste"
+          @click="paste"
+        >
+          <ClipboardPaste class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="harbor-ghost-action flex h-10 items-center justify-center rounded-xl"
+          aria-label="Select all"
+          title="Select all"
+          @click="editor.chain().focus().selectAll().run()"
+        >
+          <TextSelect class="size-4" />
+        </button>
+      </div>
+      <div class="mx-1 my-1 h-px bg-harbor-line" />
       <button
         type="button"
         data-format-block

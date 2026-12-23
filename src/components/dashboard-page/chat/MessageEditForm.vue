@@ -45,8 +45,15 @@ onMounted(() => {
 
 <template>
   <!-- Its own presses, long presses, and drags select text; they open no message menu and swipe nothing. -->
-  <div data-message-edit data-no-swipe class="w-full select-text" @contextmenu.stop @pointerdown.stop @touchstart.stop>
-    <FormatMenu v-if="field?.touchMenuOpen" :editor="field.editor" class="mb-12" />
+  <div
+    data-message-edit
+    data-no-swipe
+    class="w-full select-text"
+    @contextmenu.stop.prevent
+    @pointerdown.stop
+    @touchstart.stop
+  >
+    <FormatMenu v-if="field?.touchMenuOpen" :editor="field.editor" class="mb-12" @done="field.closeMenu()" />
     <MessageEditor
       ref="field"
       v-model="source"
