@@ -45,7 +45,11 @@ export interface ContactProfile {
   isOnline: boolean;
   /** `none` means not friends: only public fields are filled in. */
   relationship: 'owner' | 'friend' | 'none';
+  /** The viewer's friendship with this person, including pending requests. Always `none` on the viewer's own profile. */
+  friendship: Friendship;
 }
+
+export type Friendship = 'none' | 'requestSent' | 'requestReceived' | 'friends';
 
 export interface UpdateCurrentUserProfileRequest {
   name: string;
@@ -66,9 +70,17 @@ export interface FriendRequest {
   createdAt: string;
 }
 
+/** A friend request the viewer sent that waits for an answer. Only the person's ID: they are not a friend yet. */
+export interface OutgoingFriendRequest {
+  id: string;
+  userId: string;
+  createdAt: string;
+}
+
 export interface FriendsResponse {
   friends: Friend[];
   incomingRequests: FriendRequest[];
+  outgoingRequests: OutgoingFriendRequest[];
 }
 
 export interface UserNotification {
@@ -207,7 +219,8 @@ export interface LinkPreview {
 }
 
 export type AvatarSize = 'thumb' | 'full';
-export type ConversationKind = 'group' | 'direct';
+/** A meeting chat belongs to one meeting room and is never in the conversations list. */
+export type ConversationKind = 'group' | 'direct' | 'meeting';
 export type GroupAccessPolicy = 'open' | 'password' | 'friendsOnly' | 'friendsOfFriends';
 export type GroupMemberRole = 'admin' | 'member';
 
@@ -223,6 +236,8 @@ export interface Conversation {
   messageCount: number;
   unreadCount: number;
   markedUnread: boolean;
+  /** When the current user pinned the conversation, or null when they have not. Only they see it. */
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** The conversation's live call, which any member can join, with the users connected to it. */
@@ -335,6 +350,8 @@ export interface DirectMessageRequest {
 export interface MessageReplyPreview {
   sequence: number;
   senderId: string;
+  /** The quoted message is a guest's: see `ConversationMessage.senderIsGuest`. */
+  senderIsGuest?: boolean;
   senderName: string;
   senderNickname: string;
   /** Short excerpt of the quoted message. */
@@ -373,6 +390,8 @@ export type SharedMediaKind = 'media' | 'files' | 'voice' | 'links' | 'gifs';
 export interface SharedMediaItem {
   sequence: number;
   senderId: string;
+  /** A guest in a meeting shared it: see `ConversationMessage.senderIsGuest`. */
+  senderIsGuest?: boolean;
   senderName: string;
   createdAt: string;
   /** Set for every kind except links. */
@@ -397,7 +416,10 @@ export interface VoiceMessageDetails {
 export interface ConversationMessage {
   sequence: number;
   conversationId: string;
+  /** The sender's account, or a guest's in-room ID when `senderIsGuest`. */
   senderId: string;
+  /** A guest in a meeting sent it: they have no account, only the name they joined with. */
+  senderIsGuest?: boolean;
   senderName: string;
   senderNickname?: string;
   content: string;
@@ -405,9 +427,20 @@ export interface ConversationMessage {
   replyTo?: MessageReplyPreview | null;
   reactions?: MessageReaction[];
   attachments?: ConversationMessageAttachment[];
+  /**
+   * Set on the reader's own meeting chat messages: the receipts of the people that message went to, everyone else in
+   * the room when it was sent. They replace the conversation's receipts for this message.
+   */
+  receipts?: MessageReceipts;
 }
 
-export interface ConversationMessagesResponse {
+/** The sequences through which every other participant has received and read the conversation's messages. */
+export interface MessageReceipts {
+  deliveredThroughSequence: number;
+  readThroughSequence: number;
+}
+
+export interface ConversationMessagesResponse extends MessageReceipts {
   messages: ConversationMessage[];
   nextBefore: number | null;
   firstUnreadSequence: number | null;
@@ -501,13 +534,38 @@ async function publicRequest<T>(path: string, init?: RequestInit): Promise<T> {
   );
 }
 
-async function request<T>(path: string, _accessToken: string, init?: RequestInit): Promise<T> {
-  const response = await sendAuthorizedRequest((accessToken) =>
+const GUEST_SCHEME = 'Guest ';
+
+/**
+ * The credential a guest uses for the meeting chat of the room they are in: the guest pass from the signaling join,
+ * sent as `Authorization: Guest <pass>`. Pass it where the chat calls take an access token. The server accepts it
+ * only on the meeting chat routes, and only while the guest is in the room.
+ */
+export function guestChatCredential(guestPass: string) {
+  return `${GUEST_SCHEME}${guestPass}`;
+}
+
+/** Whether `accessToken` is a guest's chat credential rather than a signed-in user's token. */
+export function isGuestChatCredential(accessToken: string) {
+  return accessToken.startsWith(GUEST_SCHEME);
+}
+
+/**
+ * Sends a request as a guest when `accessToken` is a guest chat credential, else as the signed-in user. A guest pass
+ * has no refresh: a 401 means the guest left the room.
+ */
+function sendChatRequest(accessToken: string, send: (authorization: string) => Promise<Response>) {
+  if (isGuestChatCredential(accessToken)) return send(accessToken);
+  return sendAuthorizedRequest((token) => send(`Bearer ${token}`));
+}
+
+async function request<T>(path: string, accessToken: string, init?: RequestInit): Promise<T> {
+  const response = await sendChatRequest(accessToken, (authorization) =>
     fetch(`${API_BASE_URL}/social${path}`, {
       ...init,
       headers: {
         ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: authorization,
         ...init?.headers,
       },
     }),
@@ -540,10 +598,10 @@ export const socialApi = {
     return response.blob();
   },
 
-  async loadConversationAttachment(_accessToken: string, path: string) {
-    const response = await sendAuthorizedRequest((accessToken) =>
+  async loadConversationAttachment(accessToken: string, path: string) {
+    const response = await sendChatRequest(accessToken, (authorization) =>
       fetch(this.resolveMediaUrl(path)!, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { Authorization: authorization },
       }),
     );
     if (!response.ok) {
@@ -571,6 +629,11 @@ export const socialApi = {
 
   getUserProfile(accessToken: string, userId: string) {
     return request<ContactProfile>(`/users/${userId}/profile`, accessToken);
+  },
+
+  /** Rejects with a 404 `SocialApiError` when no one has this nickname. */
+  getUserProfileByNickname(accessToken: string, nickname: string) {
+    return request<ContactProfile>(`/users/by-nickname/${encodeURIComponent(nickname)}/profile`, accessToken);
   },
 
   updateCurrentUserProfile(accessToken: string, profile: UpdateCurrentUserProfileRequest) {
@@ -624,6 +687,11 @@ export const socialApi = {
   },
 
   declineFriend(accessToken: string, requestId: string) {
+    return request<void>(`/friends/${requestId}`, accessToken, { method: 'DELETE' });
+  },
+
+  /** Withdraws a friend request the viewer sent. */
+  cancelFriendRequest(accessToken: string, requestId: string) {
     return request<void>(`/friends/${requestId}`, accessToken, { method: 'DELETE' });
   },
 
@@ -740,6 +808,13 @@ export const socialApi = {
     return request<MeetingRoomSummary>(`/meeting-sessions/rooms/${encodeURIComponent(roomRef)}/summary`, accessToken);
   },
 
+  /** The meeting chat of the room the user is in, created on first use. Fails with 403 outside the room. */
+  openMeetingChat(accessToken: string, roomId: string) {
+    return request<Conversation>(`/meeting-rooms/${encodeURIComponent(roomId)}/chat`, accessToken, {
+      method: 'POST',
+    });
+  },
+
   listMeetingRoomPresence(accessToken: string, roomId: string) {
     return request<MeetingParticipantPresence[]>(
       `/meeting-sessions/rooms/${encodeURIComponent(roomId)}/presence`,
@@ -765,6 +840,11 @@ export const socialApi = {
 
   listConversations(accessToken: string) {
     return request<Conversation[]>('/conversations', accessToken);
+  },
+
+  /** One conversation with the user's unread count, also a meeting chat, which the list never has. */
+  getConversation(accessToken: string, conversationId: string) {
+    return request<Conversation>(`/conversations/${conversationId}`, accessToken);
   },
 
   listSegments(accessToken: string) {
@@ -971,8 +1051,22 @@ export const socialApi = {
     return request<void>(`/conversations/${conversationId}/read`, accessToken, { method: 'POST' });
   },
 
+  /** Reports that every message so far in the user's conversations reached this device. */
+  markConversationsDelivered(accessToken: string) {
+    return request<void>('/conversations/delivered', accessToken, { method: 'POST' });
+  },
+
   markConversationUnread(accessToken: string, conversationId: string) {
     return request<void>(`/conversations/${conversationId}/unread`, accessToken, { method: 'POST' });
+  },
+
+  /** Pins the conversation for the current user. Fails with 409 at the pin limit. */
+  pinConversation(accessToken: string, conversationId: string) {
+    return request<void>(`/conversations/${conversationId}/pin`, accessToken, { method: 'POST' });
+  },
+
+  unpinConversation(accessToken: string, conversationId: string) {
+    return request<void>(`/conversations/${conversationId}/unpin`, accessToken, { method: 'POST' });
   },
 
   createConversationMessage(accessToken: string, conversationId: string, content: string, replyToSequence?: number) {

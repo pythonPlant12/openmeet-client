@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/toast/store';
 import { useAuth } from '@/composables/useAuth';
 import { useActiveCallLayout } from '@/composables/useCallLayoutState';
 import { useCallPopout } from '@/composables/useCallPopout';
+import { useConnectionWarning } from '@/composables/useConnectionWarning';
 import { useScreenShare } from '@/composables/useScreenShare';
 import { useWebrtc } from '@/composables/useWebrtc';
 import { needsCameraPreview, saveCallSettings } from '@/lib/call-settings';
@@ -146,6 +147,9 @@ const meetingId = computed(() => roomId.value ?? '');
 const inviteMode = computed(() => (callSessionId.value ? 'hidden' : 'enabled'));
 const isPresenting = computed(() => !!screenShare.session.value);
 
+// The mini call and the popout warn about a poor connection like the call screen does, from the same banner rule.
+const { poorConnection } = useConnectionWarning();
+
 const isMuted = computed(() => !(localParticipant.value?.audioEnabled ?? true));
 const isVideoOff = computed(() => !(localParticipant.value?.videoEnabled ?? false));
 
@@ -249,6 +253,7 @@ function handleLeaveFromPopout() {
     :invite-mode="inviteMode"
     :can-present="screenShare.isSupported"
     :is-presenting="isPresenting"
+    :poor-connection="poorConnection"
     @expand="handleExpand"
     @mute="handleMute"
     @toggle-video="handleToggleVideo"
@@ -267,6 +272,7 @@ function handleLeaveFromPopout() {
     :invite-mode="inviteMode"
     :can-present="screenShare.isSupported"
     :is-presenting="isPresenting"
+    :poor-connection="poorConnection"
     @expand="handleExpandFromPopout"
     @mute="handleMute"
     @toggle-video="handleToggleVideo"

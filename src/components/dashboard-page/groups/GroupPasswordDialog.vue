@@ -29,7 +29,7 @@ const password = defineModel<string>('password', { required: true });
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)"
     ><HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font w-[calc(100%-2rem)] max-w-md rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
       ><DialogHeader
         ><DialogTitle>Enter group password</DialogTitle
@@ -49,7 +49,7 @@ const password = defineModel<string>('password', { required: true });
             autocomplete="current-password"
             placeholder="Group password"
             :disabled="checking"
-            class="h-11 rounded-xl border-harbor-line bg-white focus-visible:ring-0"
+            class="h-11 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0"
           />
         </div>
         <p

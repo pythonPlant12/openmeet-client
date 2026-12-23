@@ -30,8 +30,8 @@ class FakeWebSocket {
     this.onopen?.();
   }
 
-  authenticate() {
-    this.onmessage?.({ data: JSON.stringify({ type: 'authenticated', protocolVersion: 2 }) });
+  authenticate(protocolVersion = 3) {
+    this.onmessage?.({ data: JSON.stringify({ type: 'authenticated', protocolVersion }) });
   }
 
   drop() {
@@ -66,6 +66,12 @@ describe('SignalingService reconnection', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('speaks signaling protocol 3, which has the meeting chat and receive layer messages', async () => {
+    await connectedService();
+
+    expect(latestSocket().sent[0]).toMatchObject({ type: 'authenticate', protocolVersion: 3 });
   });
 
   it('reports a lost session and its restoration once the new socket re-authenticates', async () => {
@@ -104,5 +110,30 @@ describe('SignalingService reconnection', () => {
 
     expect(changes).toEqual([]);
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+});
+
+describe('SignalingService receive layer', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("tells the SFU which layer to forward of another participant's video, or none", async () => {
+    const { service } = await connectedService();
+
+    service.sendReceiveLayer('peer-2', 'low');
+    service.sendReceiveLayer('peer-3', 'off');
+
+    expect(latestSocket().sent.slice(-2)).toEqual([
+      { type: 'setReceiveLayer', targetId: 'peer-2', layer: 'low' },
+      { type: 'setReceiveLayer', targetId: 'peer-3', layer: 'off' },
+    ]);
   });
 });

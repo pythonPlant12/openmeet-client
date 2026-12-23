@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { Clock3, Phone, UsersRound, Video } from 'lucide-vue-next';
+import { Clock3, MessageCircleMore, Phone, UsersRound, Video } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogDescription, DialogHeader, DialogTitle, HarborDialogContent } from '@/components/ui/dialog';
 import { LoadingRipple } from '@/components/ui/loading';
-import { callAgainTargets, formatDuration, meetingDuration, meetingTitle, meetingType } from '@/lib/meetings';
+import {
+  callAgainTargets,
+  formatDuration,
+  hasMeetingChat,
+  meetingDuration,
+  meetingTitle,
+  meetingType,
+} from '@/lib/meetings';
 import { type MeetingPerson, type MeetingSession, SocialApiError, socialApi } from '@/services/social-api';
 
 const props = defineProps<{
@@ -21,6 +28,7 @@ const open = defineModel<boolean>('open', { required: true });
 const emit = defineEmits<{
   (event: 'call', meeting: MeetingSession): void;
   (event: 'join', meeting: MeetingSession): void;
+  (event: 'chat', meeting: MeetingSession): void;
   (event: 'profile', person: MeetingPerson): void;
 }>();
 
@@ -93,35 +101,33 @@ watch(
 <template>
   <Dialog v-model:open="open">
     <HarborDialogContent
-      overlay-class="bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="bg-harbor-shade/30 backdrop-blur-md"
       class="marketing-font top-[calc(50%+2.25rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] max-w-lg grid-cols-[minmax(0,1fr)] overflow-y-auto rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink"
       data-call-details
     >
       <DialogHeader v-if="shown">
         <DialogTitle class="truncate pr-6">{{ meetingTitle(shown.participants, shown.participantCount) }}</DialogTitle>
         <DialogDescription class="flex items-center gap-1.5 text-harbor-muted" data-call-detail-type>
-          <component :is="meetingType(shown).icon" class="size-3.5 shrink-0" />{{
-            meetingType(shown).label
-          }}
-          · {{ formatDateTime(shown.startedAt) }}
+          <component :is="meetingType(shown).icon" class="size-3.5 shrink-0" />{{ meetingType(shown).label }} ·
+          {{ formatDateTime(shown.startedAt) }}
         </DialogDescription>
       </DialogHeader>
 
       <template v-if="shown">
         <dl class="grid grid-cols-3 gap-2" data-call-stats>
-          <div class="rounded-2xl border border-harbor-line bg-white p-3">
+          <div class="rounded-2xl border border-harbor-line bg-harbor-surface p-3">
             <dt class="flex items-center gap-1.5 text-xs font-semibold text-harbor-muted">
               <Clock3 class="size-3.5" />Duration
             </dt>
             <dd class="mt-1 font-semibold" data-call-duration>{{ duration(shown.startedAt, shown.endedAt) }}</dd>
           </div>
-          <div class="rounded-2xl border border-harbor-line bg-white p-3">
+          <div class="rounded-2xl border border-harbor-line bg-harbor-surface p-3">
             <dt class="flex items-center gap-1.5 text-xs font-semibold text-harbor-muted">
               <UsersRound class="size-3.5" />People
             </dt>
             <dd class="mt-1 font-semibold" data-call-participant-count>{{ shown.participantCount }}</dd>
           </div>
-          <div class="rounded-2xl border border-harbor-line bg-white p-3">
+          <div class="rounded-2xl border border-harbor-line bg-harbor-surface p-3">
             <dt class="text-xs font-semibold text-harbor-muted">{{ shown.endedAt ? 'Time' : 'Status' }}</dt>
             <dd class="mt-1 text-sm font-semibold">
               <template v-if="shown.endedAt"
@@ -144,7 +150,7 @@ watch(
           </p>
           <ul
             v-else-if="detail"
-            class="max-h-64 overflow-y-auto rounded-2xl border border-harbor-line bg-white"
+            class="max-h-64 overflow-y-auto rounded-2xl border border-harbor-line bg-harbor-surface"
             data-call-participants
           >
             <li
@@ -192,6 +198,15 @@ watch(
         </div>
 
         <div class="flex flex-wrap justify-end gap-2">
+          <Button
+            v-if="hasMeetingChat(shown)"
+            data-call-meeting-chat
+            variant="pill"
+            size="pill"
+            @click="emit('chat', shown)"
+          >
+            <MessageCircleMore class="size-4" />Chat
+          </Button>
           <Button v-if="!shown.endedAt" variant="pill" size="pill" @click="emit('join', shown)">
             <Video class="size-4" />Join
           </Button>

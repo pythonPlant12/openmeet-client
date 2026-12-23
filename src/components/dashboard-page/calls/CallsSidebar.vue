@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Phone, PhoneMissed, Plus, UserRound, UsersRound, Video } from 'lucide-vue-next';
+import { MessageCircleMore, Phone, PhoneMissed, Plus, UserRound, UsersRound, Video } from 'lucide-vue-next';
 import { type Component, computed, ref } from 'vue';
 
 import PaneHeader from '@/components/dashboard-page/PaneHeader.vue';
@@ -13,6 +13,7 @@ import {
   callAgainTargets,
   callAvatar,
   formatDuration,
+  hasMeetingChat,
   meetingDuration,
   meetingTitle,
   meetingType,
@@ -38,6 +39,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: 'open', meeting: MeetingSession): void;
   (event: 'call', meeting: MeetingSession): void;
+  /** Opens a meeting's chat, read-only outside the meeting. */
+  (event: 'chat', meeting: MeetingSession): void;
   (event: 'load-more'): void;
   (event: 'start-meeting'): void;
 }>();
@@ -173,7 +176,7 @@ function initials(name: string) {
               type="button"
               data-swipe-action
               class="flex h-full w-full items-center justify-end text-white transition-colors"
-              :class="armed ? 'bg-harbor-ink-soft' : 'bg-harbor-icon'"
+              :class="armed ? 'bg-harbor-fill-strong' : 'bg-harbor-fill'"
               aria-label="Call again"
               :disabled="callingId !== null"
               @click="
@@ -215,18 +218,28 @@ function initials(name: string) {
                   ><PhoneMissed class="size-3.5 shrink-0" />Missed</span
                 ></template
               ><template v-else
-                ><component :is="meetingType(meeting).icon" class="size-3.5 shrink-0" /><span
-                  class="truncate"
-                  >{{ detailOf(meeting) }}</span
-                ></template
+                ><component :is="meetingType(meeting).icon" class="size-3.5 shrink-0" /><span class="truncate">{{
+                  detailOf(meeting)
+                }}</span></template
               >
             </template>
             <template #trailing>
               <LoadingRipple v-if="callingId === meeting.id" class="size-4 text-harbor-icon" />
             </template>
-            <!-- Desktop only: call back on hover. A click opens the details, so they need no button of their own. -->
-            <template v-if="canCallBack(meeting)" #actions>
+            <!-- Desktop only: the meeting chat and call back on hover. A click opens the details, so they need no button
+                 of their own; the details also open the meeting chat on touch. -->
+            <template v-if="hasMeetingChat(meeting) || canCallBack(meeting)" #actions>
               <RoundButton
+                v-if="hasMeetingChat(meeting)"
+                tone="plain"
+                size="sm"
+                aria-label="Open meeting chat"
+                title="Meeting chat"
+                @click.stop="emit('chat', meeting)"
+                ><MessageCircleMore
+              /></RoundButton>
+              <RoundButton
+                v-if="canCallBack(meeting)"
                 tone="plain"
                 size="sm"
                 aria-label="Call again"

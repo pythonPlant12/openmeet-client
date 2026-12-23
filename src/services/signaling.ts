@@ -1,39 +1,19 @@
 // WebSocket signaling service for connecting to Rust SFU backend
 import { i18n } from '@/i18n';
+import type { ReceiveLayer } from '@/lib/receive-quality';
 import { cookieUtils } from '@/utils';
 
-const SIGNALING_PROTOCOL_VERSION = 2;
+// Bump with every change to the messages, on both sides (`openmeet-server/src/signaling/handler.rs`), so an old
+// client is refused instead of misreading messages. 3: room chat moved to meeting chats, receive layers.
+const SIGNALING_PROTOCOL_VERSION = 3;
 const AUTHENTICATION_TIMEOUT_MS = 5_000;
-
-export interface SignalingChatReplyPreview {
-  id: number;
-  participantId: string;
-  participantName: string;
-  /** Short excerpt of the quoted message. */
-  message: string;
-}
-
-export interface SignalingChatReaction {
-  emoji: string;
-  participantIds: string[];
-}
-
-export interface SignalingChatMessage {
-  /** Room-scoped ID that replies and reactions refer to. */
-  id: number;
-  participantId: string;
-  participantName: string;
-  message: string;
-  timestamp: number;
-  replyTo?: SignalingChatReplyPreview | null;
-  reactions?: SignalingChatReaction[];
-}
 
 export type SignalingMessage =
   | { type: 'authenticate'; protocolVersion: number; accessToken: string | null }
   | { type: 'authenticated'; protocolVersion: number; authenticated: boolean }
   | { type: 'join'; roomId: string; participantName: string; password?: string; screenShareOf?: string }
-  | { type: 'joined'; participantId: string; participantName: string }
+  /** A guest in a meeting room also gets the pass of the room's meeting chat (see `guestChatCredential`). */
+  | { type: 'joined'; participantId: string; participantName: string; guestChatToken?: string }
   | { type: 'offer'; targetId: string; sdp: string }
   | { type: 'answer'; targetId: string; sdp: string }
   | {
@@ -47,11 +27,11 @@ export type SignalingMessage =
   | { type: 'participantLeft'; participantId: string }
   | { type: 'streamOwner'; streamId: string; participantId: string; participantName: string }
   | { type: 'mediaStateChanged'; participantId: string; audioEnabled: boolean; videoEnabled: boolean }
-  | ({ type: 'chatMessage'; replyToId?: number } & SignalingChatMessage)
-  | { type: 'chatReaction'; messageId: number; emoji: string }
-  | { type: 'chatReactionsChanged'; messageId: number; reactions: SignalingChatReaction[] }
-  | { type: 'chatHistory'; messages: SignalingChatMessage[] }
+  /** Sent to guests, who have no social events connection, when the room's meeting chat changes. */
+  | { type: 'meetingChatChanged'; conversationId: string }
   | { type: 'muteParticipant'; targetId: string }
+  /** The video this client receives of another participant's camera or screen share; only its own forwarding changes. */
+  | { type: 'setReceiveLayer'; targetId: string; layer: ReceiveLayer }
   | { type: 'mutedBy'; participantId: string; participantName: string }
   | { type: 'error'; message: string };
 
@@ -217,24 +197,12 @@ export class SignalingService {
     });
   }
 
-  sendChatMessage(message: string, replyToId?: number): void {
-    this.send({
-      type: 'chatMessage',
-      id: 0, // Server assigns the ID, sender, and quote
-      participantId: '',
-      participantName: '',
-      message,
-      timestamp: Date.now(),
-      ...(replyToId === undefined ? {} : { replyToId }),
-    });
-  }
-
-  sendChatReaction(messageId: number, emoji: string): void {
-    this.send({ type: 'chatReaction', messageId, emoji });
-  }
-
   sendMuteParticipant(targetId: string): void {
     this.send({ type: 'muteParticipant', targetId });
+  }
+
+  sendReceiveLayer(targetId: string, layer: ReceiveLayer): void {
+    this.send({ type: 'setReceiveLayer', targetId, layer });
   }
 
   onConnectionChange(handler: ConnectionHandler): () => void {

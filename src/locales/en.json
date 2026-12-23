@@ -63,6 +63,13 @@
       "securityDescription": "Harden TURN, TLS, monitoring, and backups."
     }
   },
+  "appearance": {
+    "title": "Appearance",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark",
+    "matchApp": "Match app"
+  },
   "footer": {
     "tagline": "Open meetings. No account required.",
     "description": "Browser-first video calls, built in the open and available to everyone.",
@@ -383,6 +390,7 @@
     "reconnecting": "Connection lost. Reconnecting…",
     "joiningCall": "Joining the meeting…",
     "poorConnection": "Poor connection",
+    "poorConnectionWithReason": "Poor connection: {reason}",
     "warning": "Warning",
     "mediaWarning": "Media may freeze or become choppy.",
     "packetLoss": "Packet loss: {percent}%.",
@@ -537,8 +545,8 @@
       "placeholder": "Type a message...",
       "send": "Send message",
       "sendShort": "Send",
-      "subtitle": "Everyone in this meeting",
-      "footer": "Chat is cleared when the meeting ends",
+      "conversationSubtitle": "Messages stay in this conversation",
+      "meetingSubtitle": "Kept with this meeting's link",
       "expand": "Expand chat",
       "shrink": "Shrink chat"
     },
@@ -561,6 +569,14 @@
       "unmuteForMe": "Unmute for me",
       "muteForEveryone": "Mute for everyone",
       "mutedYou": "{name} muted you"
+    },
+    "receiveQuality": {
+      "title": "Video quality",
+      "auto": "Auto",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "off": "Video off"
     },
     "actions": {
       "open": "Open meeting actions",

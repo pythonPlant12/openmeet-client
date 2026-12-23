@@ -15,6 +15,7 @@ import { AnimatePresence, motion } from 'motion-v';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import ChatThread from '@/components/dashboard-page/chat/ChatThread.vue';
+import type { MessageStatus } from '@/components/dashboard-page/chat/message-status';
 import type { SenderAvatar } from '@/components/dashboard-page/chat/voice-message';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,7 +59,7 @@ const props = defineProps<{
   attachmentUrls?: Record<string, string>;
   isAttachmentLoading?: (path: string) => boolean;
   hasAttachmentError?: (path: string) => boolean;
-  loadAttachment?: (path: string) => void;
+  loadAttachment?: (path: string) => void | Promise<void>;
   unreadStartSequence?: number | null;
   groupMembers?: GroupMember[];
   groupMembersHasMore?: boolean;
@@ -68,6 +69,7 @@ const props = defineProps<{
   gifPreviewUrls?: Record<string, string>;
   isGifPreviewLoading?: (id: string) => boolean;
   senderAvatar?: (message: ConversationMessage) => SenderAvatar;
+  messageStatus?: (message: ConversationMessage) => MessageStatus | null;
 }>();
 const emit = defineEmits<{
   (event: 'back'): void;
@@ -86,6 +88,7 @@ const emit = defineEmits<{
   (event: 'search-gifs', query: string): void;
   (event: 'load-gif-previews', gifs: GifSearchResult[]): void;
   (event: 'select-gif', gif: GifSearchResult): void;
+  (event: 'retry', message: ConversationMessage): void;
 }>();
 
 // The header picture rings while the conversation's call is live (see the live call rules).
@@ -189,7 +192,7 @@ defineExpose({
   <section
     v-bind="swipeBack"
     data-chat-pane
-    class="flex h-full min-h-0 min-w-0 touch-pan-y flex-col bg-white transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:touch-auto"
+    class="flex h-full min-h-0 min-w-0 touch-pan-y flex-col bg-harbor-surface transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:touch-auto"
     :class="
       conversation || pendingFriend
         ? 'relative translate-x-0 opacity-100'
@@ -260,7 +263,7 @@ defineExpose({
                         surface="directMessages"
                         :online="selectedFriend.isOnline"
                         :status="selectedFriend.status"
-                        class="size-3 border-2 border-white" /></span
+                        class="size-3 border-2 border-harbor-surface" /></span
                     ><span class="min-w-0"
                       ><span id="conversation-title" class="block truncate text-base font-semibold text-harbor-ink">{{
                         selectedTitle
@@ -380,7 +383,7 @@ defineExpose({
           <div
             v-if="notificationWarning"
             data-notification-notice
-            class="pointer-events-auto mt-2 flex items-center justify-between gap-3 rounded-2xl bg-white py-1.5 pl-4 pr-1.5 text-sm text-harbor-ink shadow-[0_1px_2px_rgba(17,27,33,0.06),0_4px_14px_rgba(17,27,33,0.07)]"
+            class="pointer-events-auto mt-2 flex items-center justify-between gap-3 rounded-2xl bg-harbor-surface py-1.5 pl-4 pr-1.5 text-sm text-harbor-ink shadow-[0_1px_2px_rgba(17,27,33,0.06),0_4px_14px_rgba(17,27,33,0.07)]"
           >
             <p>
               {{
@@ -441,6 +444,7 @@ defineExpose({
           overlay-header
           :style="messagesTop ? { '--chat-messages-top': messagesTop } : undefined"
           :sender-avatar="senderAvatar"
+          :message-status="messageStatus"
           @scroll-top="emit('scroll-top')"
           @load-unread="(sequence) => emit('load-unread', sequence)"
           @send="emit('send')"
@@ -449,10 +453,11 @@ defineExpose({
           @search-gifs="(query) => emit('search-gifs', query)"
           @load-gif-previews="(gifs) => emit('load-gif-previews', gifs)"
           @select-gif="(gif) => emit('select-gif', gif)"
+          @retry="(message) => emit('retry', message)"
         >
         </ChatThread>
         <div v-else class="harbor-chat-canvas flex flex-1 items-center justify-center px-6 py-10 text-center">
-          <p class="max-w-sm rounded-xl bg-[#FFF8E8] px-4 py-3 text-sm text-[#80601D]">
+          <p class="max-w-sm rounded-xl bg-harbor-amber-soft px-4 py-3 text-sm text-harbor-amber-strong">
             Waiting for {{ pendingFriend?.name }} to accept this direct-message request.
           </p>
         </div> </motion.div
@@ -466,7 +471,7 @@ defineExpose({
         class="harbor-chat-canvas flex h-full flex-1 items-center justify-center px-6 py-10 text-center"
         ><div class="max-w-sm">
           <span
-            class="mx-auto flex size-14 items-center justify-center rounded-full bg-white text-harbor-icon shadow-[0_1px_2px_rgba(17,27,33,0.06),0_4px_14px_rgba(17,27,33,0.08)]"
+            class="mx-auto flex size-14 items-center justify-center rounded-full bg-harbor-surface text-harbor-icon shadow-[0_1px_2px_rgba(17,27,33,0.06),0_4px_14px_rgba(17,27,33,0.08)]"
             ><MessageCircleMore class="size-7"
           /></span>
           <h2 id="conversation-title" class="mt-5 text-xl font-semibold">Choose a conversation</h2>

@@ -12,10 +12,11 @@ import {
   UserX,
   X,
 } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import InfoPage from '@/components/dashboard-page/details/InfoPage.vue';
 import SharedMediaPanel from '@/components/dashboard-page/shared-media/SharedMediaPanel.vue';
+import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogTitle, HarborDialogContent } from '@/components/ui/dialog';
 import {
@@ -29,14 +30,18 @@ import { RoundButtonGroup } from '@/components/ui/round-button';
 import { toast } from '@/components/ui/toast';
 import { useFullAvatar } from '@/composables/useFullAvatar';
 import { userStatusOption } from '@/config/user-status.config';
-import type { ContactProfile, Friend, FriendRequest } from '@/services/social-api';
+import type { ContactProfile, Friend, FriendRequest, Friendship } from '@/services/social-api';
 
 const props = defineProps<{
   open: boolean;
   confirmationOpen: boolean;
   profile: ContactProfile | null;
   profileFriend: Friend | null;
+  /** The viewer's live friendship with this person; the friend button follows it. */
+  friendship?: Friendship;
   pendingRequest?: FriendRequest | null;
+  /** True while a friend request is being sent or cancelled. */
+  friendRequestBusy?: boolean;
   loading: boolean;
   error: string;
   removingId: string | null;
@@ -59,6 +64,18 @@ const fullAvatarUrl = useFullAvatar(
   () => isAvatarPreviewOpen.value,
 );
 const copiedNickname = ref(false);
+const friendButton = computed(() => {
+  switch (props.friendship ?? props.profile?.friendship ?? 'none') {
+    case 'none':
+      return 'add';
+    case 'requestSent':
+      return 'requested';
+    case 'requestReceived':
+      return props.pendingRequest ? 'respond' : 'none';
+    default:
+      return 'none';
+  }
+});
 const emit = defineEmits<{
   (event: 'update:open', value: boolean): void;
   (event: 'update:confirmationOpen', value: boolean): void;
@@ -66,6 +83,7 @@ const emit = defineEmits<{
   (event: 'chat'): void;
   (event: 'remove'): void;
   (event: 'add-friend'): void;
+  (event: 'cancel-request'): void;
   (event: 'accept-request', request: FriendRequest): void;
   (event: 'decline-request', request: FriendRequest): void;
 }>();
@@ -99,46 +117,10 @@ async function copyNickname(nickname: string) {
     :busy="!!profile && loading"
     @update:open="emit('update:open', $event)"
   >
-    <!-- Actions sit at the top right, in the same white pill as the chat header's call buttons. Removing a
-         friend asks for confirmation first. -->
-    <template v-if="profile" #actions>
-      <RoundButtonGroup v-if="pendingRequest" aria-label="Friend request actions">
-        <button
-          type="button"
-          class="size-10"
-          data-accept-friend-request
-          :disabled="respondingId !== null"
-          aria-label="Accept friend request"
-          title="Accept friend request"
-          @click="emit('accept-request', pendingRequest)"
-        >
-          <Check class="size-5" /></button
-        ><button
-          type="button"
-          class="size-10"
-          data-tone="destructive"
-          data-decline-friend-request
-          :disabled="respondingId !== null"
-          aria-label="Decline friend request"
-          title="Decline friend request"
-          @click="emit('decline-request', pendingRequest)"
-        >
-          <X class="size-5" />
-        </button>
-      </RoundButtonGroup>
-      <RoundButtonGroup v-else-if="profile.relationship === 'none' && !profileFriend" aria-label="Profile actions">
-        <button
-          type="button"
-          class="size-10"
-          data-add-friend
-          aria-label="Add friend"
-          title="Add friend"
-          @click="emit('add-friend')"
-        >
-          <UserPlus class="size-5" />
-        </button>
-      </RoundButtonGroup>
-      <RoundButtonGroup v-else-if="profileFriend" aria-label="Profile actions">
+    <!-- A friend's actions sit at the top right, in the same white pill as the chat header's call buttons.
+         Removing a friend asks for confirmation first. -->
+    <template v-if="profile && profileFriend" #actions>
+      <RoundButtonGroup v-if="profileFriend" aria-label="Profile actions">
         <button
           type="button"
           class="size-10"
@@ -184,6 +166,15 @@ async function copyNickname(nickname: string) {
     <div v-if="loading && !profile" class="flex min-h-64 items-center justify-center">
       <LoadingRipple class="size-7 text-harbor-accent" />
     </div>
+    <!-- A profile link can name no one, for example after a nickname change. -->
+    <p
+      v-else-if="!profile && error"
+      class="flex min-h-64 items-center justify-center text-center text-base font-semibold text-harbor-muted"
+      data-profile-unavailable
+      role="alert"
+    >
+      {{ error }}
+    </p>
     <div v-else-if="profile" class="space-y-8">
       <p
         v-if="error"
@@ -280,6 +271,54 @@ async function copyNickname(nickname: string) {
                 : 'No status message.'
           }}
         </p>
+        <!-- One friend button that follows the friendship. A friend's profile has none: Call and Chat are its
+             actions. -->
+        <div
+          v-if="profile.relationship !== 'owner' && friendButton !== 'none'"
+          class="flex flex-wrap items-center justify-center gap-3"
+          data-friend-button
+        >
+          <Button
+            v-if="friendButton === 'add'"
+            type="button"
+            variant="pill-accent"
+            size="pill"
+            data-add-friend
+            :disabled="friendRequestBusy"
+            @click="emit('add-friend')"
+            ><UserPlus />Add friend</Button
+          >
+          <Button
+            v-else-if="friendButton === 'requested'"
+            type="button"
+            variant="pill"
+            size="pill"
+            data-cancel-friend-request
+            title="Cancel friend request"
+            :disabled="friendRequestBusy"
+            @click="emit('cancel-request')"
+            ><Check />Requested</Button
+          >
+          <template v-else-if="friendButton === 'respond' && pendingRequest">
+            <Button
+              type="button"
+              variant="pill"
+              size="pill"
+              data-decline-friend-request
+              :disabled="!!respondingId"
+              @click="emit('decline-request', pendingRequest)"
+              ><X />Decline</Button
+            ><Button
+              type="button"
+              variant="pill-accent"
+              size="pill"
+              data-accept-friend-request
+              :disabled="!!respondingId"
+              @click="emit('accept-request', pendingRequest)"
+              ><Check />Accept</Button
+            >
+          </template>
+        </div>
       </section>
       <section class="grid gap-4 rounded-[1.4rem] bg-harbor-app p-4 text-sm sm:grid-cols-3">
         <div class="inline-flex min-w-0 items-center gap-3 text-harbor-muted">
@@ -313,7 +352,7 @@ async function copyNickname(nickname: string) {
   </InfoPage>
   <Dialog :open="isAvatarPreviewOpen" @update:open="isAvatarPreviewOpen = $event"
     ><HarborDialogContent
-      overlay-class="!z-[1050] bg-harbor-ink/50 backdrop-blur-lg"
+      overlay-class="!z-[1050] bg-harbor-shade/50 backdrop-blur-lg"
       hide-close
       class="!z-[1050] w-auto max-w-[min(88dvw,42rem)] border-0 bg-transparent p-0 shadow-none"
       ><DialogTitle class="sr-only">{{ profile?.name }} profile picture</DialogTitle

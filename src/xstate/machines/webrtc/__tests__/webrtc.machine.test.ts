@@ -8,6 +8,16 @@ import { webrtcMachine } from '../index';
 
 vi.mock('@/components/ui/toast', () => ({ toast: vi.fn() }));
 
+const signaling = vi.hoisted(() => ({
+  sendReceiveLayer: vi.fn(),
+  sendMediaStateChanged: vi.fn(),
+  sendMuteParticipant: vi.fn(),
+}));
+vi.mock('../actors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../actors')>()),
+  getSignalingService: () => signaling,
+}));
+
 describe('WebRTC Machine', () => {
   const createTestActor = () => {
     const machine = webrtcMachine.provide({
@@ -285,42 +295,113 @@ describe('WebRTC Machine', () => {
     actor.stop();
   });
 
-  it('loads room chat history before appending live messages', async () => {
+  it("keeps a guest's meeting chat pass from the join until the call ends or the room is rejoined", async () => {
+    const actor = createActor(
+      webrtcMachine.provide({
+        actors: {
+          initMedia: fromPromise(async () => ({ getTracks: () => [] }) as unknown as MediaStream),
+          joinRoom: fromCallback(({ sendBack }) => {
+            sendBack({
+              type: 'JOINED',
+              participantId: 'participant-1',
+              participantName: 'Guest',
+              guestChatToken: 'guest-pass',
+            });
+            sendBack({ type: 'CONNECTION_STATE_CHANGED', state: 'connected' });
+          }),
+        },
+      }),
+    );
+    actor.start();
+    expect(actor.getSnapshot().context.guestChatToken).toBeNull();
+
+    actor.send({ type: 'INIT_MEDIA', participantName: 'Guest' });
+    await waitFor(actor, (state) => state.matches('mediaReady'));
+    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Guest' });
+    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+    expect(actor.getSnapshot().context.guestChatToken).toBe('guest-pass');
+
+    // The server ends the pass with the old connection; the rejoin brings a new one.
+    actor.send({ type: 'SIGNALING_RESTORED' });
+    expect(actor.getSnapshot().context.guestChatToken).toBeNull();
+    actor.send({ type: 'JOINED', participantId: 'participant-2', participantName: 'Guest', guestChatToken: 'new-pass' });
+    expect(actor.getSnapshot().context.guestChatToken).toBe('new-pass');
+
+    actor.send({ type: 'LEAVE_ROOM' });
+    expect(actor.getSnapshot().context.guestChatToken).toBeNull();
+    actor.stop();
+  });
+
+  it("sends the viewer's video choice for another person and keeps it until the call ends", async () => {
     const actor = createTestActor();
     actor.start();
-
     actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
     await waitFor(actor, (state) => state.matches('mediaReady'));
     actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
     await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    expect(actor.getSnapshot().context.receiveQualities.get('participant-2')).toBeUndefined();
 
-    actor.send({
-      type: 'CHAT_HISTORY_RECEIVED',
-      messages: [
-        {
-          id: 1,
-          participantId: 'participant-2',
-          participantName: 'Bob',
-          message: 'Earlier message',
-          timestamp: 1,
-        },
-      ],
-    });
-    actor.send({
-      type: 'CHAT_MESSAGE_RECEIVED',
-      id: 2,
-      participantId: 'participant-2',
-      participantName: 'Bob',
-      message: 'Live message',
-      timestamp: 2,
-      replyTo: { id: 1, participantId: 'participant-2', participantName: 'Bob', message: 'Earlier message' },
-    });
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-2', quality: 'low' });
+    expect(signaling.sendReceiveLayer).toHaveBeenLastCalledWith('participant-2', 'low');
+    expect(actor.getSnapshot().context.receiveQualities.get('participant-2')).toBe('low');
 
-    expect(actor.getSnapshot().context.chatMessages.map((message) => message.message)).toEqual([
-      'Earlier message',
-      'Live message',
+    // A rejoin after the signaling dropped: the SFU forgot the choice, so it goes again when Bob is announced.
+    signaling.sendReceiveLayer.mockClear();
+    actor.send({ type: 'SIGNALING_RESTORED' });
+    actor.send({ type: 'JOINED', participantId: 'participant-9', participantName: 'Alice' });
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-3', participantName: 'Cy' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([['participant-2', 'low']]);
+
+    actor.send({ type: 'PARTICIPANT_LEFT', participantId: 'participant-2' });
+    expect(actor.getSnapshot().context.receiveQualities.has('participant-2')).toBe(false);
+
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-3', quality: 'off' });
+    actor.send({ type: 'LEAVE_ROOM' });
+    expect(actor.getSnapshot().context.receiveQualities.size).toBe(0);
+    actor.stop();
+  });
+
+  it("sends the layer Auto picks for another person's tiles only when it changes", async () => {
+    const actor = createTestActor();
+    actor.start();
+    actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches('mediaReady'));
+    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    signaling.sendReceiveLayer.mockClear();
+
+    // The SFU starts on the top layer, so Auto picking it needs no message.
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'high' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'low' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'low' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'medium' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([
+      ['participant-2', 'low'],
+      ['participant-2', 'medium'],
     ]);
-    expect(actor.getSnapshot().context.chatMessages[1]?.replyTo?.id).toBe(1);
+
+    // A fixed choice wins over Auto; going back to Auto receives what the tiles picked meanwhile.
+    signaling.sendReceiveLayer.mockClear();
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-2', quality: 'high' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'low' });
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-2', quality: 'auto' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([
+      ['participant-2', 'high'],
+      ['participant-2', 'low'],
+    ]);
+
+    // After a rejoin the SFU starts on the top layer again, so Auto's layer goes again.
+    signaling.sendReceiveLayer.mockClear();
+    actor.send({ type: 'SIGNALING_RESTORED' });
+    actor.send({ type: 'JOINED', participantId: 'participant-9', participantName: 'Alice' });
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([['participant-2', 'low']]);
+
+    actor.send({ type: 'PARTICIPANT_LEFT', participantId: 'participant-2' });
+    expect(actor.getSnapshot().context.autoReceiveLayers.has('participant-2')).toBe(false);
     actor.stop();
   });
 
@@ -353,31 +434,44 @@ describe('WebRTC Machine', () => {
     actor.stop();
   });
 
-  it('replaces the reactions of the changed chat message only', async () => {
-    const actor = createTestActor();
+  it('applies microphone and camera toggles made while the connection is still being set up', async () => {
+    const microphone = { enabled: true };
+    const camera = { enabled: true };
+    const stream = {
+      getTracks: () => [microphone, camera],
+      getAudioTracks: () => [microphone],
+      getVideoTracks: () => [camera],
+    } as unknown as MediaStream;
+    const actor = createActor(
+      webrtcMachine.provide({
+        actors: {
+          initMedia: fromPromise(async () => stream),
+          joinRoom: fromCallback(({ sendBack }) => {
+            sendBack({ type: 'JOINED', participantId: 'participant-1', participantName: 'Alice' });
+            sendBack({ type: 'ICE_CONNECTION_STATE_CHANGED', state: 'checking' });
+          }),
+        },
+      }),
+    );
     actor.start();
-
     actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
     await waitFor(actor, (state) => state.matches('mediaReady'));
     actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
-    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+    await waitFor(actor, (state) => state.context.localParticipantId === 'participant-1');
+    expect(actor.getSnapshot().matches({ connected: 'joiningRoom' })).toBe(true);
 
-    actor.send({
-      type: 'CHAT_HISTORY_RECEIVED',
-      messages: [
-        { id: 1, participantId: 'participant-2', participantName: 'Bob', message: 'One', timestamp: 1 },
-        { id: 2, participantId: 'participant-2', participantName: 'Bob', message: 'Two', timestamp: 2 },
-      ],
-    });
-    actor.send({
-      type: 'CHAT_REACTIONS_CHANGED',
-      messageId: 2,
-      reactions: [{ emoji: '👍', participantIds: ['participant-1'] }],
-    });
+    actor.send({ type: 'TOGGLE_AUDIO', participantId: 'participant-1', enabled: false });
+    actor.send({ type: 'TOGGLE_VIDEO', participantId: 'participant-1', enabled: false });
 
-    const [first, second] = actor.getSnapshot().context.chatMessages;
-    expect(first?.reactions).toBeUndefined();
-    expect(second?.reactions).toEqual([{ emoji: '👍', participantIds: ['participant-1'] }]);
+    const local = actor.getSnapshot().context.participants.get('participant-1');
+    expect(local?.audioEnabled).toBe(false);
+    expect(local?.videoEnabled).toBe(false);
+    expect(microphone.enabled).toBe(false);
+    expect(camera.enabled).toBe(false);
+
+    actor.send({ type: 'ICE_CONNECTION_STATE_CHANGED', state: 'connected' });
+    expect(actor.getSnapshot().matches({ connected: 'inCall' })).toBe(true);
+    expect(actor.getSnapshot().context.participants.get('participant-1')?.audioEnabled).toBe(false);
     actor.stop();
   });
 });

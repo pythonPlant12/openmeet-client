@@ -1,5 +1,8 @@
 import type { Conversation, MessageReaction } from '@/services/social-api';
 
+/** How many conversations one user can pin. The server enforces the same limit. */
+export const MAX_PINNED_CONVERSATIONS = 5;
+
 export interface ConversationActivity {
   lastActivityAt: number;
   unreadCount: number;
@@ -10,6 +13,16 @@ function updatedAt(conversation: Conversation) {
   return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
+// Unpinned conversations get 0, so every pin sorts above them.
+function pinnedAt(conversation: Conversation) {
+  const timestamp = conversation.pinnedAt ? Date.parse(conversation.pinnedAt) : 0;
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+/**
+ * Orders the conversations list: pinned conversations first, newest pin first, then the most recently active. Every
+ * chat view and segment keeps this order.
+ */
 export function sortConversationsByActivity(
   conversations: Conversation[],
   activity: Record<string, ConversationActivity>,
@@ -18,9 +31,12 @@ export function sortConversationsByActivity(
     .map((conversation, index) => ({
       conversation,
       index,
+      pinnedAt: pinnedAt(conversation),
       activityAt: activity[conversation.id]?.lastActivityAt ?? updatedAt(conversation),
     }))
-    .sort((left, right) => right.activityAt - left.activityAt || left.index - right.index)
+    .sort(
+      (left, right) => right.pinnedAt - left.pinnedAt || right.activityAt - left.activityAt || left.index - right.index,
+    )
     .map(({ conversation }) => conversation);
 }
 

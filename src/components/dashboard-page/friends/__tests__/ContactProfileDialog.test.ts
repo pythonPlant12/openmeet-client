@@ -27,6 +27,29 @@ const stubs = {
 };
 
 describe('ContactProfileDialog', () => {
+  it('says why there is no profile to show', () => {
+    const wrapper = mount(ContactProfileDialog, {
+      props: {
+        open: true,
+        confirmationOpen: false,
+        profile: null,
+        profileFriend: null,
+        loading: false,
+        error: 'Profile not found',
+        removingId: null,
+        opening: null,
+        callActive: false,
+        avatarUrls: {},
+        avatarLoading: false,
+        formatDate: () => 'Unavailable',
+      },
+      global: { stubs },
+    });
+
+    expect(wrapper.text()).toContain('Profile info');
+    expect(wrapper.text()).toContain('Profile not found');
+  });
+
   it('keeps the profile layout while live details load so the dialog does not jump', () => {
     const wrapper = mount(ContactProfileDialog, {
       props: {
@@ -44,6 +67,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: false,
           relationship: 'friend',
+          friendship: 'friends',
         },
         profileFriend: null,
         loading: true,
@@ -85,6 +109,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: true,
           relationship: 'friend',
+          friendship: 'friends',
         },
         profileFriend: { id: 'friend-1', name: 'Alex Smith', email: 'alex@example.com', isOnline: true },
         loading: false,
@@ -112,7 +137,7 @@ describe('ContactProfileDialog', () => {
     );
   });
 
-  it('shows only public details and an Add friend action to people who are not friends', async () => {
+  it('shows only public details and a prominent Add friend button to people who are not friends', async () => {
     const wrapper = mount(ContactProfileDialog, {
       props: {
         open: true,
@@ -129,8 +154,10 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: false,
           relationship: 'none',
+          friendship: 'none',
         },
         profileFriend: null,
+        friendship: 'none',
         loading: false,
         error: '',
         removingId: null,
@@ -146,11 +173,56 @@ describe('ContactProfileDialog', () => {
     expect(wrapper.text()).not.toContain('Status shared with friends');
     expect(wrapper.text()).toContain('Shared with friends');
     expect(wrapper.text()).not.toContain('Appear offline');
-    await wrapper.get('[data-add-friend]').trigger('click');
+    // The friend button is labelled and sits on the profile itself, not under the header's more menu.
+    expect(wrapper.find('[data-info-page-actions] [data-add-friend]').exists()).toBe(false);
+    const addFriend = wrapper.get('[data-friend-button] [data-add-friend]');
+    expect(addFriend.text()).toBe('Add friend');
+    expect(addFriend.classes()).toContain('harbor-pill-button-accent');
+    await addFriend.trigger('click');
     expect(wrapper.emitted('add-friend')).toHaveLength(1);
   });
 
-  it('offers accept or decline instead of Add friend for a pending requester profile', async () => {
+  it('reads Requested after a request is sent, and cancels the request when clicked', async () => {
+    const wrapper = mount(ContactProfileDialog, {
+      props: {
+        open: true,
+        confirmationOpen: false,
+        profile: {
+          id: 'person-1',
+          name: 'Sam Lee',
+          nickname: 'sam',
+          email: '',
+          avatarUrl: null,
+          status: 'offline',
+          statusMessage: '',
+          createdAt: '2026-08-17T12:00:00Z',
+          lastSeenAt: null,
+          isOnline: false,
+          relationship: 'none',
+          friendship: 'none',
+        },
+        profileFriend: null,
+        friendship: 'requestSent',
+        loading: false,
+        error: '',
+        removingId: null,
+        opening: null,
+        callActive: false,
+        avatarUrls: {},
+        avatarLoading: false,
+        formatDate: () => '17 Aug 2026',
+      },
+      global: { stubs },
+    });
+
+    expect(wrapper.find('[data-add-friend]').exists()).toBe(false);
+    const requested = wrapper.get('[data-friend-button] [data-cancel-friend-request]');
+    expect(requested.text()).toBe('Requested');
+    await requested.trigger('click');
+    expect(wrapper.emitted('cancel-request')).toHaveLength(1);
+  });
+
+  it('offers Accept and Decline instead of Add friend on a requester profile', async () => {
     const request = {
       id: 'request-1',
       user: { id: 'person-1', name: 'Sam Lee', email: 'sam@example.com', isOnline: false },
@@ -172,8 +244,10 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: false,
           relationship: 'none',
+          friendship: 'requestReceived',
         },
         profileFriend: null,
+        friendship: 'requestReceived',
         pendingRequest: request,
         loading: false,
         error: '',
@@ -189,10 +263,51 @@ describe('ContactProfileDialog', () => {
     });
 
     expect(wrapper.find('[data-add-friend]').exists()).toBe(false);
-    await wrapper.get('[data-accept-friend-request]').trigger('click');
-    await wrapper.get('[data-decline-friend-request]').trigger('click');
+    const accept = wrapper.get('[data-friend-button] [data-accept-friend-request]');
+    const decline = wrapper.get('[data-friend-button] [data-decline-friend-request]');
+    expect(accept.text()).toBe('Accept');
+    expect(decline.text()).toBe('Decline');
+    await accept.trigger('click');
+    await decline.trigger('click');
     expect(wrapper.emitted('accept-request')?.[0]).toEqual([request]);
     expect(wrapper.emitted('decline-request')?.[0]).toEqual([request]);
+  });
+
+  it('shows no friend button on a friend profile', () => {
+    const wrapper = mount(ContactProfileDialog, {
+      props: {
+        open: true,
+        confirmationOpen: false,
+        profile: {
+          id: 'friend-1',
+          name: 'Alex Smith',
+          nickname: 'alex',
+          email: 'alex@example.com',
+          avatarUrl: null,
+          status: 'available',
+          statusMessage: '',
+          createdAt: '2026-08-17T12:00:00Z',
+          lastSeenAt: null,
+          isOnline: true,
+          relationship: 'friend',
+          friendship: 'friends',
+        },
+        profileFriend: { id: 'friend-1', name: 'Alex Smith', email: 'alex@example.com', isOnline: true },
+        friendship: 'friends',
+        loading: false,
+        error: '',
+        removingId: null,
+        opening: null,
+        callActive: false,
+        avatarUrls: {},
+        avatarLoading: false,
+        formatDate: () => '17 Aug 2026',
+      },
+      global: { stubs },
+    });
+
+    expect(wrapper.find('[data-friend-button]').exists()).toBe(false);
+    expect(wrapper.find('[data-info-page-actions] [data-open-chat]').exists()).toBe(true);
   });
 
   it('shows your own status on the avatar, without status chips', () => {
@@ -212,6 +327,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: true,
           relationship: 'owner',
+          friendship: 'none',
         },
         profileFriend: null,
         loading: false,
@@ -255,6 +371,7 @@ describe('ContactProfileDialog', () => {
           lastSeenAt: null,
           isOnline: true,
           relationship: 'friend',
+          friendship: 'friends',
         },
         profileFriend: null,
         loading: false,
@@ -291,6 +408,7 @@ describe('ContactProfileDialog', () => {
         lastSeenAt: null,
         isOnline: true,
         relationship: 'friend' as const,
+        friendship: 'friends' as const,
       },
       profileFriend: friend,
       loading: false,
@@ -336,6 +454,7 @@ describe('ContactProfileDialog', () => {
       lastSeenAt: null,
       isOnline: true,
       relationship: 'friend' as const,
+      friendship: 'friends' as const,
     };
     const mountProfile = (inLiveCall: boolean) =>
       mount(ContactProfileDialog, {

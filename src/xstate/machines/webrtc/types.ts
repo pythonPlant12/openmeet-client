@@ -1,4 +1,4 @@
-import type { SignalingChatMessage, SignalingChatReaction } from '@/services/signaling';
+import type { ReceiveQuality, VideoLayer } from '@/lib/receive-quality';
 import type { ConnectionQualityStats, DeviceConstraints } from '@/services/webrtc-sfu';
 
 export type ConnectionQuality = 'good' | 'poor';
@@ -13,8 +13,6 @@ export interface Participant {
   /** Set when this participant is someone's screen share rather than a person. */
   screenShareOf?: string | null;
 }
-
-export type ChatMessage = SignalingChatMessage;
 
 export interface SFUContext {
   // Media
@@ -47,9 +45,24 @@ export interface SFUContext {
   // Internal tracking
   streamOwnerMap: Map<string, string>;
 
-  // Chat
-  chatMessages: ChatMessage[];
-  hasLoadedChatHistory: boolean;
+  /**
+   * What you chose to receive of each other participant's video (their camera, or a screen share), by participant
+   * ID. A participant without an entry gets the default (Auto). It lasts until you leave the call and is sent again
+   * after a rejoin, since the SFU forgets it with the old connection.
+   */
+  receiveQualities: Map<string, ReceiveQuality>;
+
+  /**
+   * The layer Auto picked for each other participant from their tiles' size and your connection, kept while a fixed
+   * choice is in use too, so going back to Auto receives it at once. Without an entry Auto receives the top layer.
+   */
+  autoReceiveLayers: Map<string, VideoLayer>;
+
+  /**
+   * A guest's pass to the room's meeting chat, from the join. It ends when this connection leaves the room, so a
+   * rejoin brings a new one. `null` for signed-in people, calls, and outside a room.
+   */
+  guestChatToken: string | null;
 
   // Error
   error: string | null;
@@ -71,21 +84,19 @@ export type SFUUserEvents =
   | { type: 'EXPAND' }
   | { type: 'TOGGLE_AUDIO'; participantId: string; enabled: boolean }
   | { type: 'TOGGLE_VIDEO'; participantId: string; enabled: boolean }
-  | { type: 'SEND_CHAT_MESSAGE'; message: string; replyToId?: number }
-  | { type: 'SEND_CHAT_REACTION'; messageId: number; emoji: string }
   | { type: 'MUTE_PARTICIPANT'; participantId: string }
+  | { type: 'SET_RECEIVE_QUALITY'; participantId: string; quality: ReceiveQuality }
+  /** The participant's tiles picked a new layer for Auto. */
+  | { type: 'AUTO_RECEIVE_LAYER'; participantId: string; layer: VideoLayer }
   | { type: 'RETRY' };
 
 // Signaling events (from server via WebSocket)
 export type SFUSignalingEvents =
-  | { type: 'JOINED'; participantId: string; participantName: string }
+  | { type: 'JOINED'; participantId: string; participantName: string; guestChatToken?: string | null }
   | { type: 'PARTICIPANT_JOINED'; participantId: string; participantName: string; screenShareOf?: string | null }
   | { type: 'PARTICIPANT_LEFT'; participantId: string }
   | { type: 'STREAM_OWNER'; streamId: string; participantId: string; participantName: string }
   | { type: 'MEDIA_STATE_CHANGED'; participantId: string; audioEnabled: boolean; videoEnabled: boolean }
-  | ({ type: 'CHAT_MESSAGE_RECEIVED' } & ChatMessage)
-  | { type: 'CHAT_HISTORY_RECEIVED'; messages: ChatMessage[] }
-  | { type: 'CHAT_REACTIONS_CHANGED'; messageId: number; reactions: SignalingChatReaction[] }
   | { type: 'MUTED_BY'; participantName: string }
   | { type: 'SERVER_ERROR'; message: string };
 

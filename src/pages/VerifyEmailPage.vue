@@ -51,27 +51,31 @@ onMounted(async () => {
   >
     <div class="space-y-6" :data-verify-state="state">
       <div v-if="state === 'verifying'" class="flex justify-center py-4" role="status">
-        <LoadingRipple class="text-[#0B7A75]" />
+        <LoadingRipple class="text-harbor-accent" />
         <span class="sr-only">{{ t('auth.verify.verifying') }}</span>
       </div>
 
       <div
         v-else-if="state === 'verified'"
         role="status"
-        class="flex items-start gap-3 rounded-xl bg-[#E6F4F1] p-4 text-sm leading-6 text-[#27595D]"
+        class="flex items-start gap-3 rounded-xl bg-harbor-accent-soft p-4 text-sm leading-6 text-harbor-ink-soft"
       >
-        <CircleCheck class="mt-0.5 size-5 shrink-0 text-[#0B7A75]" />
+        <CircleCheck class="mt-0.5 size-5 shrink-0 text-harbor-accent" />
         {{ t('auth.verify.success') }}
       </div>
 
-      <div v-else role="alert" class="flex items-start gap-2.5 rounded-xl bg-[#fff0ef] p-3.5 text-sm text-[#a62f2f]">
+      <div
+        v-else
+        role="alert"
+        class="flex items-start gap-2.5 rounded-xl bg-harbor-danger-soft p-3.5 text-sm text-harbor-danger-strong"
+      >
         <AlertCircle class="mt-0.5 size-4 shrink-0" />
         {{ state === 'missingToken' ? t('auth.verify.missingToken') : t('auth.verify.failure') }}
       </div>
 
       <template v-if="state !== 'verifying'">
         <Button v-if="isAuthenticated" as-child variant="pill" class="h-12 w-full text-base">
-          <RouterLink :to="state === 'verified' ? '/dashboard' : '/account'">
+          <RouterLink :to="state === 'verified' ? '/dashboard' : '/account/me'">
             {{ state === 'verified' ? t('auth.verify.goToDashboard') : t('auth.verify.goToProfile') }}
           </RouterLink>
         </Button>

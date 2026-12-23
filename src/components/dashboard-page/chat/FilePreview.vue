@@ -101,7 +101,7 @@ const slideTransition = computed(() => ({
   <Dialog :open="attachments.length > 0" @update:open="(open) => !open && emit('close')">
     <HarborDialogContent
       hide-close
-      overlay-class="!z-[1060] bg-harbor-ink/70 backdrop-blur-lg"
+      overlay-class="!z-[1060] bg-harbor-shade/70 backdrop-blur-lg"
       class="harbor-media-viewer marketing-font !z-[1060] left-0 top-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 bg-transparent p-0 text-white shadow-none sm:rounded-none"
     >
       <DialogTitle class="sr-only">Media preview</DialogTitle>

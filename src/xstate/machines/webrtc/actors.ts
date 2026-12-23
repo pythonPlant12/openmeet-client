@@ -70,7 +70,12 @@ export const joinRoomActor = fromCallback<SFUEvents, JoinRoomInput>(({ sendBack,
   // Setup signaling event handlers that send events back to the parent machine
   signalingService.on('joined', (message) => {
     if (message.type === 'joined') {
-      sendBack({ type: 'JOINED', participantId: message.participantId, participantName: message.participantName });
+      sendBack({
+        type: 'JOINED',
+        participantId: message.participantId,
+        participantName: message.participantName,
+        guestChatToken: message.guestChatToken ?? null,
+      });
     }
   });
 
@@ -125,30 +130,11 @@ export const joinRoomActor = fromCallback<SFUEvents, JoinRoomInput>(({ sendBack,
     }
   });
 
-  signalingService.on('chatMessage', (message) => {
-    if (message.type === 'chatMessage') {
-      sendBack({
-        type: 'CHAT_MESSAGE_RECEIVED',
-        id: message.id,
-        participantId: message.participantId,
-        participantName: message.participantName,
-        message: message.message,
-        timestamp: message.timestamp,
-        replyTo: message.replyTo ?? null,
-        reactions: message.reactions ?? [],
-      });
-    }
-  });
-
-  signalingService.on('chatHistory', (message) => {
-    if (message.type === 'chatHistory') {
-      sendBack({ type: 'CHAT_HISTORY_RECEIVED', messages: message.messages });
-    }
-  });
-
-  signalingService.on('chatReactionsChanged', (message) => {
-    if (message.type === 'chatReactionsChanged') {
-      sendBack({ type: 'CHAT_REACTIONS_CHANGED', messageId: message.messageId, reactions: message.reactions });
+  // Guests have no social events connection, so the server tells them over signaling when the meeting chat
+  // changes. The chat panel reloads on the same window event signed-in people get from App.
+  signalingService.on('meetingChatChanged', (message) => {
+    if (message.type === 'meetingChatChanged') {
+      window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
     }
   });
 

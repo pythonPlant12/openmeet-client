@@ -20,6 +20,7 @@ const conversation: Conversation = {
   messageCount: 3,
   unreadCount: 0,
   markedUnread: true,
+  pinnedAt: null,
   liveCall: null,
   createdAt: '2026-10-04T12:00:00Z',
   updatedAt: '2026-10-04T12:00:00Z',
@@ -54,6 +55,7 @@ function mountSidebar(props: Record<string, unknown> = {}, options: { attachTo?:
       segment: null,
       segments: [],
       segmentUnreadCounts: {},
+      pinLimitReached: false,
       ...props,
     },
     global: { stubs: { LoadingRipple: { template: '<span data-loading />' } } },
@@ -110,7 +112,7 @@ describe('ConversationsSidebar', () => {
     expect(avatar.classList).toContain('border-2');
     expect(avatar.classList).toContain('border-[#2DA58F]');
     expect(dot.classes()).toContain('border-[3px]');
-    expect(dot.classes()).toContain('border-white');
+    expect(dot.classes()).toContain('border-harbor-surface');
     const offline = mountSidebar({ isDirectOnline: () => false });
     const offlineAvatar = offline.get('[data-conversation-avatar]').element as HTMLElement;
 

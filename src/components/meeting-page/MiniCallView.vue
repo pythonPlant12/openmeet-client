@@ -4,12 +4,15 @@ import { Maximize2, PhoneOff, PictureInPicture2 } from 'lucide-vue-next';
 import { computed, nextTick, provide, ref, toRef, watch, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConnectionQualityWarning from '@/components/meeting-page/ConnectionQualityWarning.vue';
 import MeetingActionMenu from '@/components/meeting-page/MeetingActionMenu.vue';
 import MeetingMediaControl from '@/components/meeting-page/MeetingMediaControl.vue';
 import VideoGrid from '@/components/meeting-page/VideoGrid.vue';
 import { useActiveSpeaker } from '@/composables/useActiveSpeaker';
+import { useAppearance } from '@/composables/useAppearance';
 import { useActiveCallLayout } from '@/composables/useCallLayoutState';
 import { useElementSize } from '@/composables/useOwnWindowObservers';
+import type { PoorConnection } from '@/lib/connection-warning';
 import { callFormFactor, selectCallLayout } from '@/lib/meeting-layout';
 import { MENU_CONTAINER_PADDING, type MenuBounds, menuContainerKey } from '@/lib/menu-container';
 import { playHaptic } from '@/services/haptics';
@@ -20,8 +23,10 @@ import type { Participant } from '@/xstate/machines/webrtc/types';
 // screen at a small size: the same video grid with the call's layout and pin, and the call screen's controls
 // (microphone and camera with their device menus, the ⋮ menu with the layout, and Leave), only smaller. Expand
 // and pop out sit at the top right. The controls show on hover with a mouse, while `controlsShown` is set, and
-// while one of their menus is open. Their menus open inside this view in the call's dark style, and it reports
-// where they reach (`menu-bounds`), so the mini call can grow to hold them.
+// while one of their menus is open. The whole view, its menus included, takes the call screen's appearance (see
+// useAppearance). Its menus open inside this view, and it reports where they reach (`menu-bounds`), so the mini
+// call can grow to hold them. While the connection is poor, a
+// warning shows at the top left in `warningForm` (a dot on the mini call, compact in the popout), controls or not.
 const props = defineProps<{
   participants: Participant[];
   isMuted?: boolean;
@@ -46,6 +51,9 @@ const props = defineProps<{
   isPresenting?: boolean;
   statuses?: Record<string, UserStatus>;
   avatarUrls?: Record<string, string>;
+  /** Set while the call's connection is poor. */
+  poorConnection?: PoorConnection | null;
+  warningForm?: 'compact' | 'dot';
 }>();
 const emit = defineEmits<{
   /** A single tap on the video. */
@@ -67,6 +75,15 @@ const { t } = useI18n();
 const participants = toRef(props, 'participants');
 const { activeSpeakerId, speakingIds } = useActiveSpeaker(participants);
 const layout = useActiveCallLayout();
+// The call screen's appearance scope classes (see index.css): dark, light, or none while it matches the app.
+const { callScreenTone } = useAppearance();
+const scopes = computed(() => {
+  if (callScreenTone.value === 'dark')
+    return { view: 'call-screen-dark', menus: 'meeting-immersive', controls: 'meeting-controls-dark' };
+  if (callScreenTone.value === 'light')
+    return { view: 'call-screen-light', menus: 'meeting-immersive-light', controls: 'meeting-controls-light' };
+  return { view: '', menus: '', controls: '' };
+});
 
 // The ⋮ menu marks the layout on screen, which follows this view's own size until the person picks one.
 const root = ref<HTMLElement | null>(null);
@@ -185,9 +202,9 @@ function onLeave() {
 </script>
 
 <template>
-  <div ref="root" class="group relative size-full bg-[#0B0F10]" data-mini-call-view>
-    <!-- Menus opened from the controls: dark like the call screen's, and a size smaller. -->
-    <div ref="menuLayer" class="mini-call-menus meeting-immersive absolute left-0 top-0" />
+  <div ref="root" class="group relative size-full bg-harbor-stage" :class="scopes.view" data-mini-call-view>
+    <!-- Menus opened from the controls: in the call screen's appearance, and a size smaller. -->
+    <div ref="menuLayer" class="mini-call-menus absolute left-0 top-0" :class="scopes.menus" />
     <VideoGrid
       :active-speaker-id="activeSpeakerId"
       :speaking-ids="speakingIds"
@@ -205,8 +222,19 @@ function onLeave() {
       @toggle-fullscreen="emit('expand')"
     />
     <div
-      class="meeting-controls-dark absolute right-0 top-0 z-10 flex items-center gap-1 p-1.5 transition-opacity duration-200 [--meeting-control-icon:1rem] [--meeting-control-size:2rem]"
-      :class="revealClass"
+      v-if="poorConnection"
+      class="pointer-events-none absolute left-0 top-0 z-10 flex max-w-[60%]"
+      :class="warningForm === 'compact' ? 'p-1.5' : 'p-3'"
+    >
+      <ConnectionQualityWarning
+        :form="warningForm ?? 'dot'"
+        :reason="poorConnection.reason"
+        :packet-loss-percent="poorConnection.packetLossPercent"
+      />
+    </div>
+    <div
+      class="absolute right-0 top-0 z-10 flex items-center gap-1 p-1.5 transition-opacity duration-200 [--meeting-control-icon:1rem] [--meeting-control-size:2rem]"
+      :class="[revealClass, scopes.controls]"
       data-mini-call-top-controls
     >
       <button
@@ -233,8 +261,12 @@ function onLeave() {
     </div>
     <!-- The call screen's controls bar, smaller: [mic▾ camera▾] [⋮] then Leave in red, as tall as the trays. -->
     <div
-      class="meeting-controls-dark marketing-font absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-1 p-1.5 text-harbor-ink transition-opacity duration-200 [--meeting-control-icon:1rem]"
-      :class="[revealClass, compact ? '[--meeting-control-size:1.75rem]' : 'gap-1.5 [--meeting-control-size:2rem]']"
+      class="marketing-font absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-1 p-1.5 text-harbor-ink transition-opacity duration-200 [--meeting-control-icon:1rem]"
+      :class="[
+        revealClass,
+        scopes.controls,
+        compact ? '[--meeting-control-size:1.75rem]' : 'gap-1.5 [--meeting-control-size:2rem]',
+      ]"
       :style="controlsStyle ?? undefined"
       data-mini-call-controls
     >

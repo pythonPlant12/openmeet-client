@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Copy, CornerUpLeft, Download, FileText, Reply, SmilePlus } from 'lucide-vue-next';
+import { Copy, CornerUpLeft, Download, FileText, Reply, RotateCw, SmilePlus } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import {
   ContextMenu,
@@ -15,8 +15,10 @@ import { SwipeableRow } from '@/components/ui/swipeable-row';
 import type { ConversationMessage, ConversationMessageAttachment } from '@/services/social-api';
 
 import MessageContent from './MessageContent.vue';
+import MessageStatusTicks from './MessageStatusTicks.vue';
 import VoiceMessagePlayer from './VoiceMessagePlayer.vue';
 import { replyAttachmentLabel } from './chat-composer';
+import type { MessageStatus } from './message-status';
 import { QUICK_REACTIONS } from './reactions';
 import { type SenderAvatar, isAudioAttachment } from './voice-message';
 
@@ -38,9 +40,15 @@ const props = defineProps<{
   attachmentUrls: Record<string, string>;
   isAttachmentLoading: (path: string) => boolean;
   hasAttachmentError: (path: string) => boolean;
-  loadAttachment: (path: string) => void;
+  loadAttachment: (path: string) => void | Promise<void>;
   /** The sender's picture, shown beside voice messages. */
   senderAvatar?: SenderAvatar;
+  /** A chat the reader can only read, such as a meeting chat from meeting history: no replies or reactions. */
+  readOnly?: boolean;
+  /** The reader may not react, as a guest in a meeting chat, but still sees the reactions. */
+  reactionsDisabled?: boolean;
+  /** Set only on the reader's own messages. */
+  status?: MessageStatus | null;
 }>();
 const emit = defineEmits<{
   (event: 'reply'): void;
@@ -49,6 +57,7 @@ const emit = defineEmits<{
   (event: 'copy'): void;
   (event: 'jump-to', sequence: number): void;
   (event: 'preview', attachments: ConversationMessageAttachment[], index: number): void;
+  (event: 'retry'): void;
 }>();
 
 // Swipes only need a short pull on a message; nothing rests open.
@@ -61,7 +70,8 @@ const myReactions = computed(
   () => new Set(reactions.value.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji)),
 );
 // Only other people's messages can be quoted.
-const canReply = computed(() => !props.local);
+const canReply = computed(() => !props.local && !props.readOnly);
+const canReact = computed(() => !props.readOnly && !props.reactionsDisabled);
 const isMenuOpen = ref(false);
 // A message lifts only for an open menu, reaction picker, or selected reply.
 const isLifted = computed(() => props.replySelected || props.reactionPickerOpen || isMenuOpen.value);
@@ -96,6 +106,18 @@ function isPdf(contentType: string) {
   return contentType === 'application/pdf';
 }
 
+// A file card downloads on the first press: it loads the private file, then saves it under its original name.
+async function downloadAttachment(attachment: ConversationMessageAttachment) {
+  await props.loadAttachment(attachment.url);
+  await nextTick();
+  const url = props.attachmentUrls[attachment.url];
+  if (!url) return;
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = attachment.fileName;
+  link.click();
+}
+
 function fileExtension(fileName: string) {
   const extension = fileName.split('.').pop();
   return extension && extension !== fileName ? extension.toUpperCase() : 'FILE';
@@ -121,11 +143,11 @@ function formatFileSize(byteSize: number) {
       class="-mx-2 w-[calc(100%+1rem)] px-2"
       clip-horizontally
       :leading-width="canReply ? SWIPE_DISTANCE : 0"
-      :trailing-width="SWIPE_DISTANCE"
+      :trailing-width="canReact ? SWIPE_DISTANCE : 0"
       :full-swipe-distance="SWIPE_DISTANCE"
       :max-distance="MAX_SWIPE_DISTANCE"
       :full-swipe-leading="canReply"
-      full-swipe-trailing
+      :full-swipe-trailing="canReact"
       momentary
       @full-swipe-leading="emit('reply')"
       @full-swipe-trailing="emit('open-reactions')"
@@ -134,16 +156,16 @@ function formatFileSize(byteSize: number) {
         <span class="flex flex-1 items-center justify-start pl-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
-            :class="armed ? 'scale-110 bg-harbor-icon text-white' : 'bg-white text-harbor-icon shadow-sm'"
+            :class="armed ? 'scale-110 bg-harbor-fill text-white' : 'bg-harbor-surface text-harbor-icon shadow-sm'"
             ><Reply class="size-4"
           /></span>
         </span>
       </template>
-      <template #trailing="{ armed }">
+      <template v-if="canReact" #trailing="{ armed }">
         <span class="flex flex-1 items-center justify-end pr-2">
           <span
             class="flex size-8 items-center justify-center rounded-full transition-[transform,background-color,color] duration-150"
-            :class="armed ? 'scale-110 bg-harbor-icon text-white' : 'bg-white text-harbor-icon shadow-sm'"
+            :class="armed ? 'scale-110 bg-harbor-fill text-white' : 'bg-harbor-surface text-harbor-icon shadow-sm'"
             ><SmilePlus class="size-4"
           /></span>
         </span>
@@ -158,7 +180,7 @@ function formatFileSize(byteSize: number) {
               :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 26 }"
               class="max-w-[82%] rounded-[1.15rem] px-3 pb-1.5 pt-2 text-[0.9375rem] transition-shadow duration-200 sm:max-w-[68%] [@media(pointer:coarse)]:select-none"
               :class="[
-                local ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-white text-harbor-ink',
+                local ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-surface text-harbor-ink',
                 !grouped && (local ? 'rounded-br-md' : 'rounded-bl-md'),
                 isLifted ? 'harbor-message-lifted' : 'harbor-message-resting',
                 { 'harbor-message-flash': highlighted && !replySelected },
@@ -166,7 +188,8 @@ function formatFileSize(byteSize: number) {
             >
               <p v-if="showSender && !local && !grouped" class="mb-0.5 text-xs font-semibold text-harbor-accent">
                 {{ message.senderName }}
-                <span v-if="message.senderNickname" class="font-medium text-harbor-subtle"
+                <span v-if="message.senderIsGuest" data-sender-guest class="font-medium text-harbor-subtle">Guest</span>
+                <span v-else-if="message.senderNickname" class="font-medium text-harbor-subtle"
                   >@{{ message.senderNickname }}</span
                 >
               </p>
@@ -179,7 +202,10 @@ function formatFileSize(byteSize: number) {
                 @click="emit('jump-to', message.replyTo.sequence)"
               >
                 <span class="mb-0.5 flex items-center gap-1 font-semibold text-harbor-ink"
-                  ><CornerUpLeft class="size-3 shrink-0" />{{ message.replyTo.senderName }}</span
+                  ><CornerUpLeft class="size-3 shrink-0" />{{ message.replyTo.senderName
+                  }}<span v-if="message.replyTo.senderIsGuest" data-sender-guest class="font-medium text-harbor-subtle"
+                    >Guest</span
+                  ></span
                 >
                 <span class="line-clamp-2 block leading-snug">
                   <template v-if="quotedAttachmentLabel">
@@ -209,7 +235,9 @@ function formatFileSize(byteSize: number) {
                     :avatar="visibleAttachments.length === 1 ? senderAvatar : undefined"
                     :format-time="formatTime"
                     @load="loadAttachment(attachment.url)"
-                  />
+                  >
+                    <template v-if="voiceOnly && status" #status><MessageStatusTicks :status="status" /></template>
+                  </VoiceMessagePlayer>
                   <button
                     v-else-if="isImage(attachment.contentType) && attachmentUrls[attachment.url]"
                     type="button"
@@ -222,7 +250,7 @@ function formatFileSize(byteSize: number) {
                       class="max-h-72 w-full object-cover"
                     /><span
                       v-if="index === 3 && hiddenAttachmentCount"
-                      class="absolute inset-0 flex items-center justify-center bg-harbor-ink/45 text-xl font-bold text-white backdrop-blur-sm"
+                      class="absolute inset-0 flex items-center justify-center bg-harbor-shade/45 text-xl font-bold text-white backdrop-blur-sm"
                       >+{{ hiddenAttachmentCount }}</span
                     >
                   </button>
@@ -232,7 +260,7 @@ function formatFileSize(byteSize: number) {
                     controls
                     playsinline
                     preload="metadata"
-                    class="max-h-72 w-full rounded-xl bg-harbor-ink"
+                    class="max-h-72 w-full rounded-xl bg-harbor-shade"
                   />
                   <button
                     v-else-if="isPdf(attachment.contentType) && attachmentUrls[attachment.url]"
@@ -251,6 +279,7 @@ function formatFileSize(byteSize: number) {
                     v-else-if="attachmentUrls[attachment.url]"
                     :href="attachmentUrls[attachment.url]"
                     :download="attachment.fileName"
+                    :aria-label="`Download ${attachment.fileName}`"
                     class="flex min-h-20 items-center gap-2 rounded-xl bg-harbor-ink/[0.05] px-2.5 py-2 text-left text-harbor-ink transition-colors [@media(hover:hover)]:hover:bg-harbor-ink/[0.08]"
                   >
                     <FileText class="size-5 shrink-0" />
@@ -266,13 +295,12 @@ function formatFileSize(byteSize: number) {
                     v-else
                     type="button"
                     class="flex min-h-20 items-center gap-2 rounded-xl bg-harbor-ink/[0.05] px-2.5 py-2 text-left text-harbor-ink"
-                    :aria-label="`Load ${attachment.fileName}`"
-                    @click="loadAttachment(attachment.url)"
+                    :aria-label="`${isPdf(attachment.contentType) ? 'Load' : 'Download'} ${attachment.fileName}`"
+                    @click="
+                      isPdf(attachment.contentType) ? loadAttachment(attachment.url) : downloadAttachment(attachment)
+                    "
                   >
-                    <LoadingRipple
-                      v-if="isPdf(attachment.contentType) && isAttachmentLoading(attachment.url)"
-                      class="size-5"
-                    />
+                    <LoadingRipple v-if="isAttachmentLoading(attachment.url)" class="size-5" />
                     <FileText v-else class="size-5 shrink-0" />
                     <span class="min-w-0 flex-1"
                       ><span class="block truncate text-xs font-semibold">{{ attachment.fileName }}</span
@@ -280,6 +308,7 @@ function formatFileSize(byteSize: number) {
                         >{{ fileExtension(attachment.fileName) }} · {{ formatFileSize(attachment.byteSize) }}</span
                       ></span
                     >
+                    <Download v-if="!isPdf(attachment.contentType)" class="size-4 shrink-0" />
                   </button>
                 </template>
                 <button
@@ -292,17 +321,23 @@ function formatFileSize(byteSize: number) {
                 </button>
               </div>
               <MessageContent v-if="message.content" :content="message.content" />
-              <time
+              <span
                 v-if="!voiceOnly"
-                :datetime="message.createdAt"
-                class="mt-0.5 block text-right text-[0.6875rem] tabular-nums text-harbor-muted"
-                >{{ formatTime(message.createdAt) }}</time
+                class="mt-0.5 flex items-center justify-end gap-1 text-[0.6875rem] tabular-nums text-harbor-muted"
               >
+                <time :datetime="message.createdAt">{{ formatTime(message.createdAt) }}</time>
+                <MessageStatusTicks v-if="status" :status="status" />
+              </span>
             </motion.article>
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent data-message-menu class="min-w-56">
-          <div class="flex items-center justify-between gap-1 px-1 pb-1" role="group" aria-label="React">
+          <div
+            v-if="canReact"
+            class="flex items-center justify-between gap-1 px-1 pb-1"
+            role="group"
+            aria-label="React"
+          >
             <ContextMenuItem v-for="emoji in QUICK_REACTIONS" :key="emoji" as-child @select="emit('react', emoji)">
               <button
                 type="button"
@@ -313,22 +348,32 @@ function formatFileSize(byteSize: number) {
               </button>
             </ContextMenuItem>
           </div>
-          <ContextMenuSeparator />
+          <ContextMenuSeparator v-if="canReact" />
           <ContextMenuItem v-if="canReply" @select="emit('reply')"><Reply />Reply</ContextMenuItem>
           <ContextMenuItem @select="emit('copy')"><Copy />Copy</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
     </SwipeableRow>
+    <p v-if="status === 'failed'" data-message-failed class="mt-1 flex items-center gap-1 text-xs text-harbor-danger">
+      Not sent.
+      <button
+        type="button"
+        class="harbor-ghost-action inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-semibold"
+        @click="emit('retry')"
+      >
+        <RotateCw class="size-3" />Retry
+      </button>
+    </p>
     <!-- The picker floats over the list so opening it never shifts the messages around it. -->
     <AnimatePresence>
       <motion.div
-        v-if="reactionPickerOpen"
+        v-if="reactionPickerOpen && canReact"
         data-reaction-picker
         :initial="prefersReducedMotion ? false : { opacity: 0, scale: 0.8, y: first ? -8 : 8 }"
         :animate="{ opacity: 1, scale: 1, y: 0 }"
         :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.85, y: first ? -6 : 6 }"
         :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 560, damping: 32 }"
-        class="absolute z-20 flex items-center gap-0.5 rounded-full border border-harbor-line bg-white p-1 shadow-[0_12px_30px_rgba(17,27,33,0.16)]"
+        class="absolute z-20 flex items-center gap-0.5 rounded-full border border-harbor-line bg-harbor-surface p-1 shadow-[0_12px_30px_rgba(17,27,33,0.16)]"
         :class="[
           first ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
           local ? 'right-0 origin-bottom-right' : 'left-0 origin-bottom-left',
@@ -359,11 +404,7 @@ function formatFileSize(byteSize: number) {
     </AnimatePresence>
     <!-- Reactions tuck under the bubble's edge. The row appears and leaves at once, so the messages around it
          move in one step instead of sliding while it grows or shrinks. -->
-    <div
-      v-if="reactions.length"
-      data-reaction-row
-      class="relative z-10 -mb-1 mt-[-10px] max-w-[82%] sm:max-w-[68%]"
-    >
+    <div v-if="reactions.length" data-reaction-row class="relative z-10 -mb-1 mt-[-10px] max-w-[82%] sm:max-w-[68%]">
       <div class="flex flex-wrap gap-1 px-2 pb-1 pt-1" :class="local ? 'justify-end' : 'justify-start'">
         <!-- popLayout lifts a leaving chip out of the flow at once, so the remaining chips glide over. -->
         <AnimatePresence mode="popLayout">
@@ -377,11 +418,10 @@ function formatFileSize(byteSize: number) {
             :animate="{ opacity: 1, scale: 1 }"
             :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.5 }"
             :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 28 }"
-            class="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums shadow-[0_1px_3px_rgba(16,47,53,0.12)] ring-2 ring-white"
-            :class="
-              reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'
-            "
+            class="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums shadow-[0_1px_3px_rgba(16,47,53,0.12)] ring-2 ring-harbor-surface"
+            :class="reaction.reactedByMe ? 'bg-harbor-accent-soft text-harbor-ink' : 'bg-harbor-hover text-harbor-icon'"
             :aria-pressed="reaction.reactedByMe"
+            :disabled="!canReact"
             :aria-label="`${reaction.emoji} ${reaction.count}${reaction.reactedByMe ? ', including you' : ''}`"
             @click="emit('react', reaction.emoji)"
           >

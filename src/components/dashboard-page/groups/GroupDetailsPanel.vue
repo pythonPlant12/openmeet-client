@@ -596,15 +596,15 @@ defineExpose({
     <template v-else-if="info">
       <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1">
         <section class="flex flex-col gap-2 py-4 text-sm" data-group-facts>
-          <div class="rounded-xl border border-harbor-line bg-white p-3">
+          <div class="rounded-xl border border-harbor-line bg-harbor-surface p-3">
             <span class="block text-xs text-harbor-muted">Access</span
             ><strong class="mt-1 block text-xs leading-4">{{ accessLabel(info.accessPolicy) }}</strong>
           </div>
-          <div class="rounded-xl border border-harbor-line bg-white p-3">
+          <div class="rounded-xl border border-harbor-line bg-harbor-surface p-3">
             <span class="block text-xs text-harbor-muted">Created</span
             ><strong class="mt-1 block text-xs leading-4">{{ new Date(info.createdAt).toLocaleDateString() }}</strong>
           </div>
-          <div class="min-w-0 rounded-xl border border-harbor-line bg-white p-3">
+          <div class="min-w-0 rounded-xl border border-harbor-line bg-harbor-surface p-3">
             <span class="block text-xs text-harbor-muted">Group ID</span>
             <div class="mt-1 flex items-center gap-1">
               <code class="min-w-0 flex-1 truncate text-xs font-semibold">#{{ info.groupCode }}</code
@@ -672,7 +672,7 @@ defineExpose({
               <p class="text-xs text-harbor-muted">Swipe a participant, or press and hold, for actions.</p>
             </div>
           </div>
-          <div class="mt-3 max-h-80 space-y-1 overflow-y-auto rounded-2xl border border-harbor-line bg-white p-1.5">
+          <div class="mt-3 max-h-80 space-y-1 overflow-y-auto rounded-2xl border border-harbor-line bg-harbor-surface p-1.5">
             <SwipeableRow
               v-for="member in sortedMembers"
               :id="`details-participant-${member.id}`"
@@ -689,7 +689,7 @@ defineExpose({
                   type="button"
                   data-swipe-action
                   class="flex flex-1 items-center justify-start text-white transition-colors"
-                  :class="armed ? 'bg-harbor-ink-soft' : 'bg-harbor-icon'"
+                  :class="armed ? 'bg-harbor-fill-strong' : 'bg-harbor-fill'"
                   :aria-label="`Message ${member.name}`"
                   @click="
                     close();
@@ -719,7 +719,7 @@ defineExpose({
                   v-if="!isSelf(member) && !isFriend(member)"
                   type="button"
                   data-swipe-action
-                  class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 overflow-hidden bg-harbor-icon text-[11px] font-semibold text-white"
+                  class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 overflow-hidden bg-harbor-fill text-[11px] font-semibold text-white"
                   :aria-label="`Add ${member.name} as a friend`"
                   @click="
                     close();
@@ -845,7 +845,7 @@ defineExpose({
           <Button
             v-if="canManage"
             variant="outline"
-            class="w-full rounded-full border-harbor-line bg-white text-harbor-ink-soft hover:bg-harbor-hover hover:text-harbor-ink"
+            class="w-full rounded-full border-harbor-line bg-harbor-surface text-harbor-ink-soft hover:bg-harbor-hover hover:text-harbor-ink"
             @click="setSettingsOpen(true)"
           >
             <Settings class="size-4" /> Group settings
@@ -861,7 +861,7 @@ defineExpose({
   <Dialog :open="isSettingsOpen" @update:open="setSettingsOpen">
     <HarborDialogContent
       class="marketing-font !z-[1050] w-[calc(100%-2rem)] max-w-md rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
-      overlay-class="!z-[1050] bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="!z-[1050] bg-harbor-shade/30 backdrop-blur-md"
     >
       <DialogHeader
         ><DialogTitle>Group settings</DialogTitle
@@ -873,9 +873,9 @@ defineExpose({
         class="space-y-4"
         @submit.prevent="saveSettings"
       >
-        <div class="flex items-center gap-3 rounded-2xl border border-harbor-line bg-white p-3">
+        <div class="flex items-center gap-3 rounded-2xl border border-harbor-line bg-harbor-surface p-3">
           <span
-            class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-ink text-sm font-semibold text-white"
+            class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-shade text-sm font-semibold text-white"
           >
             <img
               v-if="avatarUrl"
@@ -888,7 +888,7 @@ defineExpose({
           <Button
             type="button"
             variant="outline"
-            class="rounded-full border-harbor-line bg-white text-harbor-ink-soft"
+            class="rounded-full border-harbor-line bg-harbor-surface text-harbor-ink-soft"
             :disabled="isUploadingAvatar || mutationBusy"
             @click="chooseAvatar"
           >
@@ -905,7 +905,7 @@ defineExpose({
             v-model="settingsTitle"
             maxlength="120"
             required
-            class="h-11 rounded-xl border-harbor-line bg-white focus-visible:ring-0"
+            class="h-11 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0"
           />
         </div>
         <fieldset class="space-y-2">
@@ -913,7 +913,7 @@ defineExpose({
           <label
             v-for="policy in GROUP_ACCESS_POLICIES"
             :key="policy"
-            class="flex cursor-pointer items-center gap-3 rounded-xl border border-harbor-line bg-white px-3 py-3 has-[:checked]:border-harbor-accent has-[:checked]:bg-harbor-hover"
+            class="flex cursor-pointer items-center gap-3 rounded-xl border border-harbor-line bg-harbor-surface px-3 py-3 has-[:checked]:border-harbor-accent has-[:checked]:bg-harbor-hover"
             ><input
               v-model="settingsPolicy"
               type="radio"
@@ -937,7 +937,7 @@ defineExpose({
               type="password"
               autocomplete="new-password"
               placeholder="Leave blank to keep current password"
-              class="mt-2 h-11 rounded-xl border-harbor-line bg-white focus-visible:ring-0" /></motion.div
+              class="mt-2 h-11 rounded-xl border-harbor-line bg-harbor-surface focus-visible:ring-0" /></motion.div
         ></AnimatePresence>
         <DialogFooter
           ><Button type="button" variant="pill" size="pill" @click="setSettingsOpen(false)">Cancel</Button
@@ -952,7 +952,7 @@ defineExpose({
   <Dialog :open="isAddMembersOpen" @update:open="setAddMembersOpen">
     <HarborDialogContent
       class="marketing-font !z-[1050] flex max-h-[min(42rem,calc(100dvh-3rem))] w-[calc(100%-2rem)] max-w-lg flex-col rounded-[1.75rem] border-harbor-line bg-harbor-surface p-6 text-harbor-ink shadow-[0_24px_70px_rgba(16,47,53,0.18)] sm:w-full"
-      overlay-class="!z-[1050] bg-harbor-ink/30 backdrop-blur-md"
+      overlay-class="!z-[1050] bg-harbor-shade/30 backdrop-blur-md"
     >
       <DialogHeader
         ><DialogTitle>{{ addActionLabel }}</DialogTitle
@@ -964,7 +964,7 @@ defineExpose({
           v-model="memberSearch"
           type="search"
           placeholder="Search by name, nickname, or email"
-          class="h-11 rounded-xl border-harbor-line bg-white pl-10 pr-10 focus-visible:ring-0" /><button
+          class="h-11 rounded-xl border-harbor-line bg-harbor-surface pl-10 pr-10 focus-visible:ring-0" /><button
           v-if="memberSearch"
           type="button"
           class="harbor-ghost-action absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-md p-1 text-harbor-muted"
@@ -973,7 +973,7 @@ defineExpose({
         >
           <X class="size-4" /></button
       ></label>
-      <div class="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-harbor-line bg-white">
+      <div class="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-harbor-line bg-harbor-surface">
         <p
           v-if="!friendCandidates.length && !registeredCandidates.length && !isSearchingPeople"
           class="p-5 text-center text-sm text-harbor-muted"

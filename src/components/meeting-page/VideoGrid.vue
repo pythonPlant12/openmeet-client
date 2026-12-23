@@ -508,7 +508,7 @@ function toggleName(participantId: string) {
         contained
           ? 'absolute inset-0'
           : fullscreen
-            ? 'fixed inset-0 z-[35] bg-[#0B0F10]'
+            ? 'fixed inset-0 z-[35] bg-harbor-stage'
             : 'fixed inset-x-0 bottom-[var(--call-area-bottom)] top-[var(--call-area-top)]'
       "
     >

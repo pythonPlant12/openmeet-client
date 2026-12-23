@@ -123,9 +123,9 @@ function roleIcon(role: string | null) {
 
 function roleClass(role: string | null) {
   return role === 'creator'
-    ? 'bg-[#FFF8E8] text-[#80601D]'
+    ? 'bg-harbor-amber-soft text-harbor-amber-strong'
     : role === 'admin'
-      ? 'bg-[#E8F2F8] text-[#27647A]'
+      ? 'bg-harbor-indigo-soft text-harbor-indigo-strong'
       : 'bg-harbor-hover text-harbor-accent-hover';
 }
 
@@ -401,7 +401,7 @@ watch(
           <DropdownMenuTrigger as-child>
             <button
               type="button"
-              class="harbor-ghost-action flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-ink p-0 text-white"
+              class="harbor-ghost-action flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-shade p-0 text-white"
               :aria-label="`Manage ${info.title} group icon`"
             >
               <img v-if="avatarUrl" :src="avatarUrl" :alt="`${info.title} group icon`" class="size-full object-cover" />
@@ -430,7 +430,7 @@ watch(
         <button
           v-else-if="avatarUrl"
           type="button"
-          class="harbor-ghost-action flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-ink p-0 text-white"
+          class="harbor-ghost-action flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-shade p-0 text-white"
           :aria-label="`View ${info.title} group icon`"
           @click="isAvatarPreviewOpen = true"
         >
@@ -438,7 +438,7 @@ watch(
         </button>
         <span
           v-else
-          class="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-ink text-white"
+          class="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-[28%] bg-harbor-shade text-white"
           ><LoadingRipple v-if="avatarLoading" class="size-7 text-white" /><UsersRound v-else class="size-12"
         /></span>
         <div class="min-w-0 max-w-full">
@@ -508,7 +508,7 @@ watch(
                 type="button"
                 data-swipe-action
                 class="flex flex-1 items-center justify-start text-white transition-colors"
-                :class="armed ? 'bg-harbor-ink-soft' : 'bg-harbor-icon'"
+                :class="armed ? 'bg-harbor-fill-strong' : 'bg-harbor-fill'"
                 :aria-label="`Message ${member.name}`"
                 @click="
                   close();
@@ -538,7 +538,7 @@ watch(
                 v-if="!isSelf(member) && !isFriend(member)"
                 type="button"
                 data-swipe-action
-                class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 overflow-hidden bg-harbor-icon text-[11px] font-semibold text-white"
+                class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 overflow-hidden bg-harbor-fill text-[11px] font-semibold text-white"
                 :aria-label="`Add ${member.name} as a friend`"
                 @click="
                   close();
@@ -675,7 +675,7 @@ watch(
   </InfoPage>
   <Dialog :open="isAvatarPreviewOpen" @update:open="isAvatarPreviewOpen = $event"
     ><HarborDialogContent
-      overlay-class="!z-[1050] bg-harbor-ink/50 backdrop-blur-lg"
+      overlay-class="!z-[1050] bg-harbor-shade/50 backdrop-blur-lg"
       hide-close
       class="!z-[1050] w-auto max-w-[min(88dvw,42rem)] border-0 bg-transparent p-0 shadow-none"
       ><DialogTitle class="sr-only">{{ info?.title }} group icon</DialogTitle

@@ -3,14 +3,26 @@ import { assign, setup } from 'xstate';
 import { toast } from '@/components/ui/toast';
 import { i18n } from '@/i18n';
 import { saveCallSettings } from '@/lib/call-settings';
-import type { SignalingChatReaction } from '@/services/signaling';
+import {
+  DEFAULT_RECEIVE_QUALITY,
+  type ReceiveQuality,
+  type VideoLayer,
+  receiveLayerOf,
+} from '@/lib/receive-quality';
 import type { DeviceConstraints } from '@/services/webrtc-sfu';
 
 import { clearServices, getServices, getSignalingService, initMediaActor, joinRoomActor } from './actors';
-import type { ChatMessage, Participant, SFUContext, SFUEvents } from './types';
+import type { Participant, SFUContext, SFUEvents } from './types';
 
 // Re-export for convenience
 export { getServices } from './actors';
+
+function withoutKey<T>(map: Map<string, T>, params: { participantId: string }) {
+  if (!map.has(params.participantId)) return map;
+  const copy = new Map(map);
+  copy.delete(params.participantId);
+  return copy;
+}
 
 // Initial context
 const initialContext: SFUContext = {
@@ -30,8 +42,9 @@ const initialContext: SFUContext = {
   packetLossRatio: 0,
   isReconnecting: false,
   streamOwnerMap: new Map(),
-  chatMessages: [],
-  hasLoadedChatHistory: false,
+  receiveQualities: new Map(),
+  autoReceiveLayers: new Map(),
+  guestChatToken: null,
   error: null,
 };
 
@@ -211,32 +224,48 @@ export const webrtcMachine = setup({
       error: (_, params: { error: string }) => params.error,
     }),
 
-    addChatMessage: assign({
-      chatMessages: ({ context }, params: ChatMessage) => [...context.chatMessages, params],
+    setGuestChatToken: assign({
+      guestChatToken: (_, params: { guestChatToken: string | null }) => params.guestChatToken,
     }),
 
-    setChatReactions: assign({
-      chatMessages: ({ context }, params: { messageId: number; reactions: SignalingChatReaction[] }) =>
-        context.chatMessages.map((message) =>
-          message.id === params.messageId ? { ...message, reactions: params.reactions } : message,
-        ),
-    }),
-
-    setChatHistory: assign({
-      chatMessages: (_, params: { messages: ChatMessage[] }) => params.messages,
-      hasLoadedChatHistory: true,
-    }),
-
-    sendChatMessage: (_, params: { message: string; replyToId?: number }) => {
-      getSignalingService()?.sendChatMessage(params.message, params.replyToId);
-    },
-
-    sendChatReaction: (_, params: { messageId: number; emoji: string }) => {
-      getSignalingService()?.sendChatReaction(params.messageId, params.emoji);
-    },
 
     muteParticipant: (_, params: { participantId: string }) => {
       getSignalingService()?.sendMuteParticipant(params.participantId);
+    },
+
+    setReceiveQuality: assign({
+      receiveQualities: ({ context }, params: { participantId: string; quality: ReceiveQuality }) =>
+        new Map(context.receiveQualities).set(params.participantId, params.quality),
+    }),
+
+    setAutoReceiveLayer: assign({
+      autoReceiveLayers: ({ context }, params: { participantId: string; layer: VideoLayer }) =>
+        context.autoReceiveLayers.get(params.participantId) === params.layer
+          ? context.autoReceiveLayers
+          : new Map(context.autoReceiveLayers).set(params.participantId, params.layer),
+    }),
+
+    forgetReceiveQuality: assign({
+      receiveQualities: ({ context }, params: { participantId: string }) => withoutKey(context.receiveQualities, params),
+      autoReceiveLayers: ({ context }, params: { participantId: string }) =>
+        withoutKey(context.autoReceiveLayers, params),
+    }),
+
+    // Sends the layer the participant's choice receives to the SFU. Without a choice or an Auto layer it receives the
+    // SFU's default (top) layer and needs nothing.
+    sendReceiveLayer: ({ context }, params: { participantId: string }) => {
+      const quality = context.receiveQualities.get(params.participantId);
+      const autoLayer = context.autoReceiveLayers.get(params.participantId);
+      if (!quality && !autoLayer) return;
+      try {
+        getSignalingService()?.sendReceiveLayer(
+          params.participantId,
+          receiveLayerOf(quality ?? DEFAULT_RECEIVE_QUALITY, autoLayer),
+        );
+      } catch (error) {
+        // A dropped connection forgets the choice on the SFU; it is sent again after the rejoin.
+        console.warn('[webrtcMachine] Could not send the receive layer:', error);
+      }
     },
 
     // Only you can turn your microphone back on, so the mute is kept like one from your own button.
@@ -309,6 +338,7 @@ export const webrtcMachine = setup({
       localParticipantId: () => null,
       participants: () => new Map(),
       streamOwnerMap: () => new Map<string, string>(),
+      guestChatToken: () => null,
     }),
     resetContext: assign({
       localStream: null,
@@ -327,12 +357,20 @@ export const webrtcMachine = setup({
       packetLossRatio: 0,
       isReconnecting: false,
       streamOwnerMap: () => new Map<string, string>(),
-      chatMessages: () => [] as ChatMessage[],
-      hasLoadedChatHistory: false,
+      receiveQualities: () => new Map<string, ReceiveQuality>(),
+      autoReceiveLayers: () => new Map<string, VideoLayer>(),
+      guestChatToken: null,
       error: null,
     }),
   },
   guards: {
+    // Auto's new layer is only sent while the participant is on Auto and it differs from what they receive now.
+    changesReceivedLayer: ({ context, event }) => {
+      if (event.type !== 'AUTO_RECEIVE_LAYER') return false;
+      const quality = context.receiveQualities.get(event.participantId) ?? DEFAULT_RECEIVE_QUALITY;
+      if (quality !== 'auto') return false;
+      return receiveLayerOf(quality, context.autoReceiveLayers.get(event.participantId)) !== event.layer;
+    },
     isConnectionConnected: ({ context }) => context.connectionState === 'connected',
     isConnectionFailed: ({ context }) => context.connectionState === 'failed',
   },
@@ -442,7 +480,10 @@ export const webrtcMachine = setup({
           actions: ['resetRoomMembers'],
         },
         JOINED: {
-          actions: [{ type: 'setLocalParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
+          actions: [
+            { type: 'setLocalParticipant', params: ({ event }) => ({ participantId: event.participantId }) },
+            { type: 'setGuestChatToken', params: ({ event }) => ({ guestChatToken: event.guestChatToken ?? null }) },
+          ],
         },
         STREAM_OWNER: {
           actions: [
@@ -462,10 +503,14 @@ export const webrtcMachine = setup({
                 screenShareOf: event.screenShareOf,
               }),
             },
+            { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
           ],
         },
         PARTICIPANT_LEFT: {
-          actions: [{ type: 'removeParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
+          actions: [
+            { type: 'removeParticipant', params: ({ event }) => ({ participantId: event.participantId }) },
+            { type: 'forgetReceiveQuality', params: ({ event }) => ({ participantId: event.participantId }) },
+          ],
         },
         REMOTE_TRACK_RECEIVED: {
           actions: [
@@ -573,57 +618,56 @@ export const webrtcMachine = setup({
         LEAVE_ROOM: {
           target: 'endingCall',
         },
-        CHAT_MESSAGE_RECEIVED: {
-          actions: [
-            {
-              type: 'addChatMessage',
-              params: ({ event }) => ({
-                id: event.id,
-                participantId: event.participantId,
-                participantName: event.participantName,
-                message: event.message,
-                timestamp: event.timestamp,
-                replyTo: event.replyTo ?? null,
-                reactions: event.reactions ?? [],
-              }),
-            },
-          ],
-        },
-        CHAT_HISTORY_RECEIVED: {
-          actions: [
-            {
-              type: 'setChatHistory',
-              params: ({ event }) => ({ messages: event.messages }),
-            },
-          ],
-        },
-        CHAT_REACTIONS_CHANGED: {
-          actions: [
-            {
-              type: 'setChatReactions',
-              params: ({ event }) => ({ messageId: event.messageId, reactions: event.reactions }),
-            },
-          ],
-        },
-        SEND_CHAT_MESSAGE: {
-          actions: [
-            {
-              type: 'sendChatMessage',
-              params: ({ event }) => ({ message: event.message, replyToId: event.replyToId }),
-            },
-          ],
-        },
-        SEND_CHAT_REACTION: {
-          actions: [
-            {
-              type: 'sendChatReaction',
-              params: ({ event }) => ({ messageId: event.messageId, emoji: event.emoji }),
-            },
-          ],
-        },
         MUTE_PARTICIPANT: {
           actions: [{ type: 'muteParticipant', params: ({ event }) => ({ participantId: event.participantId }) }],
         },
+        // Your own microphone and camera work as soon as you are in the room, also while the connection is
+        // still being set up; the tracks are local and the room learns the state over signaling.
+        TOGGLE_AUDIO: {
+          actions: [
+            {
+              type: 'toggleLocalAudio',
+              params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
+            },
+          ],
+        },
+        TOGGLE_VIDEO: {
+          actions: [
+            {
+              type: 'toggleLocalVideo',
+              params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
+            },
+          ],
+        },
+        SET_RECEIVE_QUALITY: {
+          actions: [
+            {
+              type: 'setReceiveQuality',
+              params: ({ event }) => ({ participantId: event.participantId, quality: event.quality }),
+            },
+            { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
+          ],
+        },
+        AUTO_RECEIVE_LAYER: [
+          {
+            guard: 'changesReceivedLayer',
+            actions: [
+              {
+                type: 'setAutoReceiveLayer',
+                params: ({ event }) => ({ participantId: event.participantId, layer: event.layer }),
+              },
+              { type: 'sendReceiveLayer', params: ({ event }) => ({ participantId: event.participantId }) },
+            ],
+          },
+          {
+            actions: [
+              {
+                type: 'setAutoReceiveLayer',
+                params: ({ event }) => ({ participantId: event.participantId, layer: event.layer }),
+              },
+            ],
+          },
+        ],
         MUTED_BY: {
           actions: [
             {
@@ -725,22 +769,6 @@ export const webrtcMachine = setup({
                 actions: [{ type: 'setConnectionState', params: ({ event }) => ({ state: event.state }) }],
               },
             ],
-            TOGGLE_AUDIO: {
-              actions: [
-                {
-                  type: 'toggleLocalAudio',
-                  params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
-                },
-              ],
-            },
-            TOGGLE_VIDEO: {
-              actions: [
-                {
-                  type: 'toggleLocalVideo',
-                  params: ({ event }) => ({ participantId: event.participantId, enabled: event.enabled }),
-                },
-              ],
-            },
           },
         },
       },

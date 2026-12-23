@@ -17,6 +17,7 @@ const conversation: Conversation = {
   messageCount: 1,
   unreadCount: 0,
   markedUnread: false,
+  pinnedAt: null,
   liveCall: null,
   createdAt: '2026-10-02T12:00:00Z',
   updatedAt: '2026-10-02T12:00:00Z',

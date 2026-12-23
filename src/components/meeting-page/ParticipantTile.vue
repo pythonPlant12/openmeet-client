@@ -10,6 +10,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { LoadingRipple } from '@/components/ui/loading';
 import { useElementVisibility } from '@/composables/useOwnWindowObservers';
+import { useAutoReceiveLayer, useReceiveQuality } from '@/composables/useReceiveQuality';
 import { userStatusOption } from '@/config/user-status.config';
 import { localCameraMirrored } from '@/lib/camera-facing';
 import { TILE_LONG_PRESS_MS } from '@/lib/meeting-layout';
@@ -31,7 +32,7 @@ interface Props {
   showNameTag?: boolean;
   /** How the video fills the tile; by default only large and screen tiles fit whole. */
   fit?: 'cover' | 'contain';
-  /** Full screen shows the media on a near-black background. */
+  /** Full screen and the mini call show the media on the stage (near-black in the dark call screen). */
   dark?: boolean;
   /** Full screen's main tile runs edge to edge, without corners, border, or shadow. */
   bleed?: boolean;
@@ -105,7 +106,14 @@ const tileRoot = ref<HTMLElement | null>(null);
 const isOnScreen = useElementVisibility(tileRoot, { initialValue: true });
 const rendersVideo = computed(() => !props.offscreen && isOnScreen.value);
 const mediaStream = computed(() => (rendersVideo.value ? props.participant.stream : null));
-const showsVideo = computed(() => props.participant.videoEnabled && rendersVideo.value);
+// Another person's video you turned off shows their avatar, not its last frame.
+const receiveQuality = useReceiveQuality();
+const receivesVideo = computed(
+  () => props.participant.isLocal || receiveQuality.layerOf(props.participant.id) !== 'off',
+);
+const showsVideo = computed(() => props.participant.videoEnabled && rendersVideo.value && receivesVideo.value);
+// On Auto (the default), the tile's rendered size picks the layer it receives.
+useAutoReceiveLayer(() => props.participant, tileRoot);
 const isMediaLoading = computed(
   () =>
     !props.participant.isLocal &&
@@ -122,6 +130,9 @@ function markVideoFrames() {
   if (!videoRef.value || videoRef.value.videoWidth <= 0) return;
   hasVideoFrames.value = true;
   reportAspect();
+  if (!props.participant.isLocal) {
+    receiveQuality.reportSize(props.participant.id, videoRef.value.videoWidth, videoRef.value.videoHeight);
+  }
 }
 
 const playAttachedVideo = async () => {
@@ -229,7 +240,7 @@ const objectFitClass = computed(() => {
   if (props.fit) return props.fit === 'cover' ? 'object-cover' : 'object-contain';
   return props.size === 'full' ? 'object-contain' : 'object-cover';
 });
-const surfaceClass = computed(() => (props.dark ? 'bg-[#161C1E]' : 'bg-harbor-line'));
+const surfaceClass = computed(() => (props.dark ? 'bg-harbor-stage-tile' : 'bg-harbor-line'));
 
 const attachStream = async () => {
   await nextTick();
@@ -372,7 +383,7 @@ onMounted(async () => {
             v-if="isMediaLoading"
             data-participant-loading
             class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-harbor-accent backdrop-blur-[2px]"
-            :class="[dark ? 'bg-[#161C1E]/70' : 'bg-harbor-line/70', innerRadiusClass]"
+            :class="[dark ? 'bg-harbor-stage-tile/70' : 'bg-harbor-line/70', innerRadiusClass]"
             :style="innerRadiusStyle"
             role="status"
           >

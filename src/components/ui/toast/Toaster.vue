@@ -25,7 +25,7 @@ const position = computed(() => (isMobile.value ? 'top-center' : 'top-right'));
   >
     <template #success-icon><ToastIcon kind="success" /></template>
     <template #error-icon><ToastIcon kind="error" /></template>
-    <template #warning-icon><ToastIcon kind="error" /></template>
+    <template #warning-icon><ToastIcon kind="warning" /></template>
     <template #info-icon><ToastIcon kind="info" /></template>
   </SonnerToaster>
 </template>
