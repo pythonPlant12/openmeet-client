@@ -4,6 +4,7 @@ import process from 'node:process';
 declare global {
   interface Window {
     __openmeetPeerConnections?: RTCPeerConnection[];
+    __openmeetReleaseAnswer?: () => void;
     __openmeetSockets?: WebSocket[];
   }
 }
@@ -175,6 +176,61 @@ test.describe('multi-participant media', () => {
       await expect(listener.locator('[data-media-warning]')).toHaveCount(2);
       await listener.locator('[data-media-control="audio"] [data-media-toggle]').click();
       await expect(listener.locator('[data-permission-sheet]')).toBeVisible();
+      await expectNoConnectionErrorDialog(session.pages);
+    } finally {
+      test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });
+      await closeContexts(session.contexts);
+    }
+  });
+
+  test('a mic click while the call is still connecting stays on and reaches the other person', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+
+    const session = await joinParticipants(browser, baseURL!, twoParticipantCount, 'early-mic-e2e', 'stun+turn', {
+      turnOnMedia: false,
+      // Holds the SFU's first answer until the test releases it: the call is admitted, its media still connecting.
+      initScript: () => {
+        const setRemoteDescription = RTCPeerConnection.prototype.setRemoteDescription;
+        const released = new Promise<void>((resolve) => {
+          window.__openmeetReleaseAnswer = resolve;
+        });
+        let heldAnswer = false;
+        RTCPeerConnection.prototype.setRemoteDescription = async function (
+          this: RTCPeerConnection,
+          description?: RTCSessionDescriptionInit,
+        ) {
+          if (description?.type === 'answer' && !heldAnswer) {
+            heldAnswer = true;
+            await released;
+          }
+          return setRemoteDescription.call(this, description as RTCSessionDescriptionInit);
+        };
+      },
+    });
+    const [speaker, listener] = session.pages;
+    const mic = speaker.locator('[data-media-control="audio"] [data-media-toggle]');
+
+    try {
+      await expect(mic).toHaveAttribute('data-media-off', 'true');
+      await expect
+        .poll(() => speaker.evaluate(() => window.__openmeetPeerConnections?.at(-1)?.signalingState ?? 'none'))
+        .toBe('have-local-offer');
+      await mic.click();
+      await expect(mic).toHaveAttribute('data-media-off', 'false');
+      expect(await speaker.evaluate(() => window.__openmeetPeerConnections?.at(-1)?.connectionState)).not.toBe(
+        'connected',
+      );
+
+      for (const page of session.pages) await page.evaluate(() => window.__openmeetReleaseAnswer?.());
+      await waitForAllConnections(session.pages);
+      await speaker.waitForTimeout(2_000);
+      await expect(mic).toHaveAttribute('data-media-off', 'false');
+      const speakerTile = listener.getByTestId('participant-tile').filter({ hasText: 'User 1' });
+      await expect(speakerTile).toHaveCount(1);
+      await expect(speakerTile.locator('[data-participant-muted]')).toHaveCount(0);
       await expectNoConnectionErrorDialog(session.pages);
     } finally {
       test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });

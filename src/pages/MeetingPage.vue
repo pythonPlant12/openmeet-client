@@ -464,21 +464,22 @@ watch(
       }
     }
 
-    // Send initial media state to other participants after joining
-    if (newState === 'inCall') {
-      if (!hasPlayedJoinedHaptic) {
-        hasPlayedJoinedHaptic = true;
-        playHaptic('success');
-      }
-      if (pendingInitialMediaState.value && localParticipantId.value) {
-        const { audioEnabled, videoEnabled } = pendingInitialMediaState.value;
-        toggleParticipantAudio(localParticipantId.value, audioEnabled);
-        toggleParticipantVideo(localParticipantId.value, videoEnabled);
-        pendingInitialMediaState.value = null;
-      }
+    if (newState === 'inCall' && !hasPlayedJoinedHaptic) {
+      hasPlayedJoinedHaptic = true;
+      playHaptic('success');
     }
   },
 );
+
+// The room learns the starting mic and camera state as soon as it admits you, before the media connection is up.
+// Sent later, it would undo a mic or camera click made while the call was still connecting.
+watch(localParticipantId, (participantId) => {
+  if (!participantId || !pendingInitialMediaState.value) return;
+  const { audioEnabled, videoEnabled } = pendingInitialMediaState.value;
+  pendingInitialMediaState.value = null;
+  toggleParticipantAudio(participantId, audioEnabled);
+  toggleParticipantVideo(participantId, videoEnabled);
+});
 
 // Show connection error dialog when the peer connection reaches a terminal failure.
 watch(connectionState, (newState) => {
