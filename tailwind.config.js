@@ -41,6 +41,7 @@ module.exports = {
           'accent-hover': 'rgb(var(--harbor-accent-hover) / <alpha-value>)',
           'accent-soft': 'rgb(var(--harbor-accent-soft) / <alpha-value>)',
           'accent-deep': 'rgb(var(--harbor-accent-deep) / <alpha-value>)',
+          'on-accent': 'rgb(var(--harbor-on-accent) / <alpha-value>)',
           danger: 'rgb(var(--harbor-danger) / <alpha-value>)',
           'danger-strong': 'rgb(var(--harbor-danger-strong) / <alpha-value>)',
           'danger-soft': 'rgb(var(--harbor-danger-soft) / <alpha-value>)',
