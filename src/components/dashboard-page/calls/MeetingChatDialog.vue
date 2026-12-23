@@ -45,10 +45,14 @@ async function openChat(roomId: string) {
   } catch (openError) {
     if (current !== request) return;
     console.error('[MeetingChatDialog] Failed to open the meeting chat:', openError);
+    const status = openError instanceof SocialApiError ? openError.status : 0;
+    // 404: nobody signed in opened the chat during the meeting, so it has none.
     error.value =
-      openError instanceof SocialApiError && openError.status === 403
+      status === 403
         ? 'Only people who joined this meeting can read its chat.'
-        : 'Could not open this meeting chat.';
+        : status === 404
+          ? 'Nobody wrote in this meeting chat.'
+          : 'Could not open this meeting chat.';
   } finally {
     if (current === request) isOpening.value = false;
   }

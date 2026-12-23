@@ -12,29 +12,36 @@ export interface MeetingChatOptions {
 }
 
 /**
- * The meeting chat of the meeting the user is in: the room's kept conversation, which the server creates on first
- * use and reuses every time the room is live. It is `null` outside the room or when the server refuses it.
+ * The meeting chat of the meeting the user is in: the room's kept conversation, which the server creates when a
+ * signed-in person in the room first opens it and reuses every time the room is live. It is `null` outside the room,
+ * while the room has none yet, or when the server refuses it.
  */
 export function useMeetingChat(options: MeetingChatOptions) {
   const { roomId, accessToken, inRoom } = options;
   const conversationId = ref<string | null>(null);
   let request = 0;
 
+  async function open() {
+    const current = ++request;
+    const room = roomId.value;
+    const token = accessToken.value;
+    if (!inRoom.value || !room || !token) return;
+    try {
+      const chat = await socialApi.openMeetingChat(token, room);
+      if (current !== request) return;
+      conversationId.value = chat.id;
+      reportGuestDelivered();
+    } catch (error) {
+      console.error('[MeetingChat] Failed to open the meeting chat:', error);
+    }
+  }
+
   watch(
     [inRoom, roomId, accessToken],
-    async ([isInRoom, room, token], previous) => {
-      const current = ++request;
+    ([isInRoom, room], previous) => {
       // A refreshed token keeps the open chat; leaving or another room does not.
       if (!isInRoom || room !== previous?.[1]) conversationId.value = null;
-      if (!isInRoom || !room || !token) return;
-      try {
-        const chat = await socialApi.openMeetingChat(token, room);
-        if (current !== request) return;
-        conversationId.value = chat.id;
-        reportGuestDelivered();
-      } catch (error) {
-        console.error('[MeetingChat] Failed to open the meeting chat:', error);
-      }
+      void open();
     },
     { immediate: true },
   );
@@ -50,7 +57,12 @@ export function useMeetingChat(options: MeetingChatOptions) {
     });
   }
 
-  useEventListener(window, 'openmeet:social-conversations-updated', reportGuestDelivered);
+  // Only a signed-in person in the room creates its meeting chat, so a guest who arrived first has none until
+  // then; signaling announces it once it exists.
+  useEventListener(window, 'openmeet:social-conversations-updated', () => {
+    if (conversationId.value) reportGuestDelivered();
+    else if (isGuestChatCredential(accessToken.value ?? '')) void open();
+  });
 
   return { conversationId };
 }

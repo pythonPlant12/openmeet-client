@@ -115,6 +115,26 @@ describe('useMeetingChat', () => {
     expect(api.markConversationsDelivered).toHaveBeenCalledTimes(2);
   });
 
+  it("opens a guest's meeting chat once a signed-in person in the room has created it", async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const guest = guestChatCredential('pass');
+    api.openMeetingChat.mockRejectedValueOnce(new SocialApiError('This meeting has no chat yet', 404));
+    api.openMeetingChat.mockResolvedValue(meetingChat('chat-1'));
+    api.markConversationsDelivered.mockResolvedValue(undefined);
+    const { chat, inRoom } = setup(true, guest);
+    await flushPromises();
+    expect(chat.conversationId.value).toBeNull();
+
+    window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+    await flushPromises();
+
+    expect(api.openMeetingChat).toHaveBeenCalledTimes(2);
+    expect(chat.conversationId.value).toBe('chat-1');
+    inRoom.value = false;
+    await flushPromises();
+    error.mockRestore();
+  });
+
   it('leaves delivery reports of signed-in people to the app, which reports every conversation', async () => {
     api.openMeetingChat.mockResolvedValue(meetingChat('chat-1'));
     setup(true);

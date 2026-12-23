@@ -152,27 +152,44 @@ test.describe('meeting chat', () => {
 
     const contexts: BrowserContext[] = [];
     try {
+      // A guest with no account joins first, alone, under a name. Guests never create a meeting chat, so the pass
+      // from the join opens none yet.
+      const guestContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
+      contexts.push(guestContext);
+      await guestContext.addInitScript(() => sessionStorage.setItem('participantName', 'Gail Guest'));
+      const guestPage = await guestContext.newPage();
+      const guestOpen = guestPage.waitForResponse(
+        (response) =>
+          response.url().endsWith(`/meeting-rooms/${roomId}/chat`) &&
+          (response.request().headers().authorization ?? '').startsWith('Guest '),
+      );
+      await enterRoom(guestPage, roomPath, 1);
+      const firstOpen = await guestOpen;
+      expect(firstOpen.status()).toBe(404);
+      const guestAuthorization = firstOpen.request().headers().authorization!;
+      const openAsGuest = () =>
+        request.post(`${apiBaseUrl}/social/meeting-rooms/${roomId}/chat`, {
+          headers: { Authorization: guestAuthorization },
+        });
+      expect((await openAsGuest()).status()).toBe(404);
+
+      // A signed-in person who is not in the room cannot create it either.
+      expect((await socialRaw(request, alice, 'post', `/meeting-rooms/${roomId}/chat`)).status()).toBe(403);
+
+      // Alice joins, which creates the meeting chat, and writes in it.
       const alicePage = await signIn(browser, baseURL!, alice, contexts);
-      await enterRoom(alicePage, roomPath, 1);
+      await enterRoom(alicePage, roomPath, 2);
       const alicePanel = await openChat(alicePage);
       await alicePanel.locator('textarea').fill('Before the guest');
       await alicePanel.locator('textarea').press('Enter');
       await expect(alicePanel.locator('[data-message-bubble]', { hasText: 'Before the guest' })).toBeVisible();
       const chatId = await meetingChatId(request, alice, roomId);
+      expect((await openAsGuest()).status()).toBe(200);
 
-      // A guest with no account joins under a name and opens the meeting chat with the pass from the join.
-      const guestContext = await browser.newContext({ permissions: ['camera', 'microphone'] });
-      contexts.push(guestContext);
-      await guestContext.addInitScript(() => sessionStorage.setItem('participantName', 'Gail Guest'));
-      const guestPage = await guestContext.newPage();
-      await enterRoom(guestPage, roomPath, 2);
-      const guestRequest = guestPage.waitForRequest((sent) =>
-        (sent.headers().authorization ?? '').startsWith('Guest '),
-      );
+      // The guest's chat opens once it exists.
       const guestPanel = await openChat(guestPage);
-      const guestAuthorization = (await guestRequest).headers().authorization!;
 
-      // The guest reads earlier messages and sends one, which reaches Alice under the guest's name.
+      // The guest reads Alice's message and sends one, which reaches Alice under the guest's name.
       await expect(guestPanel.locator('[data-message-bubble]', { hasText: 'Before the guest' })).toBeVisible({
         timeout: 10_000,
       });
