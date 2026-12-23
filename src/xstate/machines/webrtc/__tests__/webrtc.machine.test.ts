@@ -363,6 +363,48 @@ describe('WebRTC Machine', () => {
     actor.stop();
   });
 
+  it("sends the layer Auto picks for another person's tiles only when it changes", async () => {
+    const actor = createTestActor();
+    actor.start();
+    actor.send({ type: 'INIT_MEDIA', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches('mediaReady'));
+    actor.send({ type: 'JOIN_ROOM', roomId: 'room-1', participantName: 'Alice' });
+    await waitFor(actor, (state) => state.matches({ connected: 'inCall' }));
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    signaling.sendReceiveLayer.mockClear();
+
+    // The SFU starts on the top layer, so Auto picking it needs no message.
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'high' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'low' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'low' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'medium' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([
+      ['participant-2', 'low'],
+      ['participant-2', 'medium'],
+    ]);
+
+    // A fixed choice wins over Auto; going back to Auto receives what the tiles picked meanwhile.
+    signaling.sendReceiveLayer.mockClear();
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-2', quality: 'high' });
+    actor.send({ type: 'AUTO_RECEIVE_LAYER', participantId: 'participant-2', layer: 'low' });
+    actor.send({ type: 'SET_RECEIVE_QUALITY', participantId: 'participant-2', quality: 'auto' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([
+      ['participant-2', 'high'],
+      ['participant-2', 'low'],
+    ]);
+
+    // After a rejoin the SFU starts on the top layer again, so Auto's layer goes again.
+    signaling.sendReceiveLayer.mockClear();
+    actor.send({ type: 'SIGNALING_RESTORED' });
+    actor.send({ type: 'JOINED', participantId: 'participant-9', participantName: 'Alice' });
+    actor.send({ type: 'PARTICIPANT_JOINED', participantId: 'participant-2', participantName: 'Bob' });
+    expect(signaling.sendReceiveLayer.mock.calls).toEqual([['participant-2', 'low']]);
+
+    actor.send({ type: 'PARTICIPANT_LEFT', participantId: 'participant-2' });
+    expect(actor.getSnapshot().context.autoReceiveLayers.has('participant-2')).toBe(false);
+    actor.stop();
+  });
+
   it('turns the microphone off and says who did it when someone mutes you for everyone', async () => {
     const microphone = { enabled: true };
     const stream = { getTracks: () => [microphone], getAudioTracks: () => [microphone] } as unknown as MediaStream;

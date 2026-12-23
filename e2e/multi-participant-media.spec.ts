@@ -236,6 +236,8 @@ test.describe('multi-participant media', () => {
           timeout: 30_000,
         })
         .toEqual(['f', 'h', 'q']);
+      // On Auto a grid tile this small gets a lower layer; High asks for the full one.
+      await chooseReceiveQuality(session.pages[1]!, 'high');
       await expectTopLayerReceived(session.pages[0], 'first', session.pages[1]);
       await expectMediaStillFlowing(session.pages, twoParticipantCount - 1);
     } finally {
@@ -269,6 +271,7 @@ test.describe('multi-participant media', () => {
       await expect
         .poll(async () => (await session.pages[1].evaluate(receivedVideoHeights)).length, { timeout: 30_000 })
         .toBe(2);
+      await chooseReceiveQuality(session.pages[1]!, 'high', { screen: true });
       await expectTopLayerReceived(session.pages[0], 'last', session.pages[1]);
     } finally {
       test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });
@@ -292,6 +295,7 @@ test.describe('multi-participant media', () => {
       await waitForParticipantCount(session.pages, twoParticipantCount);
       await waitForAllConnections(session.pages);
       await waitForHtmlVideoPlayback(session.pages, twoParticipantCount);
+      await chooseReceiveQuality(viewer!, 'high');
       await expectTopLayerReceived(sender!, 'first', viewer!);
 
       // Low: the viewer decodes the sender's quarter-height layer, from its next keyframe.
@@ -326,6 +330,45 @@ test.describe('multi-participant media', () => {
 
       // Back to High: the full-size layer arrives again.
       await chooseReceiveQuality(viewer!, 'high');
+      await expectTopLayerReceived(sender!, 'first', viewer!);
+    } finally {
+      test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });
+      await closeContexts(session.contexts);
+    }
+  });
+
+  test('Auto receives a low layer for a small tile and the top layer once the tile is large', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(180_000);
+
+    // A 720p camera, so the sender publishes all three layers.
+    const session = await joinParticipants(browser, baseURL!, twoParticipantCount, 'auto-receive-e2e', 'stun+turn', {
+      initScript: useHdCanvasCamera,
+    });
+    const [sender, viewer] = session.pages;
+
+    try {
+      await waitForParticipantCount(session.pages, twoParticipantCount);
+      await waitForAllConnections(session.pages);
+      await waitForHtmlVideoPlayback(session.pages, twoParticipantCount);
+
+      // Pinning yourself puts the other person in the small strip: Auto picks the quarter-height layer.
+      await pinTile(viewer!, true);
+      await expect
+        .poll(
+          async () => {
+            const quarter = (await sender!.evaluate(sentVideoLayers, 'first')).find((layer) => layer.rid === 'q');
+            const received = await viewer!.evaluate(receivedVideoHeights);
+            return !!quarter?.frameHeight && received.length === 1 && received[0] === quarter.frameHeight;
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(true);
+
+      // Pinning them fills the stage with their tile: Auto picks the full layer again.
+      await pinTile(viewer!, false);
       await expectTopLayerReceived(sender!, 'first', viewer!);
     } finally {
       test.info().annotations.push({ type: 'diagnostics', description: summarizeDiagnostics(session.diagnostics) });
@@ -1034,14 +1077,30 @@ async function receivedVideoHeights() {
   return heights;
 }
 
-/** Picks a receive quality from the other person's tile menu (a right-click on their tile). */
-async function chooseReceiveQuality(page: Page, quality: 'high' | 'medium' | 'low' | 'off') {
+/** Picks a receive quality from the other person's tile menu (a right-click on their camera or screen share tile). */
+async function chooseReceiveQuality(
+  page: Page,
+  quality: 'auto' | 'high' | 'medium' | 'low' | 'off',
+  { screen = false }: { screen?: boolean } = {},
+) {
   await page
-    .locator('[data-testid="participant-tile"][data-participant-local="false"] [data-participant-surface]')
+    .locator(
+      `[data-testid="participant-tile"][data-participant-local="false"][data-screen-share="${screen}"] [data-participant-surface]`,
+    )
     .first()
     .click({ button: 'right' });
   await page.locator(`[data-receive-quality="${quality}"]`).click();
   await expect(page.locator('[data-receive-quality]').first()).toBeHidden();
+}
+
+/** Pins your own tile or the other person's from the tile's right-click menu. */
+async function pinTile(page: Page, local: boolean) {
+  await page
+    .locator(`[data-testid="participant-tile"][data-participant-local="${local}"] [data-participant-surface]`)
+    .first()
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Pin / }).click();
+  await expect(page.getByRole('menuitem', { name: /^Pin / })).toBeHidden();
 }
 
 /** RTP packets received so far by kind, over the connected peer connection. */

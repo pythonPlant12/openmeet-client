@@ -10,7 +10,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { LoadingRipple } from '@/components/ui/loading';
 import { useElementVisibility } from '@/composables/useOwnWindowObservers';
-import { useReceiveQuality } from '@/composables/useReceiveQuality';
+import { useAutoReceiveLayer, useReceiveQuality } from '@/composables/useReceiveQuality';
 import { userStatusOption } from '@/config/user-status.config';
 import { localCameraMirrored } from '@/lib/camera-facing';
 import { TILE_LONG_PRESS_MS } from '@/lib/meeting-layout';
@@ -112,6 +112,8 @@ const receivesVideo = computed(
   () => props.participant.isLocal || receiveQuality.layerOf(props.participant.id) !== 'off',
 );
 const showsVideo = computed(() => props.participant.videoEnabled && rendersVideo.value && receivesVideo.value);
+// On Auto (the default), the tile's rendered size picks the layer it receives.
+useAutoReceiveLayer(() => props.participant, tileRoot);
 const isMediaLoading = computed(
   () =>
     !props.participant.isLocal &&

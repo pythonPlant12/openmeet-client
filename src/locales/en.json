@@ -572,6 +572,7 @@
     },
     "receiveQuality": {
       "title": "Video quality",
+      "auto": "Auto",
       "high": "High",
       "medium": "Medium",
       "low": "Low",
