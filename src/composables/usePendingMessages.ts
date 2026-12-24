@@ -1,3 +1,4 @@
+import { tryOnScopeDispose } from '@vueuse/core';
 import { type Ref, ref } from 'vue';
 
 import type { PendingMessageStatus } from '@/components/dashboard-page/chat/message-status';
@@ -45,6 +46,8 @@ export function usePendingMessages(options: {
   const pending = ref(new Map<number, PendingMessage>());
   // Stored messages that replaced a pending copy, which already played the entrance animation.
   const settledSequences = new Set<number>();
+  // The object URLs of the local files, released with the pending messages.
+  const localObjectUrls = new Set<string>();
 
   function isPending(message: ConversationMessage) {
     return pending.value.has(message.sequence);
@@ -72,6 +75,7 @@ export function usePendingMessages(options: {
     const localUrls = Object.fromEntries(
       draft.files.map((file, index) => [pendingAttachmentPath(sequence, index), URL.createObjectURL(file)]),
     );
+    Object.values(localUrls).forEach((url) => localObjectUrls.add(url));
     attachmentUrls.value = { ...attachmentUrls.value, ...localUrls };
     pending.value = new Map(pending.value).set(sequence, { draft, status: 'sending', after });
     const replyTo = draft.replyTo;
@@ -177,11 +181,22 @@ export function usePendingMessages(options: {
     return list.filter((message) => !replaced.has(message.sequence));
   }
 
-  /** Forgets every pending message, such as when the thread shows another conversation. */
+  /**
+   * Forgets every pending message, such as when the thread shows another conversation, and releases the URLs of
+   * their local files, also where a stored copy took them over: the stored copy downloads its files again.
+   */
   function clear() {
     pending.value = new Map();
     settledSequences.clear();
+    if (!localObjectUrls.size) return;
+    attachmentUrls.value = Object.fromEntries(
+      Object.entries(attachmentUrls.value).filter(([, url]) => !localObjectUrls.has(url)),
+    );
+    localObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    localObjectUrls.clear();
   }
+
+  tryOnScopeDispose(clear);
 
   return { isPending, pendingStatus, wasSettled, create, confirm, fail, retry, settle, clear };
 }

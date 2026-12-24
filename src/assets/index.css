@@ -62,6 +62,8 @@
     --harbor-accent-deep: 8 99 95;
     --harbor-soft-primary-hover: color-mix(in srgb, rgb(var(--harbor-accent-soft)) 86%, rgb(var(--harbor-accent)));
     --harbor-soft-danger-hover: color-mix(in srgb, rgb(var(--harbor-danger-soft)) 90%, rgb(var(--harbor-danger)));
+    /* Text on a solid accent fill, such as count badges. */
+    --harbor-on-accent: 255 255 255;
     --harbor-danger: 196 81 61;
     --harbor-danger-strong: 169 67 50;
     --harbor-danger-soft: 255 240 234;
@@ -169,6 +171,7 @@
     --harbor-accent-hover: 102 208 200;
     --harbor-accent-soft: 23 59 57;
     --harbor-accent-deep: 15 118 112;
+    --harbor-on-accent: 17 20 22;
     --harbor-danger: 214 104 86;
     --harbor-danger-strong: 232 140 124;
     --harbor-danger-soft: 66 36 31;

@@ -31,7 +31,7 @@ const text = computed(() => {
     data-count-badge
     :class="
       cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full bg-harbor-accent font-semibold tabular-nums text-white',
+        'inline-flex shrink-0 items-center justify-center rounded-full bg-harbor-accent font-semibold tabular-nums text-harbor-on-accent',
         size === 'sm' ? 'h-[1.125rem] min-w-[1.125rem] px-1 text-[10px]' : 'h-5 min-w-5 px-1.5 text-[11px]',
         props.class,
       )

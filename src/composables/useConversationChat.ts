@@ -17,6 +17,7 @@ import {
   type GifSearchResult,
   type MessageReaction,
   type MessageReceipts,
+  isGuestChatCredential,
   socialApi,
 } from '@/services/social-api';
 
@@ -76,9 +77,10 @@ export function useConversationChat(options: ConversationChatOptions) {
   let readRevision = 0;
   const reactionRequestByMessage = new Map<number, number>();
 
-  const attachmentCache = useAttachmentCache(
-    () => localUserId.value,
-    (path) => socialApi.loadConversationAttachment(accessToken.value ?? '', path),
+  // A guest's ID is their participant ID, new for every join, so their attachments stay in memory only.
+  const cacheScope = () => (isGuestChatCredential(accessToken.value ?? '') ? null : localUserId.value);
+  const attachmentCache = useAttachmentCache(cacheScope, (path) =>
+    socialApi.loadConversationAttachment(accessToken.value ?? '', path),
   );
   // Every message shows in the thread as soon as it is sent, with a clock while it sends or uploads.
   const pending = usePendingMessages({ messages, attachmentUrls: attachmentCache.urls });
@@ -90,9 +92,8 @@ export function useConversationChat(options: ConversationChatOptions) {
   const gifResults = ref<GifSearchResult[]>([]);
   const isSearchingGifs = ref(false);
   const gifSearchError = ref('');
-  const gifPreviewCache = useAttachmentCache(
-    () => localUserId.value,
-    (path) => socialApi.loadConversationAttachment(accessToken.value ?? '', path),
+  const gifPreviewCache = useAttachmentCache(cacheScope, (path) =>
+    socialApi.loadConversationAttachment(accessToken.value ?? '', path),
   );
   const gifPreviewUrls = computed(() =>
     Object.fromEntries(

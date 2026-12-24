@@ -3,7 +3,9 @@ import { i18n } from '@/i18n';
 import type { ReceiveLayer } from '@/lib/receive-quality';
 import { cookieUtils } from '@/utils';
 
-const SIGNALING_PROTOCOL_VERSION = 2;
+// Bump with every change to the messages, on both sides (`openmeet-server/src/signaling/handler.rs`), so an old
+// client is refused instead of misreading messages. 3: room chat moved to meeting chats, receive layers.
+const SIGNALING_PROTOCOL_VERSION = 3;
 const AUTHENTICATION_TIMEOUT_MS = 5_000;
 
 export type SignalingMessage =
