@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Copy, CornerUpLeft, Download, FileText, Pencil, Reply, RotateCw, SmilePlus } from 'lucide-vue-next';
+import { Copy, CornerUpLeft, Download, FileText, Maximize2, Pencil, Reply, RotateCw, SmilePlus } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, nextTick, ref } from 'vue';
 
@@ -14,6 +14,8 @@ import { LoadingRipple } from '@/components/ui/loading';
 import { SwipeableRow } from '@/components/ui/swipeable-row';
 import type { ConversationMessage, ConversationMessageAttachment } from '@/services/social-api';
 
+import ExpandButton from './ExpandButton.vue';
+import ExpandedMessage from './ExpandedMessage.vue';
 import MessageContent from './MessageContent.vue';
 import MessageEditForm from './MessageEditForm.vue';
 import MessageStatusTicks from './MessageStatusTicks.vue';
@@ -81,6 +83,23 @@ const myReactions = computed(
 const canReply = computed(() => !props.local && !props.readOnly);
 const canReact = computed(() => !props.readOnly && !props.reactionsDisabled);
 const isMenuOpen = ref(false);
+
+// Any text opens over the whole window from the menu; only long text also shows a button for it.
+const LONG_MESSAGE_LINES = 6;
+const LONG_MESSAGE_LENGTH = 400;
+const isLongMessage = computed(
+  () =>
+    props.message.content.length > LONG_MESSAGE_LENGTH ||
+    props.message.content.split('\n').length >= LONG_MESSAGE_LINES,
+);
+const isExpanded = ref(false);
+// A chat holds many messages, so each makes its dialog only at the first use.
+const hasExpanded = ref(false);
+function expand() {
+  hasExpanded.value = true;
+  isExpanded.value = true;
+}
+
 // A message lifts only for an open menu, reaction picker, or selected reply.
 const isLifted = computed(() => props.replySelected || props.reactionPickerOpen || isMenuOpen.value);
 const attachments = computed(() => props.message.attachments ?? []);
@@ -342,6 +361,13 @@ function formatFileSize(byteSize: number) {
                 v-if="!voiceOnly && !editing"
                 class="mt-0.5 flex items-center justify-end gap-1 text-[0.6875rem] tabular-nums text-harbor-muted"
               >
+                <ExpandButton
+                  v-if="isLongMessage"
+                  size="sm"
+                  class="-ml-1.5 mr-auto"
+                  label="Expand message"
+                  @click="expand"
+                />
                 <span v-if="message.editedAt" data-message-edited :title="formatTime(message.editedAt)">Edited</span>
                 <time :datetime="message.createdAt">{{ formatTime(message.createdAt) }}</time>
                 <MessageStatusTicks v-if="status" :status="status" />
@@ -370,9 +396,17 @@ function formatFileSize(byteSize: number) {
           <ContextMenuItem v-if="canReply" @select="emit('reply')"><Reply />Reply</ContextMenuItem>
           <ContextMenuItem v-if="editable" @select="emit('edit')"><Pencil />Edit</ContextMenuItem>
           <ContextMenuItem @select="emit('copy')"><Copy />Copy</ContextMenuItem>
+          <ContextMenuItem v-if="message.content" @select="expand"><Maximize2 />Expand</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
     </SwipeableRow>
+    <ExpandedMessage
+      v-if="hasExpanded"
+      v-model:open="isExpanded"
+      :title="message.senderName"
+      :content="message.content"
+      :formatted="message.formatted"
+    />
     <p v-if="status === 'failed'" data-message-failed class="mt-1 flex items-center gap-1 text-xs text-harbor-danger">
       Not sent.
       <button

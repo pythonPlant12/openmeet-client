@@ -49,7 +49,7 @@ test.describe('meeting chat', () => {
       await enterRoom(alicePage, roomPath, 1);
       let panel = await openChat(alicePage);
       await panel.locator('[data-message-editor]').fill('Kept for later');
-      await panel.locator('[data-message-editor]').press('Enter');
+      await panel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
       await expect(panel.locator('[data-message-bubble]', { hasText: 'Kept for later' })).toBeVisible();
       const chatId = await meetingChatId(request, alice, roomId);
 
@@ -77,7 +77,7 @@ test.describe('meeting chat', () => {
         timeout: 10_000,
       });
       await bobPanel.locator('[data-message-editor]').fill('Hello from Bob');
-      await bobPanel.locator('[data-message-editor]').press('Enter');
+      await bobPanel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
       await expect(panel.locator('[data-message-bubble]', { hasText: 'Hello from Bob' })).toBeVisible({
         timeout: 15_000,
       });
@@ -102,7 +102,7 @@ test.describe('meeting chat', () => {
       await enterRoom(alicePage, roomPath, 1);
       const panel = await openChat(alicePage);
       await panel.locator('[data-message-editor]').fill('Notes from the meeting');
-      await panel.locator('[data-message-editor]').press('Enter');
+      await panel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
       await expect(panel.locator('[data-message-bubble]', { hasText: 'Notes from the meeting' })).toBeVisible();
       const chatId = await meetingChatId(request, alice, roomId);
       const upload = await request.post(`${apiBaseUrl}/social/conversations/${chatId}/messages/attachments`, {
@@ -181,7 +181,7 @@ test.describe('meeting chat', () => {
       await enterRoom(alicePage, roomPath, 2);
       const alicePanel = await openChat(alicePage);
       await alicePanel.locator('[data-message-editor]').fill('Before the guest');
-      await alicePanel.locator('[data-message-editor]').press('Enter');
+      await alicePanel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
       await expect(alicePanel.locator('[data-message-bubble]', { hasText: 'Before the guest' })).toBeVisible();
       const chatId = await meetingChatId(request, alice, roomId);
       expect((await openAsGuest()).status()).toBe(200);
@@ -194,7 +194,7 @@ test.describe('meeting chat', () => {
         timeout: 10_000,
       });
       await guestPanel.locator('[data-message-editor]').fill('Hello from a guest');
-      await guestPanel.locator('[data-message-editor]').press('Enter');
+      await guestPanel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
       await expect(guestPanel.locator('[data-message-bubble]', { hasText: 'Hello from a guest' })).toBeVisible();
       const guestBubble = alicePanel.locator('[data-message-bubble]', { hasText: 'Hello from a guest' });
       await expect(guestBubble).toBeVisible({ timeout: 15_000 });
@@ -203,7 +203,7 @@ test.describe('meeting chat', () => {
 
       // Alice's reply reaches the guest live.
       await alicePanel.locator('[data-message-editor]').fill('Welcome, Gail');
-      await alicePanel.locator('[data-message-editor]').press('Enter');
+      await alicePanel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
       await expect(guestPanel.locator('[data-message-bubble]', { hasText: 'Welcome, Gail' })).toBeVisible({
         timeout: 15_000,
       });
@@ -287,7 +287,7 @@ test.describe('meeting chat', () => {
         .locator('input[type="file"]')
         .first()
         .setInputFiles({ name: 'room-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Room notes') });
-      await alicePanel.locator('[data-message-editor]').press('Enter');
+      await alicePanel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
       await expect(panelRow(bobPanel, 'room-notes.txt')).toBeVisible(live);
       await expect(panelRow(guestPanel, 'room-notes.txt')).toBeVisible(live);
       await expect(panelStatus(alicePanel, 'room-notes.txt')).toHaveAttribute('data-status', 'read', live);
@@ -319,7 +319,7 @@ function panelStatus(panel: Locator, text: string) {
 
 async function sendInPanel(panel: Locator, text: string) {
   await panel.locator('[data-message-editor]').fill(text);
-  await panel.locator('[data-message-editor]').press('Enter');
+  await panel.locator('[data-message-editor]').press('ControlOrMeta+Enter');
   await expect(panelRow(panel, text)).toBeVisible();
 }
 

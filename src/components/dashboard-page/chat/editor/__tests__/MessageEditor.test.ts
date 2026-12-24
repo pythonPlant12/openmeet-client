@@ -176,27 +176,39 @@ describe('MessageEditor', () => {
     expect(editor.getText()).toBe('');
   });
 
-  it('adds a line on Shift+Enter and leaves a plain Enter to the owner', () => {
-    const { wrapper, editor, value, key } = mountEditor('- one');
+  it.each([{ shiftKey: false }, { shiftKey: true }])('adds a line on Enter, with Shift or without: %o', (modifiers) => {
+    const { editor, value, key } = mountEditor('- one');
     editor.commands.focus('end');
-    key({ key: 'Enter', shiftKey: true });
+    key({ key: 'Enter', ...modifiers });
     editor.commands.insertContent('two');
     expect(value()).toBe('- one\n- two');
-    expect(wrapper.vm.addsLine(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(false);
   });
 
-  it('adds a line on Enter inside a list on a touch screen, which has no Shift+Enter', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query.includes('coarse'),
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }));
-    const list = mountEditor('- one');
-    list.editor.commands.focus('end');
-    expect(list.wrapper.vm.addsLine(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(true);
-    const plain = mountEditor('one');
-    expect(plain.wrapper.vm.addsLine(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(false);
+  it('leaves code to the system menu, and reports no line to find mentions in', async () => {
+    vi.useFakeTimers();
+    try {
+      const { wrapper, editor } = mountEditor('text\n```\n@bo\n```');
+      await nextTick();
+      const code = editor.view.dom.querySelector('.harbor-code')!;
+      const rightClick = (target: Element) =>
+        target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      expect(rightClick(code)).toBe(true);
+      expect(rightClick(editor.view.dom.querySelector('p')!)).toBe(false);
+
+      const press = Object.assign(new Event('pointerdown', { bubbles: true }), { clientX: 5, clientY: 5 });
+      code.dispatchEvent(Object.assign(press, { pointerType: 'touch' }));
+      vi.advanceTimersByTime(600);
+      expect(wrapper.vm.touchMenuOpen).toBe(false);
+
+      const lastLine = () => wrapper.emitted('caret')!.slice(-1)[0];
+      editor.commands.setTextSelection(3);
+      expect(lastLine()).toEqual(['text', 2]);
+      editor.commands.setTextSelection(10);
+      expect(editor.state.selection.$from.parent.type.name).toBe('codeBlock');
+      expect(lastLine()).toEqual(['', 0]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens the menu on a long press, not on a tap', async () => {
@@ -311,6 +323,7 @@ describe('slash commands', () => {
     ['a word before it', 'and', '/'],
     ['a path', '', '/usr/bin'],
     ['code', '```\n\n```', '/'],
+    ['inline code', '`a`', '/'],
   ])('shows nothing for %s', async (_name, source, text) => {
     const { editor } = await mountTyped('', '');
     editor.destroy();

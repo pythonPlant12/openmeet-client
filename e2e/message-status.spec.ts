@@ -167,7 +167,7 @@ function status(page: Page, text: string) {
 async function sendText(page: Page, text: string) {
   const composer = page.locator('[data-composer-bar] [data-message-editor]');
   await composer.fill(text);
-  await composer.press('Enter');
+  await composer.press('ControlOrMeta+Enter');
 }
 
 async function sendFile(page: Page, fileName: string) {
@@ -175,7 +175,7 @@ async function sendFile(page: Page, fileName: string) {
     .locator('input[type="file"]')
     .first()
     .setInputFiles({ name: fileName, mimeType: 'text/plain', buffer: Buffer.from(`Notes for ${fileName}`) });
-  await page.locator('[data-composer-bar] [data-message-editor]').press('Enter');
+  await page.locator('[data-composer-bar] [data-message-editor]').press('ControlOrMeta+Enter');
 }
 
 async function registerAccount(request: APIRequestContext, nickname: string, name: string): Promise<Account> {

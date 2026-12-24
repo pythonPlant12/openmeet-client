@@ -46,7 +46,7 @@ test.describe('chat attachments', () => {
         await chooser
       ).setFiles({ name: 'picked.zip', mimeType: 'application/x-zip-compressed', buffer: EMPTY_ZIP });
       await expect(alicePage.getByRole('button', { name: 'Remove picked.zip' })).toBeVisible();
-      await alicePage.getByRole('textbox', { name: 'Message' }).press('Enter');
+      await alicePage.getByRole('textbox', { name: 'Message' }).press('ControlOrMeta+Enter');
       await expect(history.getByText('picked.zip')).toBeVisible({ timeout: 10_000 });
 
       // Dropping a file from the desktop onto the chat attaches it instead of letting the browser open it.
@@ -64,7 +64,7 @@ test.describe('chat attachments', () => {
       await history.dispatchEvent('drop', { dataTransfer });
       await expect(alicePage.getByText('Drop files to attach')).toHaveCount(0);
       await expect(alicePage.getByRole('button', { name: 'Remove dropped.zip' })).toBeVisible();
-      await alicePage.getByRole('textbox', { name: 'Message' }).press('Enter');
+      await alicePage.getByRole('textbox', { name: 'Message' }).press('ControlOrMeta+Enter');
       await expect(history.getByText('dropped.zip')).toBeVisible({ timeout: 10_000 });
 
       // A file over the attachment size limit is refused with a clear error and never reaches the composer.

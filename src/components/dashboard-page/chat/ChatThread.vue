@@ -12,7 +12,7 @@ import FilePreview from '@/components/dashboard-page/chat/FilePreview.vue';
 import VoiceRecorder from '@/components/dashboard-page/chat/VoiceRecorder.vue';
 import FormatMenu from '@/components/dashboard-page/chat/editor/FormatMenu.vue';
 import MessageEditor from '@/components/dashboard-page/chat/editor/MessageEditor.vue';
-import type { OwnerAction } from '@/components/dashboard-page/chat/editor/commands';
+import { type OwnerAction, isSendShortcut } from '@/components/dashboard-page/chat/editor/commands';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -372,7 +372,7 @@ function handleComposerKeydown(event: KeyboardEvent) {
     event.preventDefault();
     return;
   }
-  if (event.key === 'Enter' && !composer.value?.addsLine(event)) {
+  if (isSendShortcut(event)) {
     event.preventDefault();
     sendFromComposer();
   } else if (event.key === 'Escape') {

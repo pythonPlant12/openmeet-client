@@ -10,10 +10,10 @@ import ExpandButton from './ExpandButton.vue';
 import MessageEditActions from './MessageEditActions.vue';
 import FormatMenu from './editor/FormatMenu.vue';
 import MessageEditor from './editor/MessageEditor.vue';
-import type { OwnerAction } from './editor/commands';
+import { type OwnerAction, isSendShortcut } from './editor/commands';
 
 // The message field over the whole window, for long text and code. It edits the same draft as the field it opened from,
-// the composer or a message being edited, so collapsing it keeps everything. Enter adds a line here, as in any large text field; Ctrl+Enter or Cmd+Enter sends or saves.
+// the composer or a message being edited, so collapsing it keeps everything.
 const props = defineProps<{
   title?: string;
   /** Changes a sent message: Cancel and Save take the place of the send button. */
@@ -43,7 +43,7 @@ function send() {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+  if (!isSendShortcut(event)) return;
   event.preventDefault();
   send();
 }

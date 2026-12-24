@@ -5,6 +5,7 @@ import ChatPane from '@/components/dashboard-page/chat/ChatPane.vue';
 import VoiceRecorder from '@/components/dashboard-page/chat/VoiceRecorder.vue';
 import MessageEditor from '@/components/dashboard-page/chat/editor/MessageEditor.vue';
 import { messageField, typeMessage } from '@/components/dashboard-page/chat/editor/__tests__/type-message';
+import { i18n } from '@/i18n';
 import type { Conversation, ConversationMessage, GroupMember } from '@/services/social-api';
 
 const conversation: Conversation = {
@@ -89,6 +90,7 @@ function mountPane(
       ...props,
     },
     global: {
+      plugins: [i18n],
       stubs: {
         Button: { template: '<button><slot /></button>' },
         EmojiPickerButton: { template: '<div />' },
@@ -849,6 +851,35 @@ describe('ChatPane', () => {
     pane.restoreScroll(scrollState);
 
     expect(history.scrollTop).toBe(400);
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])('sends on Enter only with %o', async (modifier) => {
+    const wrapper = mountPane({ conversation, content: 'Hello' });
+    await typeMessage(wrapper, 'Hello');
+    await messageField(wrapper).trigger('keydown', { key: 'Enter' });
+    await messageField(wrapper).trigger('keydown', { key: 'Enter', shiftKey: true });
+    expect(wrapper.emitted('send')).toBeUndefined();
+    await messageField(wrapper).trigger('keydown', { key: 'Enter', ...modifier });
+    expect(wrapper.emitted('send')).toHaveLength(1);
+  });
+
+  it('opens a long message over the whole window, with its code in full', async () => {
+    const code = Array.from({ length: 40 }, (_, index) => `x${index} = 1`).join('\n');
+    const long = { ...message, formatted: true, content: `intro\n\`\`\`python\n${code}\n\`\`\`` };
+    const wrapper = mountPane({ conversation, messages: [long] });
+    await wrapper.get('[aria-label="Expand message"]').trigger('click');
+    await flushPromises();
+    const dialog = document.querySelector('[data-expanded-message]')!;
+    expect(dialog.textContent).toContain('intro');
+    expect(dialog.querySelector('pre')!.textContent).toBe(code);
+    expect(dialog.querySelector('[data-show-all-code]')).toBeNull();
+    dialog.querySelector<HTMLElement>('[aria-label="Collapse message"]')!.click();
+    await flushPromises();
+    expect(document.querySelector('[data-expanded-message]')).toBeNull();
+    wrapper.unmount();
+
+    const short = mountPane({ conversation, messages: [{ ...message, content: 'Hi' }] });
+    expect(short.find('[aria-label="Expand message"]').exists()).toBe(false);
   });
 
   it('offers a voice message instead of send while nothing is typed and sends it as the only attachment', async () => {
