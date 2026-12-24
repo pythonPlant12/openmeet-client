@@ -1807,13 +1807,53 @@ button.harbor-soft-danger:active:not(:disabled) {
   mask-image: linear-gradient(to bottom, #000 30%, rgb(0 0 0 / 0.4) 50%, transparent 68%);
 }
 
+/* The same at the bottom, where the composer floats over the messages. It is tinted with the canvas and more see-through,
+   so the messages show down to the edge of the screen. */
+.harbor-chat-footer-fade {
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--harbor-canvas) / 0),
+    rgb(var(--harbor-canvas) / 0.12) 30%,
+    rgb(var(--harbor-canvas) / 0.3) 60%,
+    rgb(var(--harbor-canvas) / 0.45)
+  );
+}
+
+.harbor-chat-footer-fade::before,
+.harbor-chat-footer-fade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.harbor-chat-footer-fade::before {
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to top, #000 45%, rgb(0 0 0 / 0.55) 75%, transparent);
+  mask-image: linear-gradient(to top, #000 45%, rgb(0 0 0 / 0.55) 75%, transparent);
+}
+
+.harbor-chat-footer-fade::after {
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  -webkit-mask-image: linear-gradient(to top, #000 30%, rgb(0 0 0 / 0.4) 50%, transparent 68%);
+  mask-image: linear-gradient(to top, #000 30%, rgb(0 0 0 / 0.4) 50%, transparent 68%);
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .harbor-chat-header-fade {
     background: rgb(var(--harbor-surface));
   }
 
+  .harbor-chat-footer-fade {
+    background: rgb(var(--harbor-canvas));
+  }
+
   .harbor-chat-header-fade::before,
-  .harbor-chat-header-fade::after {
+  .harbor-chat-header-fade::after,
+  .harbor-chat-footer-fade::before,
+  .harbor-chat-footer-fade::after {
     content: none;
   }
 }

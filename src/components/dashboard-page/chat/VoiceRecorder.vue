@@ -363,7 +363,7 @@ onBeforeUnmount(() => {
     data-voice-recorder-bar
     :data-visible="active"
     :inert="!active"
-    class="absolute inset-y-0 left-0 right-[3.25rem] z-20 flex items-end bg-harbor-canvas transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none"
+    class="absolute inset-y-0 left-0 right-[3.25rem] z-20 flex items-end transition-[opacity,visibility] duration-150 ease-out motion-reduce:transition-none"
     :class="active ? 'visible opacity-100' : 'pointer-events-none invisible opacity-0'"
   >
     <div

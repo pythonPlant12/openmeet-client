@@ -699,6 +699,59 @@ test.describe('message formatting and editing', () => {
     await expect(slash).toBeVisible();
   });
 
+  test('on a phone the messages scroll on under the composer, and the newest stays above it', async ({
+    browser,
+    baseURL,
+    request,
+  }) => {
+    for (let index = 0; index < 24; index += 1) {
+      await social(request, index % 3 ? alice : bob, 'post', `/conversations/${conversationId}/messages`, {
+        content: `Message ${index} with enough words in it to fill a line or two of the bubble`,
+      });
+    }
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await openConversation(alicePage, 'Bob Chat');
+    const composer = composerOf(alicePage);
+    const history = alicePage.getByLabel('Message history');
+    const last = bubble(alicePage, 'Message 23 ');
+    const gapAboveComposer = async () => {
+      const footer = (await alicePage.locator('[data-chat-footer]').boundingBox())!;
+      const message = (await last.boundingBox())!;
+      return footer.y - (message.y + message.height);
+    };
+    await expect(last).toBeVisible();
+    await history.evaluate((pane) => pane.scrollTo(0, pane.scrollHeight));
+    expect(await history.evaluate((pane) => pane.getBoundingClientRect().bottom)).toBe(844);
+    await expect.poll(gapAboveComposer).toBeGreaterThanOrEqual(0);
+    await shot(alicePage, 'phone-under-composer-end');
+
+    // A taller composer moves the messages up with it.
+    await composer.click({ position: { x: 20, y: 10 } });
+    for (let line = 0; line < 5; line += 1) {
+      await alicePage.keyboard.type(`line ${line}`);
+      await alicePage.keyboard.press('Enter');
+    }
+    await expect.poll(gapAboveComposer).toBeGreaterThanOrEqual(0);
+    await expect.poll(gapAboveComposer).toBeLessThan(40);
+    await shot(alicePage, 'phone-under-composer-tall');
+    await alicePage.keyboard.press('ControlOrMeta+A');
+    await alicePage.keyboard.press('Backspace');
+    await expect
+      .poll(async () => (await alicePage.locator('[data-chat-footer]').boundingBox())!.height)
+      .toBeLessThan(80);
+    await alicePage.waitForTimeout(300);
+    // Further up, a message lies behind the composer.
+    await history.evaluate((pane) => pane.scrollBy(0, -65));
+    await expect.poll(gapAboveComposer).toBeLessThan(0);
+    await shot(alicePage, 'phone-under-composer-middle');
+    await alicePage.evaluate(() => document.documentElement.classList.add('dark'));
+    await shot(alicePage, 'phone-under-composer-dark');
+  });
+
   test('on a phone a slash opens the commands inside the screen, and a tap chooses', async ({ browser, baseURL }) => {
     const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts, {
       viewport: { width: 360, height: 640 },
