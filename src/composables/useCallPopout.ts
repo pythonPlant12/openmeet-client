@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue';
 import {
   callPopoutKind,
   closePopoutWindow,
+  followPageAppearance,
   onNativePopoutClosed,
   openPopoutWindow,
   preparePopoutDocument,
@@ -21,11 +22,14 @@ const videoActive = ref(false);
 let video: HTMLVideoElement | null = null;
 let followTimer: number | undefined;
 let stopNativeListener: (() => void) | null = null;
+let stopAppearance: (() => void) | null = null;
 
 function forgetWindow() {
   window.clearInterval(followTimer);
   stopNativeListener?.();
   stopNativeListener = null;
+  stopAppearance?.();
+  stopAppearance = null;
   popoutWindow.value = null;
   popoutBody.value = null;
 }
@@ -34,6 +38,7 @@ function forgetWindow() {
 // replaces the document the call was rendered into. Following the body moves the call into the new document.
 function followWindow(popout: Window) {
   popoutBody.value = popout.document.body;
+  stopAppearance = followPageAppearance(popout);
   followTimer = window.setInterval(() => {
     if (popout.closed) {
       forgetWindow();

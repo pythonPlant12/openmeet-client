@@ -317,8 +317,8 @@ watch(
 );
 
 const hasJoined = computed(() => !!participantName.value && state.value !== 'idle');
-const { callScreenTone } = useAppearance();
-const callScreenScopeClass = computed(() => (callScreenTone.value ? `call-screen-${callScreenTone.value}` : ''));
+const { resolvedAppAppearance } = useAppearance();
+const callScreenScopeClass = computed(() => `call-screen-${resolvedAppAppearance.value}`);
 
 // Each other person gets their own copy of your video from the SFU, so auto quality aims lower as the
 // meeting grows.
@@ -890,10 +890,10 @@ watch(
   { immediate: true },
 );
 
-// The call screen's appearance (Dark by default, Light, or Match app) wins over the app's inside the room. Menus,
-// the chat, and the camera preview open in portals outside the page, so their scope hangs off the document.
+// The call screen has its own dark and light palettes, which follow the app's appearance. Menus, the chat, and the
+// camera preview open in portals outside the page, so their scope hangs off the document.
 watch(
-  [hasJoined, callScreenTone],
+  [hasJoined, resolvedAppAppearance],
   ([joined, tone]) => {
     document.documentElement.classList.toggle('meeting-immersive', joined && tone === 'dark');
     document.documentElement.classList.toggle('meeting-immersive-light', joined && tone === 'light');
@@ -1232,7 +1232,7 @@ const handleReconnect = () => {
           <MeetingControls
             v-else
             v-show="showsControls"
-            :tone="callScreenTone"
+            :tone="resolvedAppAppearance"
             :audio-available="audioAvailable"
             :is-muted="isMuted"
             :is-video-off="isVideoOff"

@@ -35,6 +35,8 @@ const props = defineProps<{
   canPopOut?: boolean;
   /** Forces the controls into view (a tap on a touch screen). */
   controlsShown?: boolean;
+  /** A tap on a tile shows that person big, or everyone again, as on the call screen, instead of reporting `tap`. */
+  tapSelects?: boolean;
   /** Phones get smaller controls, to fit. */
   compact?: boolean;
   /** Keeps the layout of the size it had, while the view is grown to hold a menu. */
@@ -75,15 +77,13 @@ const { t } = useI18n();
 const participants = toRef(props, 'participants');
 const { activeSpeakerId, speakingIds } = useActiveSpeaker(participants);
 const layout = useActiveCallLayout();
-// The call screen's appearance scope classes (see index.css): dark, light, or none while it matches the app.
-const { callScreenTone } = useAppearance();
-const scopes = computed(() => {
-  if (callScreenTone.value === 'dark')
-    return { view: 'call-screen-dark', menus: 'meeting-immersive', controls: 'meeting-controls-dark' };
-  if (callScreenTone.value === 'light')
-    return { view: 'call-screen-light', menus: 'meeting-immersive-light', controls: 'meeting-controls-light' };
-  return { view: '', menus: '', controls: '' };
-});
+// The scope classes of the call screen's dark and light palettes (see index.css), which follow the app's appearance.
+const { resolvedAppAppearance } = useAppearance();
+const scopes = computed(() =>
+  resolvedAppAppearance.value === 'dark'
+    ? { view: 'call-screen-dark', menus: 'meeting-immersive', controls: 'meeting-controls-dark' }
+    : { view: 'call-screen-light', menus: 'meeting-immersive-light', controls: 'meeting-controls-light' },
+);
 
 // The ⋮ menu marks the layout on screen, which follows this view's own size until the person picks one.
 const root = ref<HTMLElement | null>(null);
@@ -119,6 +119,11 @@ const revealClass = computed(() =>
   showsControls.value
     ? 'pointer-events-auto opacity-100'
     : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100',
+);
+
+// Small tiles that take presses rise above the controls while those show, rather than hide under them.
+const smallTilesLift = computed(() =>
+  showsControls.value ? '[--contained-chrome:3rem]' : '[@media(hover:hover)]:group-hover:[--contained-chrome:3rem]',
 );
 
 // The menus portal into a layer inside this view. They are placed within `menuBoundary` (the room the mini call
@@ -217,8 +222,12 @@ function onLeave() {
       :with-audio="false"
       contained
       :contained-form-factor="formFactor"
+      :tap-selects="tapSelects"
+      :class="tapSelects && smallTilesLift"
       data-mini-call-tile
       @tap="emit('tap')"
+      @toggle-pin="layout.togglePin"
+      @show-grid="layout.setViewMode('grid')"
       @toggle-fullscreen="emit('expand')"
     />
     <div

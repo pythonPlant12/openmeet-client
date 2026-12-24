@@ -73,6 +73,15 @@ export function preparePopoutDocument(target: Document) {
   }
 }
 
+/** Keeps the popout's appearance the page's own while it is open. Returns a function that stops. */
+export function followPageAppearance(popout: Window): () => void {
+  const observer = new MutationObserver(() => {
+    if (!popout.closed) popout.document.documentElement.className = document.documentElement.className;
+  });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  return () => observer.disconnect();
+}
+
 export function closePopoutWindow(popout: Window, kind: 'window' | 'document') {
   // The desktop app's webview ignores `window.close()` from the opener, so the native app closes it.
   if (kind === 'window') {

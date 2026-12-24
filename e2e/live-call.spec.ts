@@ -4,6 +4,15 @@ import process from 'node:process';
 // The SFU/API the dev stack exposes; the e2e run points PLAYWRIGHT_BASE_URL at the matching frontend.
 const apiBaseUrl = process.env.PLAYWRIGHT_API_URL ?? 'http://localhost:8081';
 
+// Set it to a folder to keep a picture of every step.
+const shotsDir = process.env.PLAYWRIGHT_SHOTS_DIR;
+
+async function shot(page: Page, name: string) {
+  if (!shotsDir) return;
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${shotsDir}/${name}.png` });
+}
+
 interface Account {
   id: string;
   accessToken: string;
@@ -126,6 +135,86 @@ test.describe('live call', () => {
       await Promise.all(contexts.map((context) => context.close().catch(() => undefined)));
     }
   });
+
+  test('a press on a person in the popout shows them big, and a second press goes back', async ({
+    browser,
+    request,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    const unique = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+    const alice = await registerAccount(request, `alice_${unique}`, 'Alice Live');
+    const bob = await registerAccount(request, `bob_${unique}`, 'Bob Live');
+    await makeFriends(request, alice, bob);
+    const group = await createGroup(request, alice, [bob.id], `Popout ${unique}`);
+    const contexts: BrowserContext[] = [];
+    try {
+      const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts);
+      const bobPage = await openDashboardAs(browser, baseURL!, bob, contexts);
+      await bobPage.locator('[data-tab="account"]').click();
+      await expect(bobPage.locator('[data-account-profile] [data-account-avatar]')).toBeVisible();
+      await shot(bobPage, 'account-menu');
+      await bobPage.keyboard.press('Escape');
+      // A popup stands in for the Picture-in-Picture window, which a headless browser does not open. It is a window
+      // of its own too.
+      await bobPage.addInitScript(() => {
+        Object.defineProperty(window, 'documentPictureInPicture', {
+          value: { requestWindow: async () => window.open('', '', 'popup,width=400,height=250') },
+        });
+      });
+      await bobPage.reload();
+
+      await openConversation(alicePage, group.title);
+      await alicePage.getByRole('button', { name: 'Start a group call' }).click();
+      await expect(alicePage.getByTestId('participant-tile')).toHaveCount(1, { timeout: 20_000 });
+      await openConversation(bobPage, group.title);
+      await bobPage.getByRole('button', { name: 'Join call' }).click();
+      await expect(bobPage.getByTestId('participant-tile')).toHaveCount(2, { timeout: 20_000 });
+
+      const aliceSurface = bobPage.locator('[data-participant-local="false"] [data-participant-surface]').first();
+      await aliceSurface.click({ button: 'right' });
+      await expect(bobPage.locator('[data-participant-listening]')).toHaveClass(/harbor-context-menu-danger/);
+      await shot(bobPage, 'participant-menu');
+      await bobPage.keyboard.press('Escape');
+
+      await bobPage.mouse.move(20, 20);
+      await bobPage.locator('[data-collapse-trigger]').click();
+      await bobPage.locator('[data-mini-call]').hover();
+      const opened = bobPage.waitForEvent('popup');
+      await bobPage.locator('[data-mini-call-pop-out]').click();
+      const popout = await opened;
+      await popout.setViewportSize({ width: 400, height: 250 });
+      const canvas = popout.getByTestId('meeting-video-canvas');
+      const tiles = popout.getByTestId('participant-tile');
+      await expect(tiles.first()).toBeVisible();
+      await popout.locator('[data-mini-call-view]').hover();
+      await shot(popout, 'popout-before');
+      const layout = await canvas.getAttribute('data-layout');
+      popout.setDefaultTimeout(5_000);
+      const own = popout.locator('[data-testid="participant-tile"][data-participant-local="true"]');
+      await own.click({ position: { x: 20, y: 20 } });
+      await expect(canvas).toHaveAttribute('data-layout', 'speaker');
+      // The small tile stays clear of the controls that hovering shows.
+      const widthOf = async (local: boolean) =>
+        (await popout.locator(`[data-participant-local="${local}"]`).first().boundingBox())!.width;
+      await expect.poll(async () => (await widthOf(true)) > (await widthOf(false))).toBe(true);
+      await shot(popout, 'popout-own-big');
+      await popout
+        .locator('[data-participant-local="false"]')
+        .first()
+        .click({ position: { x: 20, y: 20 } });
+      await expect.poll(async () => (await widthOf(false)) > (await widthOf(true))).toBe(true);
+      await shot(popout, 'popout-other-big');
+      await popout
+        .locator('[data-participant-local="false"]')
+        .first()
+        .click({ position: { x: 20, y: 20 } });
+      await expect(canvas).toHaveAttribute('data-layout', layout!);
+      await expect(popout.locator('[data-mini-call-view]')).toBeVisible();
+    } finally {
+      await Promise.all(contexts.map((context) => context.close()));
+    }
+  });
 });
 
 async function registerAccount(request: APIRequestContext, nickname: string, name: string): Promise<Account> {
@@ -141,7 +230,13 @@ async function registerAccount(request: APIRequestContext, nickname: string, nam
   return { id: body.user.id, accessToken: body.access_token, refreshToken: body.refresh_token, name };
 }
 
-async function social(request: APIRequestContext, account: Account, method: 'get' | 'post', path: string, data?: unknown) {
+async function social(
+  request: APIRequestContext,
+  account: Account,
+  method: 'get' | 'post',
+  path: string,
+  data?: unknown,
+) {
   const response = await request[method](`${apiBaseUrl}/social${path}`, {
     headers: { Authorization: `Bearer ${account.accessToken}`, 'Content-Type': 'application/json' },
     data,

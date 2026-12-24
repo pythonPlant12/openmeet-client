@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMediaQuery } from '@vueuse/core';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-vue-next';
-import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useCallFormFactor } from '@/composables/useCallFormFactor';
@@ -58,6 +58,8 @@ const props = withDefaults(
     containedFormFactor?: CallFormFactor;
     /** Plays everyone's audio. The mini call leaves it to the active call's host, which plays it once. */
     withAudio?: boolean;
+    /** A tap on a tile of a contained grid acts on that person, as on the call screen, instead of reporting `tap`. */
+    tapSelects?: boolean;
   }>(),
   { withAudio: true },
 );
@@ -329,7 +331,9 @@ const selfViewHeight = computed(() => Math.round(selfViewWidth.value / SELF_VIEW
 // home indicator, and, while the controls show, sits below the top bar and above the controls (and a phone's
 // "Add people" card), sliding with them.
 const selfViewEdges = computed(() => {
-  if (!props.fullscreen) return { top: `${SELF_VIEW_INSET}px`, bottom: `${SELF_VIEW_INSET}px` };
+  if (!props.fullscreen) {
+    return { top: `${SELF_VIEW_INSET}px`, bottom: `calc(var(--contained-chrome, 0px) + ${SELF_VIEW_INSET}px)` };
+  }
   if (props.controlsShown) return { top: 'var(--call-area-top)', bottom: 'calc(var(--call-bottom-chrome) + 0.5rem)' };
   return {
     top: `calc(env(safe-area-inset-top) + ${SELF_VIEW_INSET}px)`,
@@ -414,11 +418,16 @@ function tapTile(participantId: string) {
   if (formFactor.value === 'phone-portrait' && isMainTile) emit('showGrid');
   else emit('togglePin', participantId);
 }
+const reportsTaps = computed(() => !!props.contained && !props.tapSelects);
+function clearPendingTap() {
+  (root.value?.ownerDocument.defaultView ?? window).clearTimeout(pendingTap);
+  pendingTap = undefined;
+}
 function handleCanvasClick(event: MouseEvent) {
   const participantId = (event.target as Element | null)?.closest<HTMLElement>('[data-testid="participant-tile"]')
     ?.dataset.participantId;
   if (event.detail === 0) {
-    if (props.contained) emit('tap');
+    if (reportsTaps.value) emit('tap');
     else if (participantId) tapTile(participantId);
     return;
   }
@@ -428,30 +437,31 @@ function handleCanvasClick(event: MouseEvent) {
   }
   const now = Date.now();
   if (now - lastTapAt < DOUBLE_TAP_MS) {
-    window.clearTimeout(pendingTap);
-    pendingTap = undefined;
+    clearPendingTap();
     lastTapAt = 0;
     emit('toggleFullscreen');
     return;
   }
   lastTapAt = now;
-  window.clearTimeout(pendingTap);
-  if (props.contained) {
-    pendingTap = window.setTimeout(() => {
+  clearPendingTap();
+  // The popout shows in a window of its own, and the browser slows down the timers of the hidden page behind it.
+  const view = root.value?.ownerDocument.defaultView ?? window;
+  if (reportsTaps.value) {
+    pendingTap = view.setTimeout(() => {
       pendingTap = undefined;
       emit('tap');
     }, DOUBLE_TAP_MS);
     return;
   }
   pendingTap = participantId
-    ? window.setTimeout(() => {
+    ? view.setTimeout(() => {
         pendingTap = undefined;
         tapTile(participantId);
       }, DOUBLE_TAP_MS)
     : undefined;
 }
+onBeforeUnmount(clearPendingTap);
 onUnmounted(() => {
-  window.clearTimeout(pendingTap);
   window.clearTimeout(resizeSettleTimer);
   cancelLongPress();
 });
@@ -712,13 +722,14 @@ function toggleName(participantId: string) {
           </button>
 
           <!-- Everyone else: a strip over the bottom of the stage, above the controls while they show in full
-               screen. It scrolls sideways, never up or down, when it does not fit. -->
+               screen. It scrolls sideways, never up or down, when it does not fit, which would cut shadows off into
+               square corners, so a thin line sets its tiles apart instead. -->
           <div
             v-if="showsStrip"
             class="pointer-events-none absolute inset-x-0 flex justify-center px-3 transition-[bottom] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             :class="
               contained
-                ? 'bottom-1 px-1'
+                ? 'bottom-[calc(var(--contained-chrome,0px)+0.25rem)] px-1'
                 : fullscreen && controlsShown
                   ? 'bottom-[calc(var(--call-bottom-chrome)+0.5rem)]'
                   : 'bottom-[calc(env(safe-area-inset-bottom)+1rem)] sm:bottom-6'
@@ -732,8 +743,7 @@ function toggleName(participantId: string) {
                 <div
                   v-for="participant in secondaryParticipants"
                   :key="participant.id"
-                  class="relative h-full shrink-0 snap-start shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
-                  :class="contained ? 'rounded-[0.75rem]' : 'rounded-[1.4rem]'"
+                  class="relative h-full shrink-0 snap-start after:pointer-events-none after:absolute after:inset-0 after:rounded-[1.4rem] after:ring-1 after:ring-inset after:ring-harbor-ink/15 [&_[data-participant-surface]]:shadow-none"
                   :style="stripStyle(participant)"
                 >
                   <ParticipantTile

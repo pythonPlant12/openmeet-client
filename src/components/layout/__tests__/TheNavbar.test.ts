@@ -533,6 +533,7 @@ describe('TheNavbar', () => {
     expect(wrapper.text()).not.toContain('common.dashboard');
     expect(wrapper.text()).not.toContain('nav.friends');
     expect(wrapper.get('[data-account-profile]').attributes('role')).toBeUndefined();
+    expect(wrapper.find('[data-account-profile] [data-account-avatar]').exists()).toBe(true);
     expect(wrapper.get('[data-account-settings]').text()).toContain('nav.settings');
     expect(wrapper.find('[data-account-start-meeting]').exists()).toBe(false);
 

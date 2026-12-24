@@ -1201,6 +1201,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
           <!-- Like the mobile account sheet: you, your status, and Settings. The bar has its own Start meeting tab. -->
           <AccountMenuContent
             :nickname="nickname"
+            :avatar-url="avatarUrl"
             :own-status="ownStatus"
             :is-nickname-copied="isNicknameCopied"
             :workspace-links="false"

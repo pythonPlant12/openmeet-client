@@ -528,6 +528,26 @@ describe('VideoGrid contained (the mini call)', () => {
     expect(wrapper.emitted('tap')).toHaveLength(1);
   });
 
+  it('acts on the tapped person when taps select, as in the popout', () => {
+    desktop();
+    vi.useFakeTimers();
+    const wrapper = mountGrid({ participants: people(3), contained: true, tapSelects: true });
+    vi.advanceTimersByTime(10);
+    const tile = wrapper.get('[data-participant-id="ada"]').element;
+
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    vi.advanceTimersByTime(300);
+    expect(wrapper.emitted('togglePin')).toEqual([['ada']]);
+    expect(wrapper.emitted('tap')).toBeUndefined();
+
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    vi.advanceTimersByTime(100);
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    vi.advanceTimersByTime(300);
+    expect(wrapper.emitted('toggleFullscreen')).toHaveLength(1);
+    expect(wrapper.emitted('togglePin')).toHaveLength(1);
+  });
+
   it('shows small tiles without their own menus', () => {
     desktop();
     const wrapper = mountGrid({ participants: people(3), contained: true, viewMode: 'grid' });

@@ -2,6 +2,7 @@
 import { useMediaQuery } from '@vueuse/core';
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
 
+import { useAppearance } from '@/composables/useAppearance';
 import {
   LIQUID_PAD,
   type LiquidGl,
@@ -182,6 +183,8 @@ function handleVisibilityChange() {
 }
 
 watch([effectiveKey, () => props.measureKey], () => measure(), { flush: 'post' });
+// The drop is painted on a canvas, so a new appearance needs a new frame; nothing else would draw one at rest.
+watch(useAppearance().resolvedAppAppearance, render, { flush: 'post' });
 watch(prefersReducedMotion, (reduce) => (state.reduce = reduce), { immediate: true });
 
 onMounted(() => {

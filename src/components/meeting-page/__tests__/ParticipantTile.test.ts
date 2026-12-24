@@ -275,6 +275,17 @@ describe('ParticipantTile interactions', () => {
     expect(document.body.querySelector('[data-participant-listening]')?.textContent?.trim()).toBe('Unmute for me');
   });
 
+  it('paints the items that mute red, and not the one that unmutes', async () => {
+    const isRed = (item: string) =>
+      document.body.querySelector(`[data-participant-${item}]`)!.classList.contains('harbor-context-menu-danger');
+    await openOptions(mountInteractive({ participant: { ...participant, id: 'p-red' } }));
+    expect(isRed('mute-everyone')).toBe(true);
+    expect(isRed('listening')).toBe(true);
+    document.body.querySelector<HTMLElement>('[data-participant-listening]')!.click();
+    await flushPromises();
+    expect(isRed('listening')).toBe(false);
+  });
+
   it('mutes another person for everyone', async () => {
     const tile = mountInteractive();
     await openOptions(tile);
