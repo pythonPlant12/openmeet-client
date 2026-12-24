@@ -4,8 +4,11 @@ import type { ConversationMessage, GroupMember, MessageReplyPreview } from '@/se
 import { VOICE_MESSAGE_LABEL, isVoiceMessageFileName } from './voice-message';
 
 const GIPHY_LINE = /^\/giphy(?:\s(.*))?$/i;
+const hasCode = (node: FormatNode) => !!node.content?.some((child) => child.marks?.some(({ type }) => type === 'code'));
 const giphyMatch = (node: FormatNode) =>
-  node.type === 'paragraph' ? GIPHY_LINE.exec((node.content ?? []).map((child) => child.text ?? '').join('')) : null;
+  node.type === 'paragraph' && !hasCode(node)
+    ? GIPHY_LINE.exec((node.content ?? []).map((child) => child.text ?? '').join(''))
+    : null;
 
 /** What a `/giphy` line in the message searches for, or null without one. */
 export function giphySearch(source: string) {

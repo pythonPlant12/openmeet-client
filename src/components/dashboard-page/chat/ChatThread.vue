@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useResizeObserver } from '@vueuse/core';
+import { useElementSize, useResizeObserver } from '@vueuse/core';
 import { ArrowDown, ArrowUp, FileText, Image, Mic, Pencil, Plus, Reply, X } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
@@ -12,7 +12,7 @@ import FilePreview from '@/components/dashboard-page/chat/FilePreview.vue';
 import VoiceRecorder from '@/components/dashboard-page/chat/VoiceRecorder.vue';
 import FormatMenu from '@/components/dashboard-page/chat/editor/FormatMenu.vue';
 import MessageEditor from '@/components/dashboard-page/chat/editor/MessageEditor.vue';
-import type { OwnerAction } from '@/components/dashboard-page/chat/editor/commands';
+import { type OwnerAction, isSendShortcut } from '@/components/dashboard-page/chat/editor/commands';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -372,7 +372,7 @@ function handleComposerKeydown(event: KeyboardEvent) {
     event.preventDefault();
     return;
   }
-  if (event.key === 'Enter' && !composer.value?.addsLine(event)) {
+  if (isSendShortcut(event)) {
     event.preventDefault();
     sendFromComposer();
   } else if (event.key === 'Escape') {
@@ -543,7 +543,7 @@ let paneResizeObserver: ResizeObserver | undefined;
 function countMessagesBelowView() {
   const element = pane.value;
   if (!element) return 0;
-  const viewBottom = element.getBoundingClientRect().bottom;
+  const viewBottom = element.getBoundingClientRect().bottom - footerHeight.value;
   const items = element.querySelectorAll<HTMLElement>('[data-message-sequence]');
   let hidden = 0;
   // Newest messages are last, so counting stops at the first one that is in view.
@@ -563,7 +563,7 @@ function isMessageOutOfView(sequence: number) {
   // A floating header covers the top of the history, as tall as the history's top padding.
   const viewTop = view.top + (props.overlayHeader ? parseFloat(getComputedStyle(element).paddingTop) || 0 : 0);
   const message = target.getBoundingClientRect();
-  return message.bottom <= viewTop || message.top >= view.bottom;
+  return message.bottom <= viewTop || message.top >= view.bottom - footerHeight.value;
 }
 
 function updateScrollState() {
@@ -627,6 +627,12 @@ function jumpToUnread() {
   if (sequence === null) return;
   if (!scrollToMessage(sequence, { haptics: true })) emit('load-unread', sequence);
 }
+
+// The composer floats over the end of the history, so the messages scroll on under it to the bottom of the screen.
+// The history ends with room for it.
+const footer = ref<HTMLElement | null>(null);
+const { height: footerHeight } = useElementSize(footer, undefined, { box: 'border-box' });
+watch(footerHeight, keepBottomAfterPaneResize, { flush: 'post' });
 
 // Keep a reader who was at the bottom pinned there when the composer or mobile keyboard changes
 // the pane height. Readers browsing older messages retain their exact position.
@@ -889,6 +895,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         ref="pane"
         class="harbor-chat-canvas min-h-0 flex-1 touch-pan-y overflow-y-auto px-3 py-4 sm:px-6 sm:py-5 lg:touch-auto"
         :class="{ '!pt-[var(--chat-messages-top,4.5rem)]': overlayHeader }"
+        :style="{ paddingBottom: `${footerHeight + 12}px`, scrollPaddingBottom: `${footerHeight + 12}px` }"
         aria-label="Message history"
         @scroll.passive="onPaneScroll"
         @wheel.passive="scrollHaptics.cancel()"
@@ -960,7 +967,8 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
           :animate="{ opacity: 1, y: 0 }"
           :exit="prefersReducedMotion ? undefined : { opacity: 0, y: 12 }"
           :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30 }"
-          class="absolute bottom-4 left-1/2 z-30 -ml-20 flex h-10 w-40 items-center justify-center gap-2 rounded-full bg-harbor-surface text-sm font-semibold text-harbor-accent shadow-harbor-raised [@media(hover:hover)]:hover:bg-harbor-hover"
+          :style="{ bottom: `${footerHeight + 16}px` }"
+          class="absolute left-1/2 z-30 -ml-20 flex h-10 w-40 items-center justify-center gap-2 rounded-full bg-harbor-surface text-sm font-semibold text-harbor-accent shadow-harbor-raised [@media(hover:hover)]:hover:bg-harbor-hover"
           @click="jumpToEdit"
         >
           <Pencil class="size-4" />Edited message
@@ -975,7 +983,8 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
           :animate="{ opacity: 1, scale: 1, y: 0 }"
           :exit="prefersReducedMotion ? undefined : { opacity: 0, scale: 0.6, y: 12 }"
           :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30 }"
-          class="absolute bottom-4 right-4 z-30 flex size-11 items-center justify-center rounded-full bg-harbor-surface text-harbor-icon shadow-[0_6px_20px_rgba(17,27,33,0.18),0_1px_3px_rgba(17,27,33,0.1)] [@media(hover:hover)]:hover:bg-harbor-hover [@media(hover:hover)]:hover:text-harbor-ink"
+          :style="{ bottom: `${footerHeight + 16}px` }"
+          class="absolute right-4 z-30 flex size-11 items-center justify-center rounded-full bg-harbor-surface text-harbor-icon shadow-[0_6px_20px_rgba(17,27,33,0.18),0_1px_3px_rgba(17,27,33,0.1)] [@media(hover:hover)]:hover:bg-harbor-hover [@media(hover:hover)]:hover:text-harbor-ink"
           :aria-label="showJumpToUnread ? 'Go to unread messages' : 'Scroll to the latest message'"
           :title="showJumpToUnread ? 'Go to unread messages' : 'Scroll to the latest message'"
           @click="showJumpToUnread ? jumpToUnread() : jumpToLatest()"
@@ -991,339 +1000,346 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
       :attachment-urls="attachmentUrls"
       @close="previewAttachments = []"
     />
-    <p
-      v-if="readOnly"
-      data-chat-read-only
-      class="bg-harbor-canvas px-4 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.375rem))] pt-3 text-center text-xs text-harbor-muted"
-    >
-      {{ readOnlyNote }}
-    </p>
-    <!-- The composer sits on the home indicator area, so it pads for it with a little room to spare, except while
+    <span
+      class="harbor-chat-footer-fade pointer-events-none absolute inset-x-0 bottom-0 z-20"
+      :style="{ height: `${footerHeight + 28}px` }"
+      data-system-bar-layer
+    />
+    <div ref="footer" data-chat-footer class="absolute inset-x-0 bottom-0 z-30">
+      <p
+        v-if="readOnly"
+        data-chat-read-only
+        class="px-4 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)+0.375rem))] pt-3 text-center text-xs text-harbor-muted"
+      >
+        {{ readOnlyNote }}
+      </p>
+      <!-- The composer sits on the home indicator area, so it pads for it with a little room to spare, except while
          typing: the keyboard covers that area then, and the padding would only leave a gap above it. -->
-    <div
-      v-else
-      class="bg-harbor-canvas px-3 pt-2 sm:px-4"
-      :class="isComposerFocused ? 'pb-2.5' : 'pb-[max(0.625rem,calc(env(safe-area-inset-bottom)+0.375rem))]'"
-      data-composer-bar
-      @focusin="isComposerFocused = opensKeyboard($event.target)"
-      @focusout="isComposerFocused = false"
-    >
-      <p v-if="footerNote" class="mb-2 text-xs text-harbor-muted">{{ footerNote }}</p>
-      <AnimatePresence>
-        <motion.div
-          v-if="replyTo"
-          data-reply-preview
-          :initial="prefersReducedMotion ? false : { opacity: 0, y: 10, height: 0 }"
-          :animate="{ opacity: 1, y: 0, height: 'auto' }"
-          :exit="prefersReducedMotion ? undefined : { opacity: 0, y: 10, height: 0 }"
-          :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }"
-          class="cursor-pointer overflow-hidden"
-          role="button"
-          tabindex="0"
-          @click="jumpToMessage(replyTo.sequence)"
-          @keydown.enter.prevent="jumpToMessage(replyTo.sequence)"
-          @keydown.space.prevent="jumpToMessage(replyTo.sequence)"
-        >
-          <div class="mb-2 flex items-center gap-2.5 rounded-2xl bg-harbor-hover px-3 py-2">
-            <span
-              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-harbor-surface text-harbor-icon shadow-[0_1px_2px_rgba(17,27,33,0.08)]"
-              ><Reply class="size-3.5"
-            /></span>
-            <div class="min-w-0 flex-1 text-xs">
-              <p class="font-semibold text-harbor-ink">
-                Replying to {{ isLocal(replyTo) ? 'yourself' : replyTo.senderName }}
-                <span
-                  v-if="!isLocal(replyTo) && replyTo.senderIsGuest"
-                  data-sender-guest
-                  class="font-medium text-harbor-subtle"
-                  >Guest</span
-                >
-              </p>
-              <p class="text-harbor-icon">
-                <template v-if="replyToAttachmentLabel">
-                  <strong v-if="replyTo.content" class="block font-semibold">{{ replyToAttachmentLabel }}</strong>
-                  <span v-else>{{ replyToAttachmentLabel }}</span>
-                  <span v-if="replyTo.content" class="block">{{ plainContent(replyTo) }}</span>
-                </template>
-                <template v-else>{{ plainContent(replyTo) }}</template>
-              </p>
-            </div>
-            <button
-              type="button"
-              class="harbor-ghost-action shrink-0 rounded-full p-1 text-harbor-ink-soft"
-              aria-label="Cancel reply"
-              @click.stop="replyTo = null"
-            >
-              <X class="size-4" />
-            </button>
-          </div>
-        </motion.div>
-      </AnimatePresence>
-      <AnimatePresence v-if="attachmentsEnabled">
-        <motion.div
-          v-if="attachments.length"
-          :initial="prefersReducedMotion ? false : { opacity: 0, y: 8, height: 0 }"
-          :animate="{ opacity: 1, y: 0, height: 'auto' }"
-          :exit="prefersReducedMotion ? undefined : { opacity: 0, y: 8, height: 0 }"
-          :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }"
-          class="overflow-hidden"
-        >
-          <div class="mb-2 flex gap-2 overflow-x-auto rounded-2xl bg-harbor-hover p-2">
-            <article
-              v-for="attachment in attachments"
-              :key="`${attachment.name}-${attachment.lastModified}-${attachment.size}`"
-              class="relative flex w-32 shrink-0 flex-col overflow-hidden rounded-xl border border-harbor-line bg-harbor-surface text-harbor-ink"
-            >
-              <img
-                v-if="attachment.type.startsWith('image/')"
-                :src="previewUrl(attachment)"
-                :alt="attachment.name"
-                class="aspect-[4/3] w-full object-cover"
-              />
-              <video
-                v-else-if="isVideoAttachment(attachment)"
-                :src="previewUrl(attachment)"
-                muted
-                playsinline
-                preload="metadata"
-                class="aspect-[4/3] w-full bg-harbor-shade object-cover"
-              />
-              <div v-else class="flex aspect-[4/3] items-center justify-center bg-harbor-hover text-harbor-icon">
-                <Mic v-if="isAudioAttachment(attachment.type)" class="size-7" /><FileText v-else class="size-7" />
-              </div>
-              <div class="min-w-0 px-2 py-1.5">
-                <p class="truncate text-xs font-semibold">
-                  {{ isVoiceMessageFileName(attachment.name) ? VOICE_MESSAGE_LABEL : attachment.name }}
+      <div
+        v-else
+        class="px-3 pt-2 sm:px-4"
+        :class="isComposerFocused ? 'pb-2.5' : 'pb-[max(0.625rem,calc(env(safe-area-inset-bottom)+0.375rem))]'"
+        data-composer-bar
+        @focusin="isComposerFocused = opensKeyboard($event.target)"
+        @focusout="isComposerFocused = false"
+      >
+        <p v-if="footerNote" class="mb-2 text-xs text-harbor-muted">{{ footerNote }}</p>
+        <AnimatePresence>
+          <motion.div
+            v-if="replyTo"
+            data-reply-preview
+            :initial="prefersReducedMotion ? false : { opacity: 0, y: 10, height: 0 }"
+            :animate="{ opacity: 1, y: 0, height: 'auto' }"
+            :exit="prefersReducedMotion ? undefined : { opacity: 0, y: 10, height: 0 }"
+            :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }"
+            class="cursor-pointer overflow-hidden"
+            role="button"
+            tabindex="0"
+            @click="jumpToMessage(replyTo.sequence)"
+            @keydown.enter.prevent="jumpToMessage(replyTo.sequence)"
+            @keydown.space.prevent="jumpToMessage(replyTo.sequence)"
+          >
+            <div class="mb-2 flex items-center gap-2.5 rounded-2xl bg-harbor-hover px-3 py-2">
+              <span
+                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-harbor-surface text-harbor-icon shadow-[0_1px_2px_rgba(17,27,33,0.08)]"
+                ><Reply class="size-3.5"
+              /></span>
+              <div class="min-w-0 flex-1 text-xs">
+                <p class="font-semibold text-harbor-ink">
+                  Replying to {{ isLocal(replyTo) ? 'yourself' : replyTo.senderName }}
+                  <span
+                    v-if="!isLocal(replyTo) && replyTo.senderIsGuest"
+                    data-sender-guest
+                    class="font-medium text-harbor-subtle"
+                    >Guest</span
+                  >
                 </p>
-                <p class="text-[0.6875rem] text-harbor-muted">{{ formatFileSize(attachment.size) }}</p>
+                <p class="text-harbor-icon">
+                  <template v-if="replyToAttachmentLabel">
+                    <strong v-if="replyTo.content" class="block font-semibold">{{ replyToAttachmentLabel }}</strong>
+                    <span v-else>{{ replyToAttachmentLabel }}</span>
+                    <span v-if="replyTo.content" class="block">{{ plainContent(replyTo) }}</span>
+                  </template>
+                  <template v-else>{{ plainContent(replyTo) }}</template>
+                </p>
               </div>
               <button
                 type="button"
-                class="harbor-ghost-action absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-harbor-shade/75 text-white [@media(hover:hover)]:hover:bg-harbor-shade"
-                :aria-label="`Remove ${attachment.name}`"
-                :disabled="sending"
-                @click="removeAttachment(attachment)"
+                class="harbor-ghost-action shrink-0 rounded-full p-1 text-harbor-ink-soft"
+                aria-label="Cancel reply"
+                @click.stop="replyTo = null"
               >
-                <X class="size-3.5" />
+                <X class="size-4" />
               </button>
-              <span v-if="isVisualAttachment(attachment)" class="sr-only">Media attachment</span>
-            </article>
-          </div>
-        </motion.div>
-      </AnimatePresence>
-      <div
-        id="mention-menu"
-        v-if="mentionMenuOpen"
-        data-mention-menu
-        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-1 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
-        role="listbox"
-        aria-label="Group members"
-      >
-        <button
-          v-for="(member, index) in matchingMentions"
-          :key="member.id"
-          :id="`mention-option-${member.id}`"
-          type="button"
-          role="option"
-          :aria-selected="index === mentionSelection"
-          class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-harbor-ink transition-colors"
-          :class="index === mentionSelection ? 'bg-harbor-hover' : '[@media(hover:hover)]:hover:bg-harbor-hover'"
-          @mousedown.prevent
-          @click="selectMention(member)"
-        >
-          <span class="font-semibold"
-            >@{{ highlightParts(member.nickname, activeMentionToken?.query ?? '')[0]
-            }}<mark
-              v-if="highlightParts(member.nickname, activeMentionToken?.query ?? '')[1]"
-              class="bg-transparent font-semibold text-harbor-icon"
-              >{{ highlightParts(member.nickname, activeMentionToken?.query ?? '')[1] }}</mark
-            >{{ highlightParts(member.nickname, activeMentionToken?.query ?? '')[2] }}</span
+            </div>
+          </motion.div>
+        </AnimatePresence>
+        <AnimatePresence v-if="attachmentsEnabled">
+          <motion.div
+            v-if="attachments.length"
+            :initial="prefersReducedMotion ? false : { opacity: 0, y: 8, height: 0 }"
+            :animate="{ opacity: 1, y: 0, height: 'auto' }"
+            :exit="prefersReducedMotion ? undefined : { opacity: 0, y: 8, height: 0 }"
+            :transition="prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }"
+            class="overflow-hidden"
           >
-          <span class="truncate text-xs text-harbor-muted">{{ member.name }}</span>
-        </button>
-      </div>
-      <div
-        v-if="giphyCommandActive"
-        id="gif-picker"
-        data-gif-picker
-        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-2 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
-        role="listbox"
-        aria-label="Giphy results"
-      >
-        <p v-if="!giphySearchQuery" class="px-2 py-1 text-xs text-harbor-muted">
-          Search Giphy and choose a GIF to attach.
-        </p>
-        <p v-else-if="gifSearchLoading" class="px-2 py-1 text-xs text-harbor-muted">Searching Giphy...</p>
-        <p v-else-if="gifSearchError" class="px-2 py-1 text-xs text-harbor-danger-strong">{{ gifSearchError }}</p>
-        <p v-else-if="!gifResults.length" class="px-2 py-1 text-xs text-harbor-muted">No GIFs found.</p>
-        <div v-else class="grid max-h-52 grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-1 overflow-y-auto">
+            <div class="mb-2 flex gap-2 overflow-x-auto rounded-2xl bg-harbor-hover p-2">
+              <article
+                v-for="attachment in attachments"
+                :key="`${attachment.name}-${attachment.lastModified}-${attachment.size}`"
+                class="relative flex w-32 shrink-0 flex-col overflow-hidden rounded-xl border border-harbor-line bg-harbor-surface text-harbor-ink"
+              >
+                <img
+                  v-if="attachment.type.startsWith('image/')"
+                  :src="previewUrl(attachment)"
+                  :alt="attachment.name"
+                  class="aspect-[4/3] w-full object-cover"
+                />
+                <video
+                  v-else-if="isVideoAttachment(attachment)"
+                  :src="previewUrl(attachment)"
+                  muted
+                  playsinline
+                  preload="metadata"
+                  class="aspect-[4/3] w-full bg-harbor-shade object-cover"
+                />
+                <div v-else class="flex aspect-[4/3] items-center justify-center bg-harbor-hover text-harbor-icon">
+                  <Mic v-if="isAudioAttachment(attachment.type)" class="size-7" /><FileText v-else class="size-7" />
+                </div>
+                <div class="min-w-0 px-2 py-1.5">
+                  <p class="truncate text-xs font-semibold">
+                    {{ isVoiceMessageFileName(attachment.name) ? VOICE_MESSAGE_LABEL : attachment.name }}
+                  </p>
+                  <p class="text-[0.6875rem] text-harbor-muted">{{ formatFileSize(attachment.size) }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="harbor-ghost-action absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-harbor-shade/75 text-white [@media(hover:hover)]:hover:bg-harbor-shade"
+                  :aria-label="`Remove ${attachment.name}`"
+                  :disabled="sending"
+                  @click="removeAttachment(attachment)"
+                >
+                  <X class="size-3.5" />
+                </button>
+                <span v-if="isVisualAttachment(attachment)" class="sr-only">Media attachment</span>
+              </article>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+        <div
+          id="mention-menu"
+          v-if="mentionMenuOpen"
+          data-mention-menu
+          class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-1 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
+          role="listbox"
+          aria-label="Group members"
+        >
           <button
-            v-for="(gif, index) in gifResults"
-            :key="gif.id"
-            :id="`gif-option-${gif.id}`"
+            v-for="(member, index) in matchingMentions"
+            :key="member.id"
+            :id="`mention-option-${member.id}`"
             type="button"
             role="option"
-            :aria-selected="index === gifSelection"
-            class="relative w-full self-start overflow-hidden rounded-lg bg-harbor-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-harbor-subtle"
-            :style="{ aspectRatio: `${gif.width} / ${gif.height}` }"
-            :aria-label="`Attach GIF: ${gif.title || 'Giphy result'}`"
-            :disabled="sending"
-            @focus="gifSelection = index"
-            @click="selectGif(gif)"
+            :aria-selected="index === mentionSelection"
+            class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-harbor-ink transition-colors"
+            :class="index === mentionSelection ? 'bg-harbor-hover' : '[@media(hover:hover)]:hover:bg-harbor-hover'"
+            @mousedown.prevent
+            @click="selectMention(member)"
           >
-            <img
-              v-if="gifPreviewUrls[gif.id]"
-              :src="gifPreviewUrls[gif.id]"
-              :alt="gif.title"
-              class="size-full object-contain"
-            />
-            <LoadingRipple
-              v-else-if="isGifPreviewLoading(gif.id)"
-              class="absolute inset-0 m-auto size-5 text-harbor-icon"
-            />
+            <span class="font-semibold"
+              >@{{ highlightParts(member.nickname, activeMentionToken?.query ?? '')[0]
+              }}<mark
+                v-if="highlightParts(member.nickname, activeMentionToken?.query ?? '')[1]"
+                class="bg-transparent font-semibold text-harbor-icon"
+                >{{ highlightParts(member.nickname, activeMentionToken?.query ?? '')[1] }}</mark
+              >{{ highlightParts(member.nickname, activeMentionToken?.query ?? '')[2] }}</span
+            >
+            <span class="truncate text-xs text-harbor-muted">{{ member.name }}</span>
           </button>
         </div>
-      </div>
-      <!-- Above the field with room to spare: the phone's own Cut, Copy, and Paste bubble shows in between. -->
-      <FormatMenu
-        v-if="composer?.touchMenuOpen"
-        :editor="composer.editor"
-        :actions="editorActions"
-        class="mb-12 ml-auto"
-        @action="runEditorAction"
-        @done="composer.closeMenu()"
-      />
-      <form class="relative flex items-end gap-2" @submit.prevent="submitComposer">
-        <input ref="fileInput" type="file" multiple class="sr-only" @change="addAttachments" />
-        <input
-          ref="mediaInput"
-          type="file"
-          accept="image/*,video/*"
-          multiple
-          class="sr-only"
-          @change="addAttachments"
-        />
-        <!-- While recording, the recorder's bar covers these controls, so they stay mounted underneath. -->
-        <DropdownMenu v-if="attachmentsEnabled">
-          <DropdownMenuTrigger as-child>
-            <RoundButton
-              tone="plain"
-              class="[&_svg]:!size-6 [&_svg]:stroke-[1.75]"
-              aria-label="Add an attachment"
-              title="Add an attachment"
-              :disabled="sending"
-            >
-              <Plus />
-            </RoundButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="top" class="min-w-44">
-            <DropdownMenuItem :disabled="sending" @select="chooseAttachments('file')">
-              <FileText class="size-4" />Attach file
-            </DropdownMenuItem>
-            <DropdownMenuItem :disabled="sending" @select="chooseAttachments('media')">
-              <Image class="size-4" />Send media
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <!-- The message pill: a white rounded field with the emoji button inside its end. -->
         <div
-          class="flex min-h-11 min-w-0 flex-1 items-end rounded-[1.375rem] border border-harbor-line bg-harbor-surface shadow-[0_1px_1px_rgb(var(--harbor-ink)/0.04)]"
-          :class="{ 'pointer-events-none opacity-0': voiceRecorderActive }"
+          v-if="giphyCommandActive"
+          id="gif-picker"
+          data-gif-picker
+          class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-2 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
+          role="listbox"
+          aria-label="Giphy results"
         >
-          <MessageEditor
-            ref="composer"
-            v-model="content"
-            label="Message"
-            :placeholder="placeholder"
-            :locked="sending || voiceRecorderActive"
-            :takes-files="attachmentsEnabled"
-            :actions="editorActions"
-            :attributes="composerAttributes"
-            class="max-h-48 min-h-[2.625rem] min-w-0 flex-1 overflow-y-auto py-2.5 pl-4 pr-1 text-[0.9375rem] leading-[1.375rem] text-harbor-ink"
-            @caret="(text, caret) => (composerLine = { text, caret })"
-            @action="runEditorAction"
-            @files="attachPastedFiles"
-            @keydown="handleComposerKeydown"
-          />
-          <div class="flex shrink-0 flex-col self-stretch">
-            <!-- A small square that reaches into the emoji button's empty edge, so it never makes the pill taller. Its
-                 press area is wider than the square. -->
-            <ExpandButton
-              v-if="isMultiline"
-              data-expand-composer
-              size="xs"
-              class="relative -mb-1.5 mt-1 self-center before:absolute before:-inset-x-2 before:-top-1 before:bottom-0"
-              label="Expand the message field"
+          <p v-if="!giphySearchQuery" class="px-2 py-1 text-xs text-harbor-muted">
+            Search Giphy and choose a GIF to attach.
+          </p>
+          <p v-else-if="gifSearchLoading" class="px-2 py-1 text-xs text-harbor-muted">Searching Giphy...</p>
+          <p v-else-if="gifSearchError" class="px-2 py-1 text-xs text-harbor-danger-strong">{{ gifSearchError }}</p>
+          <p v-else-if="!gifResults.length" class="px-2 py-1 text-xs text-harbor-muted">No GIFs found.</p>
+          <div v-else class="grid max-h-52 grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-1 overflow-y-auto">
+            <button
+              v-for="(gif, index) in gifResults"
+              :key="gif.id"
+              :id="`gif-option-${gif.id}`"
+              type="button"
+              role="option"
+              :aria-selected="index === gifSelection"
+              class="relative w-full self-start overflow-hidden rounded-lg bg-harbor-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-harbor-subtle"
+              :style="{ aspectRatio: `${gif.width} / ${gif.height}` }"
+              :aria-label="`Attach GIF: ${gif.title || 'Giphy result'}`"
               :disabled="sending"
-              @click="isExpanded = true"
-            />
-            <EmojiPickerButton
-              class="mt-auto"
-              @pick="insertEmoji"
-              :prefers-reduced-motion="prefersReducedMotion"
-              :disabled="sending"
-            />
+              @focus="gifSelection = index"
+              @click="selectGif(gif)"
+            >
+              <img
+                v-if="gifPreviewUrls[gif.id]"
+                :src="gifPreviewUrls[gif.id]"
+                :alt="gif.title"
+                class="size-full object-contain"
+              />
+              <LoadingRipple
+                v-else-if="isGifPreviewLoading(gif.id)"
+                class="absolute inset-0 m-auto size-5 text-harbor-icon"
+              />
+            </button>
           </div>
         </div>
-        <!-- Sending keeps the composer focused, so the mobile keyboard stays open: the read-only state above
-             replaces `disabled`, which would blur it, and the button below never takes focus. -->
-        <VoiceRecorder
-          v-if="voiceMessagesAvailable"
-          v-model:active="voiceRecorderActive"
-          :visible="showVoiceRecorder"
-          :disabled="loading || sending"
-          :prefers-reduced-motion="prefersReducedMotion"
-          @send="sendVoiceMessage"
+        <!-- Above the field with room to spare: the phone's own Cut, Copy, and Paste bubble shows in between. -->
+        <FormatMenu
+          v-if="composer?.touchMenuOpen"
+          :editor="composer.editor"
+          :actions="editorActions"
+          class="mb-12 ml-auto"
+          @action="runEditorAction"
+          @done="composer.closeMenu()"
         />
-        <Button
-          v-show="!showVoiceRecorder"
-          type="submit"
-          size="icon"
-          variant="accent"
-          class="relative size-11 shrink-0 overflow-hidden disabled:bg-harbor-subtle disabled:bg-none disabled:opacity-100"
-          :aria-label="sending ? 'Sending...' : sendLabel"
-          :aria-busy="sending"
-          :title="sending ? 'Sending...' : sendLabel"
-          @pointerdown.prevent
-          :disabled="!canSend"
-          ><AnimatePresence :initial="false"
-            ><motion.span
-              :key="sendAnimationKey"
-              data-send-arrow
-              class="absolute inset-0 flex items-center justify-center"
-              :initial="prefersReducedMotion ? false : { y: 22, opacity: 0, scale: 0.6 }"
-              :animate="
-                sending && !prefersReducedMotion
-                  ? { y: [0, -3, 0], opacity: 1, scale: 1, transition: { y: { repeat: Infinity, duration: 0.7 } } }
-                  : { y: 0, opacity: 1, scale: 1 }
-              "
-              :exit="
-                prefersReducedMotion
-                  ? undefined
-                  : { y: -26, opacity: 0, scale: 0.8, transition: { duration: 0.18, ease: 'easeIn' } }
-              "
-              :transition="
-                prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30, delay: 0.08 }
-              "
-              ><ArrowUp class="size-5" /></motion.span></AnimatePresence
-        ></Button>
-      </form>
-      <ExpandedComposer
-        v-if="hasExpanded"
-        v-model:open="isExpanded"
-        v-model:content="content"
-        :placeholder="placeholder"
-        :send-label="sendLabel"
-        :sending="sending"
-        :can-send="canSend"
-        :attachment-count="attachments.length"
-        :takes-files="attachmentsEnabled"
-        :actions="editorActions"
-        :prefers-reduced-motion="prefersReducedMotion"
-        @action="runEditorAction"
-        @files="attachPastedFiles"
-        @send="sendFromExpanded"
-      />
+        <form class="relative flex items-end gap-2" @submit.prevent="submitComposer">
+          <input ref="fileInput" type="file" multiple class="sr-only" @change="addAttachments" />
+          <input
+            ref="mediaInput"
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            class="sr-only"
+            @change="addAttachments"
+          />
+          <!-- While recording, the recorder's bar covers these controls, so they stay mounted underneath. -->
+          <DropdownMenu v-if="attachmentsEnabled">
+            <DropdownMenuTrigger as-child>
+              <RoundButton
+                class="[&_svg]:!size-6 [&_svg]:stroke-[1.75]"
+                :class="{ invisible: voiceRecorderActive }"
+                aria-label="Add an attachment"
+                title="Add an attachment"
+                :disabled="sending"
+              >
+                <Plus />
+              </RoundButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" side="top" class="min-w-44">
+              <DropdownMenuItem :disabled="sending" @select="chooseAttachments('file')">
+                <FileText class="size-4" />Attach file
+              </DropdownMenuItem>
+              <DropdownMenuItem :disabled="sending" @select="chooseAttachments('media')">
+                <Image class="size-4" />Send media
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <!-- The message pill: a white rounded field with the emoji button inside its end. -->
+          <div
+            class="flex min-h-11 min-w-0 flex-1 items-end rounded-[1.375rem] border border-harbor-line bg-harbor-surface shadow-[0_1px_1px_rgb(var(--harbor-ink)/0.04)]"
+            :class="{ 'pointer-events-none opacity-0': voiceRecorderActive }"
+          >
+            <MessageEditor
+              ref="composer"
+              v-model="content"
+              label="Message"
+              :placeholder="placeholder"
+              :locked="sending || voiceRecorderActive"
+              :takes-files="attachmentsEnabled"
+              :actions="editorActions"
+              :attributes="composerAttributes"
+              class="max-h-48 min-h-[2.625rem] min-w-0 flex-1 overflow-y-auto py-2.5 pl-4 pr-1 text-[0.9375rem] leading-[1.375rem] text-harbor-ink"
+              @caret="(text, caret) => (composerLine = { text, caret })"
+              @action="runEditorAction"
+              @files="attachPastedFiles"
+              @keydown="handleComposerKeydown"
+            />
+            <div class="flex shrink-0 flex-col self-stretch">
+              <!-- A small square that reaches into the emoji button's empty edge, so it never makes the pill taller. Its
+                 press area is wider than the square. -->
+              <ExpandButton
+                v-if="isMultiline"
+                data-expand-composer
+                size="xs"
+                class="relative -mb-1.5 mt-1 self-center before:absolute before:-inset-x-2 before:-top-1 before:bottom-0"
+                label="Expand the message field"
+                :disabled="sending"
+                @click="isExpanded = true"
+              />
+              <EmojiPickerButton
+                class="mt-auto"
+                @pick="insertEmoji"
+                :prefers-reduced-motion="prefersReducedMotion"
+                :disabled="sending"
+              />
+            </div>
+          </div>
+          <!-- Sending keeps the composer focused, so the mobile keyboard stays open: the read-only state above
+             replaces `disabled`, which would blur it, and the button below never takes focus. -->
+          <VoiceRecorder
+            v-if="voiceMessagesAvailable"
+            v-model:active="voiceRecorderActive"
+            :visible="showVoiceRecorder"
+            :disabled="loading || sending"
+            :prefers-reduced-motion="prefersReducedMotion"
+            @send="sendVoiceMessage"
+          />
+          <Button
+            v-show="!showVoiceRecorder"
+            type="submit"
+            size="icon"
+            variant="accent"
+            class="relative size-11 shrink-0 overflow-hidden disabled:bg-harbor-subtle disabled:bg-none disabled:opacity-100"
+            :aria-label="sending ? 'Sending...' : sendLabel"
+            :aria-busy="sending"
+            :title="sending ? 'Sending...' : sendLabel"
+            @pointerdown.prevent
+            :disabled="!canSend"
+            ><AnimatePresence :initial="false"
+              ><motion.span
+                :key="sendAnimationKey"
+                data-send-arrow
+                class="absolute inset-0 flex items-center justify-center"
+                :initial="prefersReducedMotion ? false : { y: 22, opacity: 0, scale: 0.6 }"
+                :animate="
+                  sending && !prefersReducedMotion
+                    ? { y: [0, -3, 0], opacity: 1, scale: 1, transition: { y: { repeat: Infinity, duration: 0.7 } } }
+                    : { y: 0, opacity: 1, scale: 1 }
+                "
+                :exit="
+                  prefersReducedMotion
+                    ? undefined
+                    : { y: -26, opacity: 0, scale: 0.8, transition: { duration: 0.18, ease: 'easeIn' } }
+                "
+                :transition="
+                  prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 30, delay: 0.08 }
+                "
+                ><ArrowUp class="size-5" /></motion.span></AnimatePresence
+          ></Button>
+        </form>
+        <ExpandedComposer
+          v-if="hasExpanded"
+          v-model:open="isExpanded"
+          v-model:content="content"
+          :placeholder="placeholder"
+          :send-label="sendLabel"
+          :sending="sending"
+          :can-send="canSend"
+          :attachment-count="attachments.length"
+          :takes-files="attachmentsEnabled"
+          :actions="editorActions"
+          :prefers-reduced-motion="prefersReducedMotion"
+          @action="runEditorAction"
+          @files="attachPastedFiles"
+          @send="sendFromExpanded"
+        />
+      </div>
     </div>
   </div>
 </template>

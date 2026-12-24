@@ -47,7 +47,7 @@ const emit = defineEmits<{
   (event: 'keydown', keyboard: KeyboardEvent): void;
   /** Files from the clipboard, or code too long for a message. */
   (event: 'files', files: File[]): void;
-  /** The text of the line with the caret, and the caret's place in it. */
+  /** The text of the line with the caret, and the caret's place in it. Empty in code. */
   (event: 'caret', line: string, offset: number): void;
   (event: 'action', action: OwnerAction): void;
 }>();
@@ -88,9 +88,22 @@ const fieldAttributes = computed<Record<string, string>>(() => {
   };
 });
 
-function typedCommand({ selection }: EditorState) {
-  const { $from, empty } = selection;
-  if (!empty || !['paragraph', 'heading'].includes($from.parent.type.name)) return null;
+// Code is written as is: no command, mention, or formatting menu opens for it.
+function isInCodeBlock({ selection: { $from, $to } }: EditorState) {
+  return $from.sameParent($to) && !!$from.parent.type.spec.code;
+}
+
+function isInCode(state: EditorState) {
+  const { $from } = state.selection;
+  const inline = state.schema.marks.code!;
+  return isInCodeBlock(state) || !!inline.isInSet(state.storedMarks ?? $from.marks());
+}
+
+const isCodeBlockPress = (event: Event) => !!(event.target as Element | null)?.closest('.harbor-code');
+
+function typedCommand(state: EditorState) {
+  const { $from, empty } = state.selection;
+  if (!empty || isInCode(state) || !['paragraph', 'heading'].includes($from.parent.type.name)) return null;
   const before = $from.parent.textBetween(0, $from.parentOffset);
   // After its name, the GIF command takes words to search for.
   if (!before.startsWith('/') || /^\/giphy\s/i.test(before)) return null;
@@ -290,18 +303,6 @@ function parseFences(text: string): FormatNode[] {
     });
 }
 
-function isInBlock() {
-  return ['listItem', 'taskItem', 'blockquote', 'codeBlock'].some((name) => editor.isActive(name));
-}
-
-/**
- * Whether Enter should add a line rather than finish the message: with Shift, and on phones, which have no Shift+Enter,
- * inside a list, a quote, or code.
- */
-function addsLine(event: KeyboardEvent) {
-  return event.key === 'Enter' && (event.shiftKey || (isTouch.value && isInBlock()));
-}
-
 const editor = new Editor({
   content: parseMessage(model.value),
   extensions: [...messageExtensions(() => props.placeholder ?? ''), Limits],
@@ -353,7 +354,7 @@ const editor = new Editor({
       if (slashView.value === 'commands' && slashMenu.value?.handleKey(event)) return true;
       emit('keydown', event);
       if (event.defaultPrevented) return true;
-      if (!addsLine(event)) return false;
+      if (event.key !== 'Enter') return false;
       isAddingLine = true;
       editor.commands.enter();
       isAddingLine = false;
@@ -368,7 +369,8 @@ const editor = new Editor({
     if (transaction.docChanged) closeMenu();
     followSlash(current.view.state, transaction.docChanged);
     const { $head } = current.state.selection;
-    emit('caret', $head.parent.textContent, $head.parentOffset);
+    if (isInCode(current.state)) emit('caret', '', 0);
+    else emit('caret', $head.parent.textContent, $head.parentOffset);
   },
   onBlur: ({ event }) => {
     // The menu's own link field takes the focus while the menu stays.
@@ -398,6 +400,12 @@ watch(
 // A long press selects a word on most phones, but not in an empty field, so the press itself is watched too.
 // The browser's own menu would cover the formatting menu, which has its commands.
 function onContextMenu(event: MouseEvent) {
+  if (isCodeBlockPress(event)) {
+    // The system's own menu, for its Copy and Paste; a message around the field would put its menu in the way.
+    event.stopPropagation();
+    closeMenu();
+    return;
+  }
   event.preventDefault();
   if (isTouch.value || props.locked || (event as PointerEvent).pointerType === 'touch') return;
   editor.view.focus();
@@ -462,6 +470,7 @@ function onPointerDown(event: PointerEvent) {
   endPress();
   // A tap elsewhere in the text puts the menu away.
   touchMenuOpen.value = false;
+  if (isCodeBlockPress(event)) return;
   press = {
     x: event.clientX,
     y: event.clientY,
@@ -497,7 +506,7 @@ function showsSelectionMenu({ state, view, element }: { state: EditorState; view
     !isTouch.value &&
     !props.locked &&
     !(state.selection instanceof NodeSelection) &&
-    (menuRequested || !state.selection.empty) &&
+    (menuRequested || (!state.selection.empty && !isInCodeBlock(state))) &&
     (view.hasFocus() || element.contains(document.activeElement))
   );
 }
@@ -506,7 +515,6 @@ defineExpose({
   editor: editorRef,
   touchMenuOpen,
   closeMenu,
-  addsLine,
   focus: () => editor.commands.focus(),
   /** Moves the caret to the end of the first line that starts with the text. */
   focusLine: (start: string) => {

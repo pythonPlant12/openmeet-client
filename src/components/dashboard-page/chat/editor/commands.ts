@@ -24,6 +24,14 @@ import {
   Underline,
 } from 'lucide-vue-next';
 
+/**
+ * Cmd+Enter on a Mac and Ctrl+Enter elsewhere send or save a message. Enter alone always adds a line, as on a phone's
+ * keyboard, where the send button sends.
+ */
+export function isSendShortcut(event: KeyboardEvent) {
+  return event.key === 'Enter' && (event.metaKey || event.ctrlKey);
+}
+
 // Every chat command, once: the menu after a slash, the formatting menu, and its search all list these.
 
 export type BlockId =

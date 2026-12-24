@@ -10,6 +10,7 @@ import ExpandedComposer from './ExpandedComposer.vue';
 import MessageEditActions from './MessageEditActions.vue';
 import FormatMenu from './editor/FormatMenu.vue';
 import MessageEditor from './editor/MessageEditor.vue';
+import { isSendShortcut } from './editor/commands';
 
 // Editing happens inside the message's own bubble, so the composer below keeps whatever is being written there.
 const props = defineProps<{ message: ConversationMessage; saving: boolean }>();
@@ -46,7 +47,7 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.preventDefault();
     emit('cancel');
-  } else if (event.key === 'Enter' && !field.value?.addsLine(event)) {
+  } else if (isSendShortcut(event)) {
     event.preventDefault();
     save();
   }

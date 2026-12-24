@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Check, Copy } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, ref } from 'vue';
 
 import { Dialog, DialogTitle, HarborDialogContent } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toast';
 import { findLanguage, highlightCode } from '@/lib/code-highlight';
 
 import ExpandButton from './ExpandButton.vue';
+import { SHOWS_ALL_CODE } from './code-preview';
 
 const props = defineProps<{ code: string; language?: string | null }>();
 
@@ -14,7 +15,8 @@ const COPIED_MS = 1500;
 // A message shows the start of long code; the rest is in the expanded view, so one message never fills the chat.
 const PREVIEW_LINES = 30;
 const lines = computed(() => props.code.split('\n'));
-const isLong = computed(() => lines.value.length > PREVIEW_LINES);
+const showsAll = inject(SHOWS_ALL_CODE, false);
+const isLong = computed(() => !showsAll && lines.value.length > PREVIEW_LINES);
 const tokens = computed(() =>
   highlightCode(isLong.value ? lines.value.slice(0, PREVIEW_LINES).join('\n') : props.code, props.language),
 );
