@@ -287,8 +287,8 @@ describe('ParticipantTile interactions', () => {
     ['whose microphone is off', { audioEnabled: false }],
     ['who is a screen share', { screenShareOf: 'p-2' }],
   ])('offers no mute for everyone for a person %s', async (_, change) => {
-    const labels = (await openOptions(mountInteractive({ participant: { ...participant, ...change } }))).map(
-      (item) => item.textContent?.trim(),
+    const labels = (await openOptions(mountInteractive({ participant: { ...participant, ...change } }))).map((item) =>
+      item.textContent?.trim(),
     );
     expect(labels).not.toContain('Mute for everyone');
   });
@@ -428,6 +428,11 @@ describe('ParticipantTile receive quality', () => {
   async function openTileMenu(tile: ReturnType<typeof mountWithCall>['tile']) {
     await tile.get('[data-participant-surface]').trigger('contextmenu', { clientX: 10, clientY: 10 });
     await flushPromises();
+    // The qualities open from their own submenu.
+    const trigger = document.body.querySelector<HTMLElement>('[data-receive-quality-menu]');
+    trigger?.focus();
+    trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushPromises();
     return Array.from(document.body.querySelectorAll<HTMLElement>('[data-receive-quality]'));
   }
 
@@ -442,7 +447,13 @@ describe('ParticipantTile receive quality', () => {
     expect(document.body.textContent).toContain('Video quality');
     // Without a reported layer Auto receives the top layer, so showing its height is accurate.
     expect(text(items)).toEqual(['Auto · 720p', 'High · 720p', 'Medium · 360p', 'Low · 180p', 'Video off']);
-    expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+    expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual([
+      'true',
+      'false',
+      'false',
+      'false',
+      'false',
+    ]);
   });
 
   it('tells the call the chosen layer and checks it', async () => {

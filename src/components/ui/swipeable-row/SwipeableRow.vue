@@ -171,6 +171,8 @@ function settle() {
 
 function onPointerDown(event: PointerEvent) {
   if (props.disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  // Something inside that pans or selects sideways itself, such as wide code or a text field, keeps the gesture.
+  if ((event.target as Element | null)?.closest('[data-no-swipe]')) return;
   // Grabbing a settling row continues from where the spring currently has it.
   stopOffsetAnimation();
   velocity = 0;

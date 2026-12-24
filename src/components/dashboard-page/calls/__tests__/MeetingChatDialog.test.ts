@@ -99,7 +99,7 @@ describe('MeetingChatDialog', () => {
     expect(wrapper.text()).toContain('Bob');
     expect(bubble.attributes('data-repliable')).toBe('false');
     expect(wrapper.get('[data-reaction-chip]').attributes('disabled')).toBeDefined();
-    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('[data-message-editor]').exists()).toBe(false);
     expect(wrapper.find('[data-chat-read-only]').exists()).toBe(true);
   });
 

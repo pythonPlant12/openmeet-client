@@ -156,7 +156,8 @@ export class SystemAlerts {
   private showMessage(alert: MessageAlert) {
     if (isAppInFront() && this.options.isConversationOnScreen(alert.conversationId)) return;
     const { translate } = this.options;
-    const text = alert.preview || (alert.hasAttachments ? translate('notifications.attachmentBody') : '');
+    const preview = alert.preview || (alert.hasAttachments ? translate('notifications.attachmentBody') : '');
+    const text = alert.edited ? translate('notifications.editedBody', { text: preview }) : preview;
     const title = alert.conversationTitle ?? alert.senderName;
     const body = alert.conversationTitle ? `${alert.senderName}: ${text}` : text;
     const generation = this.generation;

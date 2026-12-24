@@ -31,7 +31,6 @@ import {
   previousChatFilter,
 } from '@/components/dashboard-page/conversations/chat-filter';
 import { Avatar } from '@/components/ui/avatar';
-import { CountBadge } from '@/components/ui/count-badge';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -42,6 +41,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { CountBadge } from '@/components/ui/count-badge';
 import { ListHeading, ListRow } from '@/components/ui/list-row';
 import { LoadingRipple } from '@/components/ui/loading';
 import { PresenceDot } from '@/components/ui/presence-dot';
@@ -468,15 +468,13 @@ onBeforeUnmount(clearLongPress);
                       surface="directMessages"
                       :online="conversation.kind === 'direct' && isDirectOnline(conversation)"
                       :status="directStatus(conversation)"
-                      class="size-3.5 border-[3px] border-harbor-surface"
-                    /><CountBadge
+                      class="size-3.5 border-[3px] border-harbor-surface" /><CountBadge
                       v-if="isUnread(conversation)"
                       data-rail-unread
                       aria-hidden="true"
                       :count="unreadCount(conversation)"
                       class="absolute -right-1 -top-1 hidden border-2 border-harbor-surface px-1 text-[10px]" /></span
-                  ></template
-                >
+                ></template>
                 {{ conversationName(conversation) }}
                 <template v-if="activityTime" #meta
                   ><time
@@ -485,7 +483,11 @@ onBeforeUnmount(clearLongPress);
                     >{{ activityTime(conversation) }}</time
                   ></template
                 >
-                <template #subtitle>{{ conversationIdentifier(conversation) }}</template>
+                <template #subtitle
+                  ><span v-if="typeof conversation.unreadEditPreview === 'string'" data-conversation-edited
+                    >Edited: {{ conversation.unreadEditPreview || 'an attachment' }}</span
+                  ><template v-else>{{ conversationIdentifier(conversation) }}</template></template
+                >
                 <template #trailing
                   ><Pin
                     v-if="conversation.pinnedAt"
@@ -495,7 +497,9 @@ onBeforeUnmount(clearLongPress);
                     aria-label="Pinned" /><LockKeyhole
                     v-if="conversation.accessPolicy === 'password'"
                     class="size-4 shrink-0 text-harbor-subtle"
-                    aria-label="Password protected" /><CountBadge v-if="unreadCount(conversation)" :count="unreadCount(conversation)" /><span
+                    aria-label="Password protected" /><CountBadge
+                    v-if="unreadCount(conversation)"
+                    :count="unreadCount(conversation)" /><span
                     v-else-if="conversation.markedUnread"
                     data-marked-unread
                     class="size-3 shrink-0 rounded-full bg-harbor-accent"
@@ -520,10 +524,7 @@ onBeforeUnmount(clearLongPress);
                 ><MailOpen v-if="isUnread(conversation)" /><Mail v-else />{{
                   isUnread(conversation) ? 'Mark as read' : 'Mark as unread'
                 }}</ContextMenuItem
-              ><ContextMenuItem
-                v-if="conversation.pinnedAt"
-                data-pin-toggle
-                @select="emit('toggle-pin', conversation)"
+              ><ContextMenuItem v-if="conversation.pinnedAt" data-pin-toggle @select="emit('toggle-pin', conversation)"
                 ><PinOff />Unpin</ContextMenuItem
               ><ContextMenuItem
                 v-else

@@ -70,6 +70,8 @@ const props = defineProps<{
   isGifPreviewLoading?: (id: string) => boolean;
   senderAvatar?: (message: ConversationMessage) => SenderAvatar;
   messageStatus?: (message: ConversationMessage) => MessageStatus | null;
+  unreadEditSequences?: number[];
+  editMessage?: (message: ConversationMessage, source: string) => Promise<boolean>;
 }>();
 const emit = defineEmits<{
   (event: 'back'): void;
@@ -89,6 +91,7 @@ const emit = defineEmits<{
   (event: 'load-gif-previews', gifs: GifSearchResult[]): void;
   (event: 'select-gif', gif: GifSearchResult): void;
   (event: 'retry', message: ConversationMessage): void;
+  (event: 'edit-seen', sequence: number): void;
 }>();
 
 // The header picture rings while the conversation's call is live (see the live call rules).
@@ -140,7 +143,7 @@ const messagesTop = computed(() =>
 // quoted, where the same swipe starts a reply. Fields stay excluded so text selection keeps working, and
 // sliders (a voice message's waveform) so dragging them right moves the slider instead of going back.
 const BACK_SWIPE_EXCLUDED =
-  '[data-repliable="true"], textarea, input, button, a, [role="slider"], [data-reaction-picker]';
+  '[data-repliable="true"], textarea, [data-message-editor], [data-no-swipe], input, button, a, [role="slider"], [data-reaction-picker]';
 const swipeBack = useSwipeBack({
   onBack: () => emit('back'),
   excluded: BACK_SWIPE_EXCLUDED,
@@ -445,6 +448,8 @@ defineExpose({
           :style="messagesTop ? { '--chat-messages-top': messagesTop } : undefined"
           :sender-avatar="senderAvatar"
           :message-status="messageStatus"
+          :unread-edit-sequences="unreadEditSequences"
+          :edit-message="editMessage"
           @scroll-top="emit('scroll-top')"
           @load-unread="(sequence) => emit('load-unread', sequence)"
           @send="emit('send')"
@@ -454,6 +459,7 @@ defineExpose({
           @load-gif-previews="(gifs) => emit('load-gif-previews', gifs)"
           @select-gif="(gif) => emit('select-gif', gif)"
           @retry="(message) => emit('retry', message)"
+          @edit-seen="(sequence) => emit('edit-seen', sequence)"
         >
         </ChatThread>
         <div v-else class="harbor-chat-canvas flex flex-1 items-center justify-center px-6 py-10 text-center">

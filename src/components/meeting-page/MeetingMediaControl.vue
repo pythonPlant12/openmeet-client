@@ -352,9 +352,6 @@ onBeforeUnmount(stopLevelMeter);
 
           <template v-else>
             <DropdownMenuSeparator />
-            <DropdownMenuItem data-preview-camera @select="emit('preview-camera')">
-              <LiquidMenuIcon class="text-harbor-ink" :fallback="ScanFace" />{{ t('meeting.controls.previewCamera') }}
-            </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger data-media-quality-menu>
                 <LiquidMenuIcon class="text-harbor-ink" :animated="GaugeAnimated" />{{ t('meeting.controls.quality') }}
@@ -369,6 +366,9 @@ onBeforeUnmount(stopLevelMeter);
                 />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
+            <DropdownMenuItem data-preview-camera @select="emit('preview-camera')">
+              <LiquidMenuIcon class="text-harbor-ink" :fallback="ScanFace" />{{ t('meeting.controls.previewCamera') }}
+            </DropdownMenuItem>
           </template>
         </DropdownMenuContent>
       </DropdownMenu>

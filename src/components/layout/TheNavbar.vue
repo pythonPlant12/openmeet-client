@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   ArrowRightAnimated,
-  CirclePlusAnimated,
   CodeAnimated,
   HeartHandshakeAnimated,
   LightbulbAnimated,
@@ -22,11 +21,11 @@ import {
   Github,
   LogOut,
   Menu,
+  Phone,
   ServerCog,
   Settings,
   ShieldCheck,
   SunMoon,
-  Video,
   X,
 } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
@@ -36,6 +35,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import logoUrl from '@/assets/logo.svg';
 import AccountMenuContent from '@/components/layout/AccountMenuContent.vue';
+import AppearanceIcon from '@/components/layout/AppearanceIcon.vue';
+import AppearanceToggle from '@/components/layout/AppearanceToggle.vue';
 import LiquidTabBar, { type LiquidTab } from '@/components/layout/LiquidTabBar.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogTitle, HarborDialogContent } from '@/components/ui/dialog';
@@ -170,10 +171,11 @@ const workspaceTabs = computed<LiquidTab[]>(() => [
   ...(isMobile.value
     ? []
     : [
+        { key: 'appearance', label: t('appearance.title'), custom: true },
         {
           key: 'start',
           label: t('common.startMeeting'),
-          icon: CirclePlusAnimated,
+          icon: PhoneAnimated,
           variant: 'primary' as const,
           disabled: isAuthBusy.value,
         },
@@ -203,18 +205,18 @@ const publicTabs = computed<LiquidTab[]>(() => {
           { key: 'login', label: t('common.logIn'), icon: LogInAnimated, disabled: isAuthBusy.value },
           { key: 'github', label: t('nav.openSource'), custom: true },
         ]),
+    { key: 'appearance', label: t('appearance.title'), custom: true },
     isMeetingPage.value
       ? {
           key: 'quit',
           label: t('common.quitMeeting'),
           icon: LogOutAnimated,
-          variant: 'primary' as const,
           disabled: isAuthBusy.value,
         }
       : {
           key: 'start',
           label: t('common.startMeeting'),
-          icon: CirclePlusAnimated,
+          icon: PhoneAnimated,
           variant: 'primary' as const,
           disabled: isAuthBusy.value,
         },
@@ -882,6 +884,16 @@ watch(mobileAccountActionsRef, (element, previous) => {
             </span>
           </div>
           <div data-mobile-account-sheet-body class="space-y-2">
+            <button
+              v-if="!isMeetingPage"
+              type="button"
+              data-mobile-start-meeting
+              class="harbor-soft-primary flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold"
+              :disabled="isAuthBusy"
+              @click="handleStartMeeting()"
+            >
+              <Phone class="size-5 shrink-0" />{{ t('common.startMeeting') }}
+            </button>
             <div v-if="ownStatus" ref="sheetStatusRef" data-sheet-status>
               <button
                 type="button"
@@ -974,6 +986,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                       class="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left active:bg-harbor-line"
                       @click="selectSheetAppearance(appearance)"
                     >
+                      <AppearanceIcon :appearance="appearance" class="size-5 shrink-0 text-harbor-icon" />
                       <span class="min-w-0 flex-1 text-sm font-semibold text-harbor-ink">{{
                         t(`appearance.${appearance}`)
                       }}</span>
@@ -992,18 +1005,14 @@ watch(mobileAccountActionsRef, (element, previous) => {
               <Settings class="size-5 shrink-0 text-harbor-icon" />{{ t('nav.settings') }}
             </button>
             <button
+              v-if="isMeetingPage"
               type="button"
-              data-mobile-start-meeting
-              class="harbor-sheet-action flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold"
-              :class="isMeetingPage ? 'text-harbor-danger-strong' : ''"
+              data-mobile-quit-meeting
+              class="harbor-sheet-action flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left font-semibold text-harbor-danger-strong"
               :disabled="isAuthBusy"
-              @click="isMeetingPage ? handleQuitMeeting() : handleStartMeeting()"
+              @click="handleQuitMeeting()"
             >
-              <LogOut v-if="isMeetingPage" class="size-5 shrink-0" /><Video
-                v-else
-                class="size-5 shrink-0 text-harbor-icon"
-              />
-              {{ isMeetingPage ? t('common.quitMeeting') : t('common.startMeeting') }}
+              <LogOut class="size-5 shrink-0" />{{ t('common.quitMeeting') }}
             </button>
           </div>
         </HarborDialogContent>
@@ -1161,6 +1170,13 @@ watch(mobileAccountActionsRef, (element, previous) => {
           <span class="liquid-tab-icon"><Github class="size-[18px]" /></span>
         </a>
       </template>
+      <template #item-appearance="{ attrs }">
+        <!-- Its label names the current and the next choice, so the tab's plain one is left out. -->
+        <AppearanceToggle
+          v-bind="{ ...attrs, 'aria-label': undefined, title: undefined, onClick: undefined }"
+          class="!px-3"
+        />
+      </template>
       <template #item-account="{ attrs }">
         <DropdownMenu v-model:open="isAccountMenuOpen">
           <DropdownMenuTrigger as-child>
@@ -1248,25 +1264,30 @@ watch(mobileAccountActionsRef, (element, previous) => {
               <span class="text-lg font-semibold tracking-[-0.03em]">{{ branding.appName }}</span>
             </RouterLink>
 
-            <button
-              type="button"
-              class="inline-flex size-10 items-center justify-center rounded-full bg-transparent text-harbor-ink-soft transition-colors hover:bg-harbor-hover hover:text-harbor-ink active:bg-harbor-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-subtle"
-              :aria-label="mobileMenuOpen ? t('common.close') : t('nav.openNavigation')"
-              :aria-expanded="mobileMenuOpen"
-              @click="handleToggleMobileMenu"
-            >
-              <motion.span
-                class="flex items-center justify-center"
-                :initial="false"
-                :animate="
-                  prefersReducedMotion ? { rotate: 0, scale: 1 } : { rotate: mobileMenuIconOpen ? 180 : 0, scale: 1 }
-                "
-                :transition="prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }"
+            <div class="flex items-center gap-1">
+              <AppearanceToggle
+                class="inline-flex size-10 items-center justify-center rounded-full bg-transparent text-harbor-ink-soft transition-colors hover:bg-harbor-hover hover:text-harbor-ink active:bg-harbor-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-subtle"
+              />
+              <button
+                type="button"
+                class="inline-flex size-10 items-center justify-center rounded-full bg-transparent text-harbor-ink-soft transition-colors hover:bg-harbor-hover hover:text-harbor-ink active:bg-harbor-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-subtle"
+                :aria-label="mobileMenuOpen ? t('common.close') : t('nav.openNavigation')"
+                :aria-expanded="mobileMenuOpen"
+                @click="handleToggleMobileMenu"
               >
-                <X v-if="mobileMenuIconOpen" class="size-5" />
-                <Menu v-else class="size-5" />
-              </motion.span>
-            </button>
+                <motion.span
+                  class="flex items-center justify-center"
+                  :initial="false"
+                  :animate="
+                    prefersReducedMotion ? { rotate: 0, scale: 1 } : { rotate: mobileMenuIconOpen ? 180 : 0, scale: 1 }
+                  "
+                  :transition="prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }"
+                >
+                  <X v-if="mobileMenuIconOpen" class="size-5" />
+                  <Menu v-else class="size-5" />
+                </motion.span>
+              </button>
+            </div>
           </div>
 
           <AnimatePresence>
@@ -1462,6 +1483,26 @@ watch(mobileAccountActionsRef, (element, previous) => {
               </div>
 
               <div class="shrink-0 space-y-3 border-t border-harbor-line pt-5">
+                <motion.div
+                  v-if="!isMeetingPage"
+                  v-bind="
+                    mobileMenuItemMotion(
+                      isAuthenticated ? 0.26 : 0.62,
+                      isAuthenticated ? accountMenuLastItemDelay : undefined,
+                    )
+                  "
+                >
+                  <Button
+                    type="button"
+                    variant="soft-primary"
+                    class="min-h-11 w-full"
+                    :disabled="isAuthBusy"
+                    @click="handleStartMeeting"
+                  >
+                    <Phone class="size-4" />
+                    {{ t('common.startMeeting') }}
+                  </Button>
+                </motion.div>
                 <div v-if="isAuthenticated && !isCheckingSession" class="space-y-2">
                   <motion.div v-bind="mobileMenuItemMotion(0.26, accountMenuLastItemDelay)">
                     <button
@@ -1477,7 +1518,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                   </motion.div>
                 </div>
                 <div class="flex items-center justify-end gap-3">
-                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.62)" class="flex-1">
+                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.68)" class="flex-1">
                     <Button
                       data-mobile-login
                       class="harbor-ghost-action min-h-11 w-full rounded-full border border-harbor-line bg-harbor-surface text-harbor-ink-soft"
@@ -1491,7 +1532,7 @@ watch(mobileAccountActionsRef, (element, previous) => {
                       </template>
                     </Button>
                   </motion.div>
-                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.68)">
+                  <motion.div v-if="!isAuthenticated" v-bind="mobileMenuItemMotion(0.74)">
                     <a
                       href="https://github.com/pythonPlant12/openmeet"
                       target="_blank"
@@ -1516,21 +1557,6 @@ watch(mobileAccountActionsRef, (element, previous) => {
                   >
                     <LogOut class="size-4" />
                     {{ t('common.quitMeeting') }}
-                  </Button>
-                </motion.div>
-                <motion.div
-                  v-else
-                  v-bind="mobileMenuItemMotion(isAuthenticated ? 0.32 : 0.74, isAuthenticated ? 0.32 : 0.74)"
-                >
-                  <Button
-                    type="button"
-                    variant="accent"
-                    class="min-h-11 w-full"
-                    :disabled="isAuthBusy"
-                    @click="handleStartMeeting"
-                  >
-                    <Video class="size-4" />
-                    {{ t('common.startMeeting') }}
                   </Button>
                 </motion.div>
               </div>

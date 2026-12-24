@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ChatPane from '@/components/dashboard-page/chat/ChatPane.vue';
 import VoiceRecorder from '@/components/dashboard-page/chat/VoiceRecorder.vue';
+import MessageEditor from '@/components/dashboard-page/chat/editor/MessageEditor.vue';
+import { messageField, typeMessage } from '@/components/dashboard-page/chat/editor/__tests__/type-message';
 import type { Conversation, ConversationMessage, GroupMember } from '@/services/social-api';
 
 const conversation: Conversation = {
@@ -225,10 +227,11 @@ describe('ChatPane', () => {
     expect(wrapper.get('header').classes().join(' ')).toContain('env(safe-area-inset-top)');
     const bar = wrapper.get('[data-composer-bar]');
     expect(bar.classes().join(' ')).toContain('env(safe-area-inset-bottom)');
+    await flushPromises();
 
-    await bar.get('textarea').trigger('focusin');
+    await bar.get('[data-message-editor]').trigger('focusin');
     expect(bar.classes()).toContain('pb-2.5');
-    await bar.get('textarea').trigger('focusout');
+    await bar.get('[data-message-editor]').trigger('focusout');
     expect(bar.classes().join(' ')).toContain('env(safe-area-inset-bottom)');
   });
 
@@ -370,12 +373,10 @@ describe('ChatPane', () => {
       selectedIsGroup: true,
       groupMembers: [groupMember],
     });
-    const composer = wrapper.get('textarea');
+    await flushPromises();
+    const composer = messageField(wrapper);
 
-    await composer.setValue('Hi @adword next');
-    const textarea = composer.element as HTMLTextAreaElement;
-    textarea.setSelectionRange(6, 6);
-    await composer.trigger('input');
+    await typeMessage(wrapper, 'Hi @adword next', 6);
 
     expect(composer.attributes('aria-expanded')).toBe('true');
     expect(composer.attributes('aria-controls')).toBe('mention-menu');
@@ -385,7 +386,7 @@ describe('ChatPane', () => {
 
     const contentUpdates = wrapper.emitted('update:content') ?? [];
     expect(contentUpdates[contentUpdates.length - 1]).toEqual(['Hi @ada next']);
-    expect(textarea.selectionStart).toBe(7);
+    expect(wrapper.getComponent(MessageEditor).vm.editor.state.selection.$head.parentOffset).toBe(7);
   });
 
   it('invalidates Giphy search immediately, blocks sends, and exposes its active result to assistive tech', async () => {
@@ -395,9 +396,10 @@ describe('ChatPane', () => {
         conversation,
         gifResults: [{ id: 'gif-1', title: 'Wave', width: 320, height: 180 }],
       });
-      const composer = wrapper.get('textarea');
+      await flushPromises();
+      const composer = messageField(wrapper);
 
-      await composer.setValue('/giphy wave');
+      await typeMessage(wrapper, '/giphy wave');
       expect(wrapper.emitted('search-gifs')?.[0]).toEqual(['']);
       expect(composer.attributes('aria-expanded')).toBe('true');
       expect(composer.attributes('aria-controls')).toBe('gif-picker');
@@ -426,7 +428,7 @@ describe('ChatPane', () => {
     ];
     const wrapper = mountPane({ conversation, gifResults });
 
-    await wrapper.get('textarea').setValue('/giphy wave');
+    await typeMessage(wrapper, '/giphy wave');
 
     expect(wrapper.emitted('load-gif-previews')).toEqual([[gifResults]]);
   });
@@ -726,10 +728,11 @@ describe('ChatPane', () => {
       expect(wrapper.get('[aria-label="Message history"]').classes()).toContain('touch-pan-y');
     });
 
-    it('ignores swipes that start on the composer field or a button', () => {
+    it('ignores swipes that start on the composer field or a button', async () => {
       const wrapper = mountPane({ conversation, messages: [] });
+      await flushPromises();
 
-      swipeRight(wrapper.get('textarea').element);
+      swipeRight(messageField(wrapper).element);
       swipeRight(wrapper.get('[aria-label="Back to conversations"]').element);
 
       expect(wrapper.emitted('back')).toBeUndefined();
@@ -856,7 +859,7 @@ describe('ChatPane', () => {
       expect(wrapper.get('[data-voice-record-button]').isVisible()).toBe(true);
       expect(wrapper.get('button[type="submit"]').isVisible()).toBe(false);
 
-      await wrapper.get('textarea').setValue('Hello');
+      await typeMessage(wrapper, 'Hello');
       await wrapper.setProps({ content: 'Hello' });
       // Both stay mounted; typing only swaps which one is shown.
       expect(wrapper.get('[data-voice-record-button]').isVisible()).toBe(false);

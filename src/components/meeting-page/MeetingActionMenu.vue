@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  GaugeAnimated,
-  LayoutGridAnimated,
-  PinAnimated,
-  PinOffAnimated,
-  UserRoundPlusAnimated,
-} from '@respeak/lucide-motion-vue';
+import { GaugeAnimated, LayoutGridAnimated, UserRoundPlusAnimated } from '@respeak/lucide-motion-vue';
 import {
   Bug,
   Check,
@@ -26,7 +20,6 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuLabel,
-  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import {
@@ -53,12 +46,11 @@ import type { Participant } from '@/xstate/machines/webrtc/types';
 import CallInviteMenuItems from './CallInviteMenuItems.vue';
 import MeetingQualityOptions from './MeetingQualityOptions.vue';
 
-// The desktop controls bar's ⋮ menu, home of the rarer call actions: screen share, invite, layout, pin
-// participant, participants, the call screen's appearance, dev tools and report bug. With `context` it is instead the tile area's layout menu.
+// The desktop controls bar's ⋮ menu, home of the rarer call actions: screen share, invite, layout,
+// participants, the call screen's appearance, dev tools and report bug. With `context` it is instead the tile area's layout menu.
 const props = withDefaults(
   defineProps<{
     participants: Participant[];
-    pinnedParticipantId: string | null;
     viewMode: 'grid' | 'speaker';
     /** Wraps the tile area: a right-click or long-press there opens the layout menu (Grid and Speaker). */
     context?: boolean;
@@ -81,7 +73,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   setViewMode: [mode: 'grid' | 'speaker'];
-  togglePin: [participantId: string];
   invite: [];
   startScreenShare: [];
   stopScreenShare: [];
@@ -93,9 +84,6 @@ const { t } = useI18n();
 const MenuRoot = computed(() => (props.context ? ContextMenu : DropdownMenu));
 const MenuTrigger = computed(() => (props.context ? ContextMenuTrigger : DropdownMenuTrigger));
 const MenuContent = computed(() => (props.context ? ContextMenuContent : DropdownMenuContent));
-const MenuItem = computed(() => (props.context ? ContextMenuItem : DropdownMenuItem));
-const MenuLabel = computed(() => (props.context ? ContextMenuLabel : DropdownMenuLabel));
-const MenuSeparator = computed(() => (props.context ? ContextMenuSeparator : DropdownMenuSeparator));
 const reportUrl = buildGitHubIssueUrl('meeting');
 // The screen share's quality, the same setting as in the share button's own menu.
 const screenShare = useScreenShare();
@@ -165,55 +153,61 @@ function handleOpenChange(open: boolean) {
             <CallInviteMenuItems :meeting-id="meetingId" :invite-mode="inviteMode" @invite="emit('invite')" />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <component :is="MenuSeparator" />
+        <DropdownMenuSeparator />
       </template>
 
-      <component :is="MenuLabel">
-        {{ t('meeting.actions.layout') }}
-      </component>
-      <component
-        :is="MenuItem"
-        role="menuitemradio"
-        :aria-checked="viewMode === 'grid'"
-        @select="emit('setViewMode', 'grid')"
-      >
-        <LiquidMenuIcon :animated="LayoutGridAnimated" />
-        <span class="flex-1">{{ t('meeting.actions.grid') }}</span>
-        <Check v-if="viewMode === 'grid'" class="size-4 text-harbor-ink" aria-hidden="true" />
-      </component>
-      <component
-        :is="MenuItem"
-        role="menuitemradio"
-        :aria-checked="viewMode === 'speaker'"
-        @select="emit('setViewMode', 'speaker')"
-      >
-        <LiquidMenuIcon :fallback="ScanFace" />
-        <span class="flex-1">{{ t('meeting.actions.speaker') }}</span>
-        <Check v-if="viewMode === 'speaker'" class="size-4 text-harbor-ink" aria-hidden="true" />
-      </component>
+      <template v-if="context">
+        <ContextMenuLabel>{{ t('meeting.actions.layout') }}</ContextMenuLabel>
+        <ContextMenuItem
+          role="menuitemradio"
+          :aria-checked="viewMode === 'grid'"
+          data-layout-option="grid"
+          @select="emit('setViewMode', 'grid')"
+        >
+          <LiquidMenuIcon :animated="LayoutGridAnimated" />
+          <span class="flex-1">{{ t('meeting.actions.grid') }}</span>
+          <Check v-if="viewMode === 'grid'" class="size-4 text-harbor-ink" aria-hidden="true" />
+        </ContextMenuItem>
+        <ContextMenuItem
+          role="menuitemradio"
+          :aria-checked="viewMode === 'speaker'"
+          data-layout-option="speaker"
+          @select="emit('setViewMode', 'speaker')"
+        >
+          <LiquidMenuIcon :fallback="ScanFace" />
+          <span class="flex-1">{{ t('meeting.actions.speaker') }}</span>
+          <Check v-if="viewMode === 'speaker'" class="size-4 text-harbor-ink" aria-hidden="true" />
+        </ContextMenuItem>
+      </template>
 
-      <template v-if="!context">
-        <DropdownMenuSub v-if="participants.length > 1">
-          <DropdownMenuSubTrigger data-menu-pin>
-            <LiquidMenuIcon :animated="PinAnimated" />{{ t('meeting.actions.pinParticipant') }}
+      <template v-else>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-menu-layout>
+            <LiquidMenuIcon :animated="LayoutGridAnimated" />{{ t('meeting.actions.layout') }}
+            <span class="ml-auto truncate pl-2 text-xs font-normal text-harbor-muted">{{
+              t(`meeting.actions.${viewMode}`)
+            }}</span>
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent class="meeting-menu marketing-font w-64">
+          <DropdownMenuSubContent class="meeting-menu marketing-font w-56">
             <DropdownMenuItem
-              v-for="participant in participants"
-              :key="participant.id"
-              role="menuitemcheckbox"
-              :aria-checked="pinnedParticipantId === participant.id"
-              :aria-label="
-                t(pinnedParticipantId === participant.id ? 'meeting.participant.unpin' : 'meeting.participant.pin', {
-                  name: participant.name,
-                })
-              "
-              @select="emit('togglePin', participant.id)"
+              role="menuitemradio"
+              :aria-checked="viewMode === 'grid'"
+              data-layout-option="grid"
+              @select="emit('setViewMode', 'grid')"
             >
-              <LiquidMenuIcon v-if="pinnedParticipantId === participant.id" :animated="PinOffAnimated" />
-              <LiquidMenuIcon v-else :animated="PinAnimated" />
-              <span class="min-w-0 flex-1 truncate">{{ participant.name }}</span>
-              <Check v-if="pinnedParticipantId === participant.id" class="size-4 text-harbor-ink" aria-hidden="true" />
+              <LiquidMenuIcon :animated="LayoutGridAnimated" />
+              <span class="flex-1">{{ t('meeting.actions.grid') }}</span>
+              <Check v-if="viewMode === 'grid'" class="size-4 text-harbor-ink" aria-hidden="true" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              role="menuitemradio"
+              :aria-checked="viewMode === 'speaker'"
+              data-layout-option="speaker"
+              @select="emit('setViewMode', 'speaker')"
+            >
+              <LiquidMenuIcon :fallback="ScanFace" />
+              <span class="flex-1">{{ t('meeting.actions.speaker') }}</span>
+              <Check v-if="viewMode === 'speaker'" class="size-4 text-harbor-ink" aria-hidden="true" />
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

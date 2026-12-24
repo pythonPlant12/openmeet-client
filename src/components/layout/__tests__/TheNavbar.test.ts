@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import TheNavbar from '@/components/layout/TheNavbar.vue';
+import { useAppearance } from '@/composables/useAppearance';
 
 const media = vi.hoisted(() => ({ desktop: true, hover: true, mobile: false, reduced: false }));
 const auth = vi.hoisted(() => ({ authenticated: false }));
@@ -114,7 +115,6 @@ vi.mock('@respeak/lucide-motion-vue', async () => {
 
   return {
     ArrowRightAnimated: iconStub('arrow-right'),
-    CirclePlusAnimated: iconStub('circle-plus'),
     CodeAnimated: iconStub('code'),
     HeartHandshakeAnimated: iconStub('heart-handshake'),
     LightbulbAnimated: iconStub('lightbulb'),
@@ -244,6 +244,7 @@ describe('TheNavbar', () => {
       'deploy',
       'login',
       'github',
+      'appearance',
       'start',
     ]);
     expect(bar.get('[aria-current="page"]').attributes('data-tab')).toBe('home');
@@ -256,6 +257,24 @@ describe('TheNavbar', () => {
     await router.push('/technologies');
     await flushPromises();
     expect(bar.get('[aria-current="page"]').attributes('data-tab')).toBe('why');
+    wrapper.unmount();
+  });
+
+  it.each([true, false])('steps through the appearances from the guest navbar (desktop: %s)', async (desktop) => {
+    media.desktop = desktop;
+    const { wrapper } = await mountNavbar();
+    const { setAppAppearance } = useAppearance();
+    setAppAppearance('system');
+    await flushPromises();
+    const toggle = wrapper.get('[data-appearance-toggle]');
+
+    const seen = [toggle.attributes('data-appearance')];
+    for (let step = 0; step < 3; step += 1) {
+      await toggle.trigger('click');
+      seen.push(toggle.attributes('data-appearance'));
+    }
+
+    expect(seen).toEqual(['system', 'light', 'dark', 'system']);
     wrapper.unmount();
   });
 
@@ -373,7 +392,10 @@ describe('TheNavbar', () => {
     const productionSecurity = publicNavigationMotionItems.find((item) => item.text().includes('nav.deploy.security'));
     const whyOpenMeet = publicNavigationMotionItems.find((item) => item.text().trim() === 'nav.why');
 
-    expect(JSON.parse(startMeeting!.attributes('data-transition'))).toMatchObject({ delay: 0 });
+    expect(JSON.parse(startMeeting!.attributes('data-transition'))).toMatchObject({ delay: 0.12 });
+    // Start meeting leads the menu's buttons.
+    const buttons = wrapper.findAll('button').map((button) => button.text().trim());
+    expect(buttons.indexOf('common.startMeeting')).toBeLessThan(buttons.indexOf('common.logIn'));
     expect(JSON.parse(productionSecurity!.attributes('data-transition'))).toMatchObject({ delay: 0.18 });
     expect(JSON.parse(whyOpenMeet!.attributes('data-transition'))).toMatchObject({ delay: 0.66 });
 
@@ -395,7 +417,7 @@ describe('TheNavbar', () => {
     media.desktop = false;
     media.hover = false;
     const { wrapper } = await mountNavbar();
-    const icon = wrapper.get('[data-motion-tag="span"]');
+    const icon = wrapper.get('button[aria-expanded] [data-motion-tag="span"]');
 
     await wrapper.get('button[aria-expanded="false"]').trigger('click');
     await vi.advanceTimersByTimeAsync(300);
@@ -417,7 +439,7 @@ describe('TheNavbar', () => {
     media.desktop = false;
     media.hover = false;
     const { wrapper } = await mountNavbar();
-    const icon = wrapper.get('[data-motion-tag="span"]');
+    const icon = wrapper.get('button[aria-expanded] [data-motion-tag="span"]');
     const shell = wrapper.get('.harbor-nav-layout').element;
     const capsule = wrapper.get('.harbor-nav-capsule').element;
     const getComputedStyle = vi.spyOn(window, 'getComputedStyle').mockImplementation(
@@ -769,6 +791,7 @@ describe('TheNavbar', () => {
       'friends',
       'calls',
       'account',
+      'appearance',
       'start',
     ]);
     expect(tabs.get('[data-tab="friends"]').attributes('href')).toBe('/dashboard?panel=friends');
@@ -822,6 +845,9 @@ describe('TheNavbar', () => {
     // You at the top with a copyable nickname, then the status row, which expands to the choices.
     const sheet = wrapper.get('section[aria-label="Account navigation"]');
     expect(sheet.find('[data-mobile-account-sheet-header]').exists()).toBe(true);
+    expect(sheet.get('[data-mobile-account-sheet-body]').element.firstElementChild).toBe(
+      sheet.get('[data-mobile-start-meeting]').element,
+    );
     const statusToggle = sheet.find('[data-sheet-status-toggle]');
     expect(sheet.get('[data-sheet-copy-nickname]').text()).toContain('@ada_l');
     expect(statusToggle.attributes('aria-expanded')).toBe('false');

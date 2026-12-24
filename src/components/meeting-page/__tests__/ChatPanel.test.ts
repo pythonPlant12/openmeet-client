@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
+import { messageField, typeMessage } from '@/components/dashboard-page/chat/editor/__tests__/type-message';
 import ChatPanel from '@/components/meeting-page/ChatPanel.vue';
 import { type Conversation, type ConversationMessage, socialApi } from '@/services/social-api';
 
@@ -18,6 +19,8 @@ vi.mock('@/services/social-api', async (importOriginal) => {
       listConversationMessages: vi.fn(),
       createConversationMessage: vi.fn(),
       createConversationMessageWithAttachments: vi.fn(),
+      editConversationMessage: vi.fn(),
+      markMessageEditRead: vi.fn(),
       toggleMessageReaction: vi.fn(),
       searchGifs: vi.fn().mockResolvedValue([]),
       loadConversationAttachment: vi.fn(),
@@ -145,13 +148,18 @@ describe('ChatPanel in a call', () => {
     const wrapper = mountCallPanel();
     await flushPromises();
 
-    await wrapper.get('textarea').setValue('Hello from the call');
+    await typeMessage(wrapper, 'Hello from the call');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
 
-    expect(api.createConversationMessage).toHaveBeenCalledWith('token', 'team', 'Hello from the call', undefined);
+    expect(api.createConversationMessage).toHaveBeenCalledWith(
+      'token',
+      'team',
+      { content: 'Hello from the call', formatted: false },
+      undefined,
+    );
     expect(lastBubble(wrapper).text()).toContain('Hello from the call');
-    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('');
+    expect(messageField(wrapper).text()).toBe('');
   });
 
   it("shows a clock on the reader's message while it sends, then the ticks its receipts allow", async () => {
@@ -161,7 +169,7 @@ describe('ChatPanel in a call', () => {
     await flushPromises();
     const lastStatus = () => lastBubble(wrapper).get('[data-message-status]').attributes('data-status');
 
-    await wrapper.get('textarea').setValue('Did you get this?');
+    await typeMessage(wrapper, 'Did you get this?');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(lastBubble(wrapper).text()).toContain('Did you get this?');
@@ -197,7 +205,7 @@ describe('ChatPanel in a call', () => {
     const wrapper = mountCallPanel();
     await flushPromises();
 
-    await wrapper.get('textarea').setValue('Try again');
+    await typeMessage(wrapper, 'Try again');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(lastBubble(wrapper).get('[data-message-status]').attributes('data-status')).toBe('failed');
@@ -206,7 +214,12 @@ describe('ChatPanel in a call', () => {
     await flushPromises();
 
     expect(api.createConversationMessage).toHaveBeenCalledTimes(2);
-    expect(api.createConversationMessage).toHaveBeenLastCalledWith('token', 'team', 'Try again', undefined);
+    expect(api.createConversationMessage).toHaveBeenLastCalledWith(
+      'token',
+      'team',
+      { content: 'Try again', formatted: false },
+      undefined,
+    );
     expect(wrapper.find('[data-message-failed]').exists()).toBe(false);
     expect(wrapper.findAll('[data-message-bubble]')).toHaveLength(2);
     expect(lastBubble(wrapper).get('[data-message-status]').attributes('data-status')).toBe('sent');
@@ -230,7 +243,7 @@ describe('ChatPanel in a call', () => {
     expect(api.createConversationMessageWithAttachments).toHaveBeenCalledWith(
       'token',
       'team',
-      '',
+      { content: '', formatted: false },
       [photo],
       undefined,
       expect.any(Function),
@@ -244,11 +257,146 @@ describe('ChatPanel in a call', () => {
     await flushPromises();
 
     await wrapper.findAllComponents({ name: 'ChatMessage' })[0]!.vm.$emit('reply');
-    await wrapper.get('textarea').setValue('Sure');
+    await typeMessage(wrapper, 'Sure');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
 
-    expect(api.createConversationMessage).toHaveBeenCalledWith('token', 'team', 'Sure', 1);
+    expect(api.createConversationMessage).toHaveBeenCalledWith(
+      'token',
+      'team',
+      { content: 'Sure', formatted: false },
+      1,
+    );
+  });
+
+  describe('editing', () => {
+    const own = () => message(2, 'me', 'My mesage');
+    const chatMessage = (wrapper: CallPanel, index: number) =>
+      wrapper.findAllComponents({ name: 'ChatMessage' })[index]!;
+    const editForm = (wrapper: CallPanel) => wrapper.getComponent({ name: 'MessageEditForm' });
+    const button = (wrapper: CallPanel, text: string) =>
+      editForm(wrapper)
+        .findAll('button')
+        .find((item) => item.text() === text)!;
+
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = vi.fn();
+      api.listConversationMessages.mockResolvedValue(page([message(1, 'bob', 'Hi'), own()]));
+    });
+
+    it("offers it only on the reader's own text and captions", async () => {
+      const voice = { id: 'v', contentType: 'audio/webm', byteSize: 5, url: '/v', fileName: 'voice-message-1.webm' };
+      const photo = { id: 'p', contentType: 'image/png', byteSize: 5, url: '/p', fileName: 'photo.png' };
+      api.listConversationMessages.mockResolvedValue(
+        page([
+          message(1, 'bob', 'Hi'),
+          own(),
+          { ...message(3, 'me', ''), attachments: [voice] },
+          { ...message(4, 'me', ''), attachments: [photo] },
+        ]),
+      );
+      const wrapper = mountCallPanel();
+      await flushPromises();
+      expect([0, 1, 2, 3].map((index) => chatMessage(wrapper, index).props('editable'))).toEqual([
+        false,
+        true,
+        false,
+        true,
+      ]);
+    });
+
+    it('saves the new text inside the message and leaves the composer alone', async () => {
+      api.editConversationMessage.mockResolvedValue({
+        ...message(2, 'me', '**My** message'),
+        formatted: true,
+        editedAt: '2026-12-01T11:00:00Z',
+      });
+      const wrapper = mountCallPanel();
+      await flushPromises();
+      await typeMessage(wrapper, 'A draft');
+
+      chatMessage(wrapper, 1).vm.$emit('edit');
+      await flushPromises();
+      expect(messageField(editForm(wrapper)).text()).toBe('My mesage');
+      await typeMessage(editForm(wrapper), 'My message');
+      await button(wrapper, 'Save').trigger('click');
+      await flushPromises();
+
+      expect(api.editConversationMessage).toHaveBeenCalledWith('token', 'team', 2, {
+        content: 'My message',
+        formatted: false,
+      });
+      expect(wrapper.findComponent({ name: 'MessageEditForm' }).exists()).toBe(false);
+      expect(lastBubble(wrapper).get('strong').text()).toBe('My');
+      expect(lastBubble(wrapper).find('[data-message-edited]').exists()).toBe(true);
+      expect(wrapper.get('[data-composer-bar] [data-message-editor]').text()).toBe('A draft');
+    });
+
+    it('keeps the new text open when it could not be saved', async () => {
+      api.editConversationMessage.mockRejectedValue(new Error('offline'));
+      const wrapper = mountCallPanel();
+      await flushPromises();
+      chatMessage(wrapper, 1).vm.$emit('edit');
+      await flushPromises();
+      await typeMessage(editForm(wrapper), 'Changed');
+      await button(wrapper, 'Save').trigger('click');
+      await flushPromises();
+      expect(messageField(editForm(wrapper)).text()).toBe('Changed');
+      expect(button(wrapper, 'Save').attributes('disabled')).toBeUndefined();
+    });
+
+    it('starts on the last own message with the up arrow in an empty composer, and Escape cancels', async () => {
+      const wrapper = mountCallPanel();
+      await flushPromises();
+      await wrapper.get('[data-composer-bar] [data-message-editor]').trigger('keydown', { key: 'ArrowUp' });
+      await flushPromises();
+      expect(messageField(editForm(wrapper)).text()).toBe('My mesage');
+      await messageField(editForm(wrapper)).trigger('keydown', { key: 'Escape' });
+      await flushPromises();
+      expect(wrapper.findComponent({ name: 'MessageEditForm' }).exists()).toBe(false);
+      expect(api.editConversationMessage).not.toHaveBeenCalled();
+    });
+
+    it('offers a way to an unseen edit, and counts it as read once it is on screen', async () => {
+      const inView = { value: false };
+      const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const isMessage = this.hasAttribute('data-message-sequence');
+        const top = isMessage && !inView.value ? -100 : 10;
+        return { top, bottom: isMessage ? top + 20 : 500, left: 0, right: 0, width: 0, height: 20 } as DOMRect;
+      });
+      try {
+        api.markMessageEditRead.mockResolvedValue(undefined);
+        api.listConversationMessages.mockResolvedValue({
+          ...page([{ ...message(1, 'bob', 'New text'), editedAt: '2026-12-01T11:00:00Z' }, own()]),
+          unreadEditSequences: [1],
+        });
+        const wrapper = mountCallPanel();
+        await flushPromises();
+        expect(wrapper.get('[data-jump-to-edit]').text()).toBe('Edited message');
+        expect(api.markMessageEditRead).not.toHaveBeenCalled();
+
+        inView.value = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flushPromises();
+        expect(api.markMessageEditRead).toHaveBeenCalledExactlyOnceWith('token', 'team', 1);
+        expect(wrapper.find('[data-jump-to-edit]').exists()).toBe(false);
+      } finally {
+        rect.mockRestore();
+      }
+    });
+
+    it('reloads an edited message that is further back than the newest page', async () => {
+      const wrapper = mountCallPanel();
+      await flushPromises();
+      const edited = { ...message(1, 'bob', 'Changed'), editedAt: '2026-12-01T11:00:00Z' };
+      api.listConversationMessages.mockImplementation((_token: string, _id: string, before?: number) =>
+        Promise.resolve(before === 2 ? page([edited]) : { ...page([own()], 2), unreadEditSequences: [1] }),
+      );
+      window.dispatchEvent(new Event('openmeet:social-conversations-updated'));
+      await flushPromises();
+      expect(api.listConversationMessages).toHaveBeenLastCalledWith('token', 'team', 2, 1);
+      expect(wrapper.findAll('[data-message-bubble]')[0]!.text()).toContain('Changed');
+    });
   });
 
   it('reacts to a message in the conversation', async () => {
@@ -270,9 +418,9 @@ describe('ChatPanel in a call', () => {
     const wrapper = mountCallPanel();
     await flushPromises();
 
-    await wrapper.get('textarea').setValue('/gi');
+    await typeMessage(wrapper, '/gi');
     expect(wrapper.find('[data-chat-command-menu]').exists()).toBe(true);
-    await wrapper.get('textarea').setValue('/giphy wave');
+    await typeMessage(wrapper, '/giphy wave');
     expect(wrapper.find('[data-gif-picker]').exists()).toBe(true);
   });
 
@@ -454,19 +602,26 @@ describe('ChatPanel for a guest in a meeting', () => {
     expect(lastBubble(wrapper).get('[data-sender-guest]').text()).toBe('Guest');
   });
 
+  it('lets a guest edit nothing, whose identity ends with the meeting', async () => {
+    api.listConversationMessages.mockResolvedValue(page([guestMessage(3, 'participant-me', 'Me', 'Mine')]));
+    const wrapper = mountGuestPanel();
+    await flushPromises();
+    expect(wrapper.getComponent({ name: 'ChatMessage' }).props('editable')).toBe(false);
+  });
+
   it("sends with the guest pass and shows the guest's own message as theirs", async () => {
     api.createConversationMessage.mockResolvedValue(guestMessage(3, 'participant-me', 'Me', 'Hello from a guest'));
     const wrapper = mountGuestPanel();
     await flushPromises();
 
-    await wrapper.get('textarea').setValue('Hello from a guest');
+    await typeMessage(wrapper, 'Hello from a guest');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
 
     expect(api.createConversationMessage).toHaveBeenCalledWith(
       guestCredential,
       'meeting-chat',
-      'Hello from a guest',
+      { content: 'Hello from a guest', formatted: false },
       undefined,
     );
     expect(lastBubble(wrapper).text()).toContain('Hello from a guest');
@@ -509,7 +664,7 @@ describe('ChatPanel for a guest in a meeting', () => {
     await chip.trigger('click');
     expect(api.toggleMessageReaction).not.toHaveBeenCalled();
 
-    await wrapper.get('textarea').setValue('/giphy wave');
+    await typeMessage(wrapper, '/giphy wave');
     expect(wrapper.find('[data-chat-command-menu]').exists()).toBe(false);
     expect(wrapper.find('[data-gif-picker]').exists()).toBe(false);
   });

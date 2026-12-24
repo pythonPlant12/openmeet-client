@@ -29,7 +29,6 @@ defineProps<{
   videoWarning?: boolean;
   /** What the ⋮ menu shows, as in the desktop controls bar. */
   participants: Participant[];
-  pinnedParticipantId: string | null;
   viewMode: 'grid' | 'speaker';
   meetingId: string;
   inviteMode: 'enabled' | 'signedOut' | 'hidden';
@@ -48,7 +47,6 @@ const emit = defineEmits<{
   (e: 'stop-screen-share'): void;
   (e: 'toggle-own-camera'): void;
   (e: 'set-view-mode', mode: 'grid' | 'speaker'): void;
-  (e: 'toggle-pin', participantId: string): void;
   (e: 'invite'): void;
   (e: 'toggle-stats'): void;
 }>();
@@ -240,7 +238,6 @@ function onLeave() {
         />
         <MeetingActionMenu
           :participants="participants"
-          :pinned-participant-id="pinnedParticipantId"
           :view-mode="viewMode"
           :meeting-id="meetingId"
           :invite-mode="inviteMode"
@@ -248,7 +245,6 @@ function onLeave() {
           :is-presenting="isPresenting"
           :show-connection-status="showConnectionStatus"
           @set-view-mode="emit('set-view-mode', $event)"
-          @toggle-pin="emit('toggle-pin', $event)"
           @invite="emit('invite')"
           @start-screen-share="emit('start-screen-share')"
           @stop-screen-share="emit('stop-screen-share')"

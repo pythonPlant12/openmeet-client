@@ -16,6 +16,9 @@ export const buttonVariants = cva(
         // with red text. No variant paints a red fill.
         accent: 'liquid-glass-primary',
         danger: 'liquid-glass-danger',
+        // Tinted actions: soft teal for the main one, such as Start meeting, and soft red for a destructive one.
+        'soft-primary': 'harbor-soft-primary',
+        'soft-danger': 'harbor-soft-danger',
         ghost: 'harbor-ghost-action',
         link: 'text-primary underline-offset-4 hover:underline',
         // Dialog and confirmation actions: one white pill with a soft shadow. Cancel stays ink with a gray icon;
@@ -37,7 +40,9 @@ export const buttonVariants = cva(
         'icon-lg': 'size-10',
       },
     },
-    compoundVariants: [{ variant: ['accent', 'danger', 'destructive'], class: 'rounded-full' }],
+    compoundVariants: [
+      { variant: ['accent', 'danger', 'destructive', 'soft-primary', 'soft-danger'], class: 'rounded-full' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',

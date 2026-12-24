@@ -124,7 +124,7 @@ onUnmounted(() => {
               :transition="{ duration: 0.5, delay: 0.32 }"
               class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center"
             >
-              <Button size="lg" variant="pill" class="h-12 px-6 text-base" @click="createMeeting">
+              <Button size="lg" variant="soft-primary" class="h-12 px-6 text-base" @click="createMeeting">
                 {{ t('common.startMeeting') }}
                 <ArrowRight class="size-4" />
               </Button>
@@ -321,7 +321,7 @@ onUnmounted(() => {
             :delay="80"
             class="mt-4 text-balance text-4xl font-semibold leading-tight tracking-[-0.045em] sm:text-6xl"
           />
-          <Button size="lg" variant="pill" class="mt-8 h-12 px-7 text-base" @click="createMeeting">
+          <Button size="lg" variant="soft-primary" class="mt-8 h-12 px-7 text-base" @click="createMeeting">
             {{ t('landing.startWithoutAccount') }}
             <ArrowRight class="size-4" />
           </Button>

@@ -7,7 +7,7 @@ import type { ConversationMessage } from '@/services/social-api';
 const sender = { id: 'user-1', name: 'Ada' };
 
 function draft(files: File[]) {
-  return { conversationId: 'conversation-1', content: 'With files', files, replyTo: null };
+  return { conversationId: 'conversation-1', content: 'With files', formatted: false, files, replyTo: null };
 }
 
 describe('usePendingMessages', () => {

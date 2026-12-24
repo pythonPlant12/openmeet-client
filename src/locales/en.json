@@ -68,7 +68,8 @@
     "system": "System",
     "light": "Light",
     "dark": "Dark",
-    "matchApp": "Match app"
+    "matchApp": "Match app",
+    "switch": "Appearance: {current}. Switch to {next}."
   },
   "footer": {
     "tagline": "Open meetings. No account required.",
@@ -367,6 +368,7 @@
     "callBody": "Incoming call",
     "groupCallBody": "{name} is calling",
     "attachmentBody": "Sent an attachment",
+    "editedBody": "Edited: {text}",
     "reply": "Reply",
     "replyPlaceholder": "Message",
     "send": "Send",
@@ -597,7 +599,6 @@
       "speaker": "Speaker view",
       "fullscreen": "Full screen",
       "exitFullscreen": "Exit full screen",
-      "pinParticipant": "Pin participant",
       "videoCanvas": "Meeting video canvas",
       "reportBug": "Report a bug",
       "disconnect": "Disconnect",

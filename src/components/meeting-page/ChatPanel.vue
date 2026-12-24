@@ -61,6 +61,7 @@ const {
   isLoadingOlder: isLoadingOlderConversation,
   isSending: isSendingConversation,
   unreadStartSequence,
+  unreadEdits,
   attachmentUrls,
   gifResults,
   isSearchingGifs,
@@ -214,6 +215,8 @@ watch(
         :has-attachment-error="chat.hasAttachmentError"
         :load-attachment="chat.loadAttachment"
         :unread-start-sequence="unreadStartSequence"
+        :unread-edit-sequences="unreadEdits"
+        :edit-message="guest ? undefined : chat.editMessage"
         :gif-results="gifResults"
         :gif-search-loading="isSearchingGifs"
         :gif-search-error="gifSearchError"
@@ -232,6 +235,7 @@ watch(
         @load-gif-previews="chat.loadGifPreviews"
         @select-gif="chat.selectGif"
         @retry="chat.retry"
+        @edit-seen="chat.markEditSeen"
       />
     </SheetContent>
   </Sheet>

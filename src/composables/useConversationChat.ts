@@ -5,7 +5,10 @@ import { messageStatus as statusOfMessage } from '@/components/dashboard-page/ch
 import { isVoiceMessageFileName, recordedVoiceMessageDetails } from '@/components/dashboard-page/chat/voice-message';
 import { toast } from '@/components/ui/toast';
 import { useAttachmentCache } from '@/composables/useAttachmentCache';
+import { useMessageEdits } from '@/composables/useMessageEdits';
 import { type MessageDraft, usePendingMessages } from '@/composables/usePendingMessages';
+import { composeMessage } from '@/lib/code-highlight';
+import { type MessageBody, isBlankMessage } from '@/lib/message-format';
 import { toggledReactions } from '@/pages/dashboard-chat-state';
 import { playHaptic } from '@/services/haptics';
 import {
@@ -81,6 +84,11 @@ export function useConversationChat(options: ConversationChatOptions) {
   );
   // Every message shows in the thread as soon as it is sent, with a clock while it sends or uploads.
   const pending = usePendingMessages({ messages, attachmentUrls: attachmentCache.urls });
+  const edits = useMessageEdits({
+    messages,
+    conversationId: () => conversationId.value,
+    accessToken: () => accessToken.value,
+  });
   const gifResults = ref<GifSearchResult[]>([]);
   const isSearchingGifs = ref(false);
   const gifSearchError = ref('');
@@ -134,6 +142,7 @@ export function useConversationChat(options: ConversationChatOptions) {
     conversation.value = null;
     messages.value = [];
     pending.clear();
+    edits.reset();
     receipts.value = null;
     content.value = '';
     replyTo.value = null;
@@ -216,6 +225,7 @@ export function useConversationChat(options: ConversationChatOptions) {
         deliveredThroughSequence: response.deliveredThroughSequence,
         readThroughSequence: response.readThroughSequence,
       };
+      edits.applyLatest(response);
       // A stored copy that replaced its pending copy already played the entrance.
       const added = latest.filter(
         (message) => !previous.has(message.sequence) && !pending.wasSettled(message.sequence),
@@ -285,17 +295,17 @@ export function useConversationChat(options: ConversationChatOptions) {
     const id = conversationId.value;
     const token = accessToken.value;
     const userId = localUserId.value;
-    const text = content.value.trim();
+    const body = isBlankMessage(content.value) ? { content: '', formatted: false } : composeMessage(content.value);
     const files = attachments.value;
-    if (!id || !token || !userId || (!text && !files.length) || isLoading.value || isSending.value) return;
+    if (!id || !token || !userId || (!body.content && !files.length) || isLoading.value || isSending.value) return;
     isSending.value = true;
-    const draft: MessageDraft = { conversationId: id, content: text, files, replyTo: replyTo.value };
+    const draft: MessageDraft = { conversationId: id, ...body, files, replyTo: replyTo.value };
     // Own messages never show their sender's name, so the pending copy needs none.
     const shown = pending.create(draft, { id: userId, name: '' });
     messages.value = [...messages.value, shown];
     animate([shown.sequence]);
     // A voice message is sent straight from the recorder, so text typed meanwhile stays in the composer.
-    const isVoiceMessage = !text && files.length === 1 && isVoiceMessageFileName(files[0]!.name);
+    const isVoiceMessage = !body.content && files.length === 1 && isVoiceMessageFileName(files[0]!.name);
     if (!isVoiceMessage) content.value = '';
     attachments.value = [];
     replyTo.value = null;
@@ -318,21 +328,17 @@ export function useConversationChat(options: ConversationChatOptions) {
   async function deliver(sequence: number, draft: MessageDraft, token: string) {
     const sendRevision = revision;
     try {
+      const body: MessageBody = { content: draft.content, formatted: draft.formatted };
       const sent = draft.files.length
         ? await socialApi.createConversationMessageWithAttachments(
             token,
             draft.conversationId,
-            draft.content,
+            body,
             draft.files,
             draft.replyTo?.sequence,
             recordedVoiceMessageDetails,
           )
-        : await socialApi.createConversationMessage(
-            token,
-            draft.conversationId,
-            draft.content,
-            draft.replyTo?.sequence,
-          );
+        : await socialApi.createConversationMessage(token, draft.conversationId, body, draft.replyTo?.sequence);
       if (sendRevision !== revision) return;
       playHaptic('light');
       pending.confirm(sequence, sent);
@@ -500,6 +506,9 @@ export function useConversationChat(options: ConversationChatOptions) {
     loadUnread,
     send,
     retry,
+    unreadEdits: edits.unreadEdits,
+    editMessage: edits.edit,
+    markEditSeen: edits.markSeen,
     toggleReaction,
     searchGifs,
     loadGifPreviews,

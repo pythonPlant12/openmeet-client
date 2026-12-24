@@ -46,7 +46,6 @@ function mountMenu(props: Partial<InstanceType<typeof MeetingActionMenu>['$props
     attachTo: document.body,
     props: {
       participants,
-      pinnedParticipantId: null,
       viewMode: 'grid',
       meetingId: 'team-sync',
       inviteMode: 'enabled',
@@ -74,7 +73,7 @@ async function openSubmenu(trigger: HTMLElement) {
 }
 
 describe('MeetingActionMenu', () => {
-  it('holds screen share, invite, layout, pin participant, participants, dev tools, and report bug', async () => {
+  it('holds screen share, invite, layout, participants, dev tools, and report bug', async () => {
     const menu = await openMenu(mountMenu());
     const topLevel = Array.from(menu.querySelectorAll(':scope [role^="menuitem"]'))
       .filter((item) => item.closest('[role="menu"]') === menu)
@@ -83,9 +82,7 @@ describe('MeetingActionMenu', () => {
     expect(topLevel).toEqual([
       'Screen share',
       'Invite',
-      'Grid view',
-      'Speaker view',
-      'Pin participant',
+      'Layout Grid view',
       'Participants (2)',
       'Appearance Dark',
       'Developer tools',
@@ -96,11 +93,10 @@ describe('MeetingActionMenu', () => {
     expect(menu.textContent).not.toContain('Full screen');
   });
 
-  it('leaves out screen share where the screen cannot be shared, and pinning when alone', async () => {
-    const menu = await openMenu(mountMenu({ canPresent: false, participants: participants.slice(0, 1) }));
+  it('leaves out screen share where the screen cannot be shared', async () => {
+    const menu = await openMenu(mountMenu({ canPresent: false }));
 
     expect(menu.querySelector('[data-menu-screen-share]')).toBeNull();
-    expect(menu.querySelector('[data-menu-pin]')).toBeNull();
   });
 
   it('starts the screen share from its submenu, which also holds its quality', async () => {
@@ -139,17 +135,16 @@ describe('MeetingActionMenu', () => {
     expect(wrapper.emitted('stopScreenShare')).toHaveLength(1);
   });
 
-  it('pins from the pin submenu and lists the participants', async () => {
-    const wrapper = mountMenu({ pinnedParticipantId: 'remote' });
+  it('switches the layout from its submenu, which marks the current one', async () => {
+    const wrapper = mountMenu();
     const menu = await openMenu(wrapper);
-    const pins = await openSubmenu(menu.querySelector<HTMLElement>('[data-menu-pin]')!);
+    const layouts = await openSubmenu(menu.querySelector<HTMLElement>('[data-menu-layout]')!);
+    const options = Array.from(layouts.querySelectorAll<HTMLElement>('[data-layout-option]'));
 
-    expect(pins.querySelector('[role="menuitemcheckbox"][aria-checked="true"]')?.getAttribute('aria-label')).toBe(
-      'Unpin Remote Person',
-    );
-    pins.querySelector<HTMLElement>('[aria-label="Pin Local Person"]')!.click();
+    expect(options.map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    options[1]!.click();
     await flushPromises();
-    expect(wrapper.emitted('togglePin')).toEqual([['local']]);
+    expect(wrapper.emitted('setViewMode')).toEqual([['speaker']]);
   });
 
   it('sets the call screen appearance to Dark, Light, or Match app, with Dark first and chosen by default', async () => {
@@ -188,7 +183,6 @@ describe('MeetingActionMenu layout menu', () => {
       props: {
         context: true,
         participants,
-        pinnedParticipantId: null,
         viewMode: 'grid',
       },
       slots: { default: '<div data-testid="tile-area">tiles</div>' },

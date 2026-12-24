@@ -1145,6 +1145,7 @@ async function chooseReceiveQuality(
     )
     .first()
     .click({ button: 'right' });
+  await page.locator('[data-receive-quality-menu]').click();
   await page.locator(`[data-receive-quality="${quality}"]`).click();
   await expect(page.locator('[data-receive-quality]').first()).toBeHidden();
 }
