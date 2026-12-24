@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue';
 
 import MiniCallView from '@/components/meeting-page/MiniCallView.vue';
+import { useAppearance } from '@/composables/useAppearance';
 import { useCallPopout } from '@/composables/useCallPopout';
 import { useShownParticipant } from '@/composables/useShownParticipant';
 import type { PoorConnection } from '@/lib/connection-warning';
@@ -40,6 +41,7 @@ const emit = defineEmits<{
 }>();
 
 const popout = useCallPopout();
+const { resolvedAppAppearance } = useAppearance();
 // A new popout document (see useCallPopout) gets a fresh render rather than the old one moved into it, so the
 // view's observers belong to the window it shows in.
 const popoutDocument = ref(0);
@@ -60,13 +62,15 @@ function placeholderStream(name: string) {
   }
   const context = placeholder.canvas.getContext('2d');
   if (context) {
-    context.fillStyle = '#111b21';
+    const tokens = getComputedStyle(document.documentElement);
+    const color = (name: string) => `rgb(${tokens.getPropertyValue(name).trim().split(/\s+/).join(', ')})`;
+    context.fillStyle = color('--harbor-app');
     context.fillRect(0, 0, PLACEHOLDER_WIDTH, PLACEHOLDER_HEIGHT);
-    context.fillStyle = '#343a3f';
+    context.fillStyle = color('--harbor-avatar');
     context.beginPath();
     context.arc(PLACEHOLDER_WIDTH / 2, PLACEHOLDER_HEIGHT / 2 - 24, 64, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = '#e9edef';
+    context.fillStyle = color('--harbor-ink');
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.font = '600 56px system-ui, sans-serif';
@@ -84,7 +88,7 @@ const shownTrack = computed(() => {
 });
 const placeholderName = computed(() => (shownTrack.value ? null : (shown.value?.name ?? '')));
 watch(
-  [video, shownTrack, placeholderName],
+  [video, shownTrack, placeholderName, resolvedAppAppearance],
   ([element, track, name]) => {
     if (!element) return;
     const source = track ? new MediaStream([track]) : placeholderStream(name ?? '');
@@ -142,7 +146,7 @@ onBeforeUnmount(() => {
     data-call-popout-video
   />
   <Teleport v-if="popout.body.value" :to="popout.body.value">
-    <div :key="popoutDocument" class="fixed inset-0 overflow-hidden bg-black" data-call-popout>
+    <div :key="popoutDocument" class="fixed inset-0 overflow-hidden bg-harbor-stage" data-call-popout>
       <MiniCallView
         :participants="participants"
         :is-muted="isMuted"
@@ -155,6 +159,7 @@ onBeforeUnmount(() => {
         :avatar-urls="avatarUrls"
         :poor-connection="poorConnection"
         warning-form="compact"
+        tap-selects
         @expand="emit('expand')"
         @mute="emit('mute')"
         @toggle-video="emit('toggle-video')"

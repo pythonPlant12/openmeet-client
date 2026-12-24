@@ -130,9 +130,15 @@ function isJson(code: string) {
   }
 }
 
+// The guess tries every grammar at each change, so it reads only the start of long code.
+const DETECTION_CHARS = 5000;
+// Beyond this, colouring the whole code again at each key press makes typing lag.
+const MAX_EDITOR_HIGHLIGHT_CHARS = 20_000;
+
 /** The language the code is written in, or null when there is no confident guess. */
-export function detectLanguage(code: string): string | null {
-  if (isJson(code)) return 'json';
+export function detectLanguage(source: string): string | null {
+  if (isJson(source)) return 'json';
+  const code = source.slice(0, DETECTION_CHARS);
   if (SQL_STATEMENT.test(code)) return 'sql';
   const { data } = lowlight.highlightAuto(code, { subset: DETECTABLE });
   return data?.language && (data.relevance ?? 0) >= MIN_RELEVANCE ? data.language : null;
@@ -141,7 +147,13 @@ export function detectLanguage(code: string): string | null {
 /** What the editor highlights with: code without a chosen language uses the same detection as a sent message. */
 export const editorLowlight = {
   ...lowlight,
-  highlightAuto: (code: string) => lowlight.highlight(detectLanguage(code) ?? PLAIN_TEXT, code),
+  highlight: (language: string, code: string) =>
+    lowlight.highlight(code.length > MAX_EDITOR_HIGHLIGHT_CHARS ? PLAIN_TEXT : language, code),
+  highlightAuto: (code: string) =>
+    lowlight.highlight(
+      code.length > MAX_EDITOR_HIGHLIGHT_CHARS ? PLAIN_TEXT : (detectLanguage(code) ?? PLAIN_TEXT),
+      code,
+    ),
 };
 
 export interface CodeToken {

@@ -113,7 +113,7 @@ describe('app appearance', () => {
   });
 });
 
-describe('call screen appearance', () => {
+describe('one appearance everywhere', () => {
   let stopPage: (() => void) | undefined;
 
   beforeEach(() => {
@@ -127,50 +127,24 @@ describe('call screen appearance', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is Dark by default, whatever the app shows', async () => {
+  it('catches up when the page returns after missing a change', async () => {
     systemScheme(false);
     const page = await loadPage();
     stopPage = page.stop;
-
-    const { callScreenAppearance, callScreenTone } = page.useAppearance();
-    expect(callScreenAppearance.value).toBe('dark');
-    expect(callScreenTone.value).toBe('dark');
-    expect(isDark()).toBe(false);
-  });
-
-  it('keeps Light or Match app across a reload, beside the app appearance and without changing it', async () => {
-    systemScheme(false);
-    let page = await loadPage();
-    page.useAppearance().setAppAppearance('dark');
-    page.useAppearance().setCallScreenAppearance('light');
-    expect(page.useAppearance().callScreenTone.value).toBe('light');
+    const { resolvedAppAppearance } = page.useAppearance();
+    // Another tab changed the choice while this page slept, so no event reached it.
+    localStorage.setItem('openmeet:appearance', '{"app":"dark"}');
+    expect(resolvedAppAppearance.value).toBe('light');
+    window.dispatchEvent(new Event('pageshow'));
+    expect(resolvedAppAppearance.value).toBe('dark');
     expect(isDark()).toBe(true);
-    page.stop();
-
-    document.documentElement.className = '';
-    page = await loadPage();
-    expect(page.useAppearance().appAppearance.value).toBe('dark');
-    expect(page.useAppearance().callScreenAppearance.value).toBe('light');
-
-    // Match app sets no palette of its own, so the call screen shows the app's appearance.
-    page.useAppearance().setCallScreenAppearance('app');
-    expect(page.useAppearance().callScreenTone.value).toBeNull();
-    page.stop();
-
-    page = await loadPage();
-    stopPage = page.stop;
-    expect(page.useAppearance().callScreenAppearance.value).toBe('app');
-    expect(page.useAppearance().appAppearance.value).toBe('dark');
   });
 
-  it('falls back to Dark when storage holds something unknown', async () => {
+  it('ignores the call screen appearance older versions stored', async () => {
     systemScheme(false);
-    const storage = memoryStorage();
-    storage.setItem('openmeet:appearance', '{"app":"light","callScreen":"sepia"}');
-    vi.stubGlobal('localStorage', storage);
+    localStorage.setItem('openmeet:appearance', '{"app":"light","callScreen":"dark"}');
     const page = await loadPage();
     stopPage = page.stop;
-    expect(page.useAppearance().callScreenAppearance.value).toBe('dark');
-    expect(page.useAppearance().appAppearance.value).toBe('light');
+    expect(page.useAppearance().resolvedAppAppearance.value).toBe('light');
   });
 });

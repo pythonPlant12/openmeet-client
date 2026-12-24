@@ -37,6 +37,8 @@ function renderNode(node: FormatNode): VNodeChild {
       return renderText(node);
     case 'paragraph':
       return h('p', null, renderAll(node.content));
+    case 'heading':
+      return h(`h${node.attrs?.level ?? 1}`, null, renderAll(node.content));
     case 'blockquote':
       return h('blockquote', null, renderAll(node.content));
     case 'bulletList':

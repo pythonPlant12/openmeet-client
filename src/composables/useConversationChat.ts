@@ -1,6 +1,7 @@
 import { useEventListener } from '@vueuse/core';
 import { type Ref, computed, nextTick, ref, watch } from 'vue';
 
+import { withoutGiphyLine } from '@/components/dashboard-page/chat/chat-composer';
 import { messageStatus as statusOfMessage } from '@/components/dashboard-page/chat/message-status';
 import { isVoiceMessageFileName, recordedVoiceMessageDetails } from '@/components/dashboard-page/chat/voice-message';
 import { toast } from '@/components/ui/toast';
@@ -430,7 +431,7 @@ export function useConversationChat(options: ConversationChatOptions) {
     }
     const command = content.value;
     const gifRevision = revision;
-    content.value = '';
+    content.value = withoutGiphyLine(command);
     try {
       const image = await socialApi.loadGifImage(token, gif.id);
       if (gifRevision !== revision) return;

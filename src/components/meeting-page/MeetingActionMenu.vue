@@ -36,7 +36,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import LiquidMenuIcon from '@/components/ui/liquid-menu/LiquidMenuIcon.vue';
-import { CALL_SCREEN_APPEARANCES, type CallScreenAppearance, useAppearance } from '@/composables/useAppearance';
+import { APP_APPEARANCES, type AppAppearance, useAppearance } from '@/composables/useAppearance';
 import { useScreenShare } from '@/composables/useScreenShare';
 import { buildGitHubIssueUrl } from '@/lib/github-issue';
 import { qualityMenuLabel } from '@/lib/video-quality';
@@ -47,7 +47,7 @@ import CallInviteMenuItems from './CallInviteMenuItems.vue';
 import MeetingQualityOptions from './MeetingQualityOptions.vue';
 
 // The desktop controls bar's ⋮ menu, home of the rarer call actions: screen share, invite, layout,
-// participants, the call screen's appearance, dev tools and report bug. With `context` it is instead the tile area's layout menu.
+// participants, the appearance, dev tools and report bug. With `context` it is instead the tile area's layout menu.
 const props = withDefaults(
   defineProps<{
     participants: Participant[];
@@ -90,9 +90,7 @@ const screenShare = useScreenShare();
 const screenQualityLabel = computed(() => qualityMenuLabel(screenShare.quality.value, screenShare.sentHeight.value));
 // Screen shares are pinnable tiles, but only people are listed as participants.
 const people = computed(() => props.participants.filter((participant) => !participant.screenShareOf));
-const { callScreenAppearance, setCallScreenAppearance } = useAppearance();
-const appearanceLabel = (appearance: CallScreenAppearance) =>
-  t(appearance === 'app' ? 'appearance.matchApp' : `appearance.${appearance}`);
+const { appAppearance, setAppAppearance } = useAppearance();
 
 function handleOpenChange(open: boolean) {
   emit('openChange', open);
@@ -235,21 +233,21 @@ function handleOpenChange(open: boolean) {
           <DropdownMenuSubTrigger data-menu-call-appearance>
             <LiquidMenuIcon :fallback="SunMoon" />{{ t('appearance.title') }}
             <span class="ml-auto truncate pl-2 text-xs font-normal text-harbor-muted">{{
-              appearanceLabel(callScreenAppearance)
+              t(`appearance.${appAppearance}`)
             }}</span>
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent class="meeting-menu marketing-font w-56">
             <DropdownMenuRadioGroup
-              :model-value="callScreenAppearance"
-              @update:model-value="(value) => setCallScreenAppearance(value as CallScreenAppearance)"
+              :model-value="appAppearance"
+              @update:model-value="(value) => setAppAppearance(value as AppAppearance)"
             >
               <DropdownMenuRadioItem
-                v-for="appearance in CALL_SCREEN_APPEARANCES"
+                v-for="appearance in APP_APPEARANCES"
                 :key="appearance"
                 :value="appearance"
                 :data-call-appearance-option="appearance"
               >
-                {{ appearanceLabel(appearance) }}
+                {{ t(`appearance.${appearance}`) }}
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>

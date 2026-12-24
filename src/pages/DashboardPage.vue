@@ -10,6 +10,7 @@ import CallDetailsDialog from '@/components/dashboard-page/calls/CallDetailsDial
 import CallsSidebar from '@/components/dashboard-page/calls/CallsSidebar.vue';
 import MeetingChatDialog from '@/components/dashboard-page/calls/MeetingChatDialog.vue';
 import ChatPane from '@/components/dashboard-page/chat/ChatPane.vue';
+import { withoutGiphyLine } from '@/components/dashboard-page/chat/chat-composer';
 import { messageStatus } from '@/components/dashboard-page/chat/message-status';
 import { isVoiceMessageFileName, recordedVoiceMessageDetails } from '@/components/dashboard-page/chat/voice-message';
 import ConversationsSidebar from '@/components/dashboard-page/conversations/ConversationsSidebar.vue';
@@ -344,7 +345,7 @@ async function selectGif(gif: GifSearchResult) {
   const slashDraft = messageContent.value;
   const conversationId = selectedConversation.value.id;
   const conversationRevision = messageRequest;
-  messageContent.value = '';
+  messageContent.value = withoutGiphyLine(slashDraft);
   try {
     const image = await socialApi.loadGifImage(token, gif.id);
     // A completed download belongs only to the conversation state that requested it. Do not retain

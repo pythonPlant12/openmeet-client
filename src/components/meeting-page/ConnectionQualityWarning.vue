@@ -32,7 +32,7 @@ const label = computed(() =>
     @click="showsDetails = !showsDetails"
   >
     <div class="flex items-center gap-3">
-      <span class="rounded-full bg-white/75 p-1.5 text-harbor-danger">
+      <span class="rounded-full bg-harbor-surface/75 p-1.5 text-harbor-danger">
         <AlertTriangle class="h-4 w-4" />
       </span>
       <div class="min-w-0 flex-1">

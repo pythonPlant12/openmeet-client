@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Check, Copy, LogOut, SunMoon } from 'lucide-vue-next';
+import { Check, CircleUserRound, Copy, LogOut, SunMoon } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AppearanceIcon from '@/components/layout/AppearanceIcon.vue';
+import { Avatar } from '@/components/ui/avatar';
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -26,6 +27,7 @@ import { AuthEventType } from '@/xstate/machines/auth/types';
 const props = withDefaults(
   defineProps<{
     nickname: string | null;
+    avatarUrl?: string | null;
     ownStatus: UserStatus | null;
     isNicknameCopied: boolean;
     side?: 'top' | 'right' | 'bottom' | 'left';
@@ -79,6 +81,7 @@ const isAuthBusy = computed(
           <Copy v-else class="size-3 shrink-0" />
         </button>
       </span>
+      <Avatar :src="avatarUrl" size="sm" class="ml-3" data-account-avatar><CircleUserRound /></Avatar>
     </component>
     <template v-if="workspaceLinks">
       <DropdownMenuItem @select="router.push('/dashboard')">

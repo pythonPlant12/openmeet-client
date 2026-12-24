@@ -25,7 +25,7 @@ interface Props {
   /** Browsers without screen capture, such as most phones, get no present button. */
   canPresent?: boolean;
   isPresenting?: boolean;
-  /** The call screen's palette (see useAppearance): its dark or light scope, or none while it matches the app. */
+  /** The call screen's palette, which follows the app's appearance (see useAppearance). */
   tone?: 'dark' | 'light' | null;
   fullscreen?: boolean;
   /** The call could not get the microphone or camera; its button shows a warning that asks again. */

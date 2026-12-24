@@ -68,7 +68,6 @@
     "system": "System",
     "light": "Light",
     "dark": "Dark",
-    "matchApp": "Match app",
     "switch": "Appearance: {current}. Switch to {next}."
   },
   "footer": {

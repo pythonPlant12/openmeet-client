@@ -4,6 +4,7 @@
 // make plain text, so a new marker needs a change there too.
 //
 //   **bold**  _italic_  ++underline++  ~~strikethrough~~  `code`  [text](https://link)
+//   # heading, ## and ### for smaller ones
 //   > quote   - bulleted   1. numbered   - [ ] to-do   ```language … ```
 
 export interface FormatMark {
@@ -19,8 +20,12 @@ export interface FormatNode {
   content?: FormatNode[];
 }
 
-/** The most characters a message may hold, its markers included. The server enforces the same limit. */
-export const MAX_MESSAGE_LENGTH = 2000;
+/** The most lines of pasted text or code that go into a message; more become a file. */
+export const MAX_PASTED_LINES = 2000;
+/** The most lines a message may hold, with some for the marks around code. The server enforces the same limits. */
+export const MAX_MESSAGE_LINES = MAX_PASTED_LINES + 10;
+/** Bounds the size of a message whose lines are very long. */
+export const MAX_MESSAGE_LENGTH = 200_000;
 
 // From the outside in, so marks always nest the same way.
 const MARKERS = { bold: '**', italic: '_', underline: '++', strike: '~~' } as const;
@@ -32,7 +37,11 @@ const INDENT = '  ';
 const escapeText = (text: string) => text.replace(/[\\*_`[\]~+]/g, '\\$&');
 
 // Text that would open a block at the start of a line.
-const escapeLineStart = (line: string) => line.replace(/^(\s*)([>-])/, '$1\\$2').replace(/^(\s*\d+)\. /, '$1\\. ');
+const escapeLineStart = (line: string) =>
+  line
+    .replace(/^(\s*)([>-])/, '$1\\$2')
+    .replace(/^(\s*\d+)\. /, '$1\\. ')
+    .replace(/^(#{1,3} )/, '\\$1');
 
 /** Only web and mail links are followed; anything else, such as `javascript:`, is not a link. */
 export function safeHref(href: unknown) {
@@ -118,6 +127,11 @@ function serializeBlock(node: FormatNode): string[] {
     const fence = '`'.repeat(longest + 1);
     return [`${fence}${node.attrs?.language ?? ''}`, ...code.split('\n'), fence];
   }
+  if (node.type === 'heading') {
+    const line = serializeInline(node.content);
+    // A heading that says nothing yet is an empty line.
+    return [line && `${'#'.repeat(Number(node.attrs?.level ?? 1))} ${line}`];
+  }
   return [escapeLineStart(serializeInline(node.content))];
 }
 
@@ -144,6 +158,9 @@ function parseInline(source: string): FormatNode[] {
     text = '';
   };
 
+  // What found no end once has none further on either. Without this, a long line of unfinished marks takes minutes.
+  const unclosedRuns = new Set<number>();
+  let noLinkBefore = 0;
   let index = 0;
   while (index < source.length) {
     const rest = source.slice(index);
@@ -153,7 +170,8 @@ function parseInline(source: string): FormatNode[] {
       index += 2;
       continue;
     }
-    const code = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/.exec(rest);
+    const run = /^`*/.exec(rest)![0].length;
+    const code = run && !unclosedRuns.has(run) ? /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/.exec(rest) : null;
     if (code) {
       flush();
       const padded = /^ ([\s\S]*[\s\S]) $/.exec(code[2]!);
@@ -161,7 +179,14 @@ function parseInline(source: string): FormatNode[] {
       index += code[0].length;
       continue;
     }
-    const link = /^\[((?:\\.|[^\]\\])*)\]\(([^)\s]+)\)/.exec(rest);
+    if (run) {
+      unclosedRuns.add(run);
+      text += source.slice(index, index + run);
+      index += run;
+      continue;
+    }
+    const mayBeLink = rest[0] === '[' && index >= noLinkBefore;
+    const link = mayBeLink ? /^\[((?:\\.|[^\]\\])*)\]\(([^)\s]{1,4000})\)/.exec(rest) : null;
     const href = link && safeHref(link[2]);
     if (link && href) {
       flush();
@@ -171,6 +196,7 @@ function parseInline(source: string): FormatNode[] {
       index += link[0].length;
       continue;
     }
+    if (mayBeLink) noLinkBefore = index + /^(?:\\.|[^\]\\])*/.exec(rest)![0].length;
     const mark = SIMPLE_MARKS.find((type) => rest.startsWith(MARKERS[type]));
     if (mark) {
       flush();
@@ -271,7 +297,10 @@ export function parseMessage(source: string): FormatNode {
       content.push(...buildLists(items));
       continue;
     }
-    content.push(paragraph(line));
+    const heading = /^(#{1,3}) (.*)$/.exec(line);
+    content.push(
+      heading ? { ...paragraph(heading[2]!), type: 'heading', attrs: { level: heading[1]!.length } } : paragraph(line),
+    );
     index += 1;
   }
   return { type: 'doc', content };
@@ -289,7 +318,7 @@ export function plainDocument(text: string): FormatNode {
 
 function nodeText(node: FormatNode): string {
   if (node.text !== undefined) return node.text;
-  const inline = node.type === 'paragraph' || node.type === 'codeBlock';
+  const inline = ['paragraph', 'heading', 'codeBlock'].includes(node.type);
   return (node.content ?? []).map(nodeText).join(inline ? '' : '\n');
 }
 
@@ -351,7 +380,7 @@ export function linkSearchText(doc: FormatNode) {
     if (typeof href === 'string') hrefs.push(href);
     else if (node.text) text.push(node.text);
     node.content?.forEach(visit);
-    if (node.type === 'paragraph') text.push('\n');
+    if (node.type === 'paragraph' || node.type === 'heading') text.push('\n');
   };
   visit(doc);
   return [text.join(''), ...hrefs].join(' ');

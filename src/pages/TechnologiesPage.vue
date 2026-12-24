@@ -34,13 +34,13 @@ const activeTechnology = computed(
 </script>
 
 <template>
-  <div class="marketing-font flex sm:-mt-[84px] min-h-[calc(100svh-60px)] flex-col bg-[#102F35] text-white">
+  <div class="marketing-font flex sm:-mt-[84px] min-h-[calc(100svh-60px)] flex-col bg-harbor-app text-harbor-ink">
     <main class="flex-1">
       <section
         class="relative overflow-hidden px-5 pb-20 pt-24 sm:px-8 sm:pb-28 sm:pt-[196px] lg:px-12 lg:pb-32 lg:pt-[212px]"
       >
         <div
-          class="pointer-events-none absolute -right-40 -top-44 size-[32rem] rounded-full bg-[#0B7A75]/25 blur-3xl"
+          class="pointer-events-none absolute -right-40 -top-44 size-[32rem] rounded-full bg-harbor-accent-soft/60 blur-3xl"
         />
         <div class="relative mx-auto max-w-7xl">
           <div v-reveal class="grid gap-6 lg:grid-cols-[0.8fr_1.2fr] lg:items-end">
@@ -48,7 +48,7 @@ const activeTechnology = computed(
               <SplitText
                 as="p"
                 :text="t('technologies.eyebrow')"
-                class="text-sm font-semibold uppercase tracking-[0.16em] text-[#9BCFC7]"
+                class="text-sm font-semibold uppercase tracking-[0.16em] text-harbor-accent"
               />
               <SplitText
                 as="h1"
@@ -61,22 +61,22 @@ const activeTechnology = computed(
               as="p"
               :text="t('technologies.description')"
               :delay="140"
-              class="max-w-xl text-lg leading-8 text-[#B7CDCF] lg:justify-self-end"
+              class="max-w-xl text-lg leading-8 text-harbor-ink-soft lg:justify-self-end"
             />
           </div>
 
           <div v-reveal class="mt-12 grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
-            <div class="overflow-hidden rounded-[2rem] border border-white/10 bg-white/[0.04] p-5 sm:p-8">
+            <div class="overflow-hidden rounded-[2rem] border border-harbor-line bg-harbor-surface p-5 sm:p-8">
               <div class="grid items-stretch gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] md:items-center">
                 <template v-for="(technology, index) in primaryTechnologies" :key="technology.id">
                   <button
                     type="button"
                     :aria-pressed="activeTechnologyId === technology.id"
                     :class="[
-                      'group flex min-h-32 flex-col justify-between rounded-2xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9BCFC7]',
+                      'group flex min-h-32 flex-col justify-between rounded-2xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent',
                       activeTechnologyId === technology.id
-                        ? 'border-[#9BCFC7] bg-[#E6F4F1] text-[#102F35] shadow-[0_14px_35px_rgba(0,0,0,0.16)]'
-                        : 'border-white/10 bg-white/[0.04] text-white hover:border-white/25 hover:bg-white/[0.08]',
+                        ? 'border-harbor-accent bg-harbor-accent-soft text-harbor-ink shadow-harbor-soft'
+                        : 'border-harbor-line bg-harbor-app text-harbor-ink hover:bg-harbor-hover',
                     ]"
                     @click="activeTechnologyId = technology.id"
                   >
@@ -88,17 +88,17 @@ const activeTechnology = computed(
                   </button>
                   <ArrowRight
                     v-if="index < primaryTechnologies.length - 1"
-                    class="mx-auto size-4 rotate-90 text-[#9BCFC7] md:rotate-0"
+                    class="mx-auto size-4 rotate-90 text-harbor-accent md:rotate-0"
                   />
                 </template>
               </div>
 
               <div class="my-6 flex items-center gap-3" aria-hidden="true">
-                <span class="h-px flex-1 bg-white/10" />
-                <span class="text-xs uppercase tracking-[0.14em] text-[#8EAAAC]">
+                <span class="h-px flex-1 bg-harbor-line" />
+                <span class="text-xs uppercase tracking-[0.14em] text-harbor-muted">
                   {{ t('technologies.supportingPaths') }}
                 </span>
-                <span class="h-px flex-1 bg-white/10" />
+                <span class="h-px flex-1 bg-harbor-line" />
               </div>
 
               <div class="grid gap-3 sm:grid-cols-2">
@@ -108,14 +108,14 @@ const activeTechnology = computed(
                   type="button"
                   :aria-pressed="activeTechnologyId === technology.id"
                   :class="[
-                    'flex items-center gap-4 rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9BCFC7]',
+                    'flex items-center gap-4 rounded-2xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-harbor-accent',
                     activeTechnologyId === technology.id
-                      ? 'border-[#9BCFC7] bg-[#E6F4F1] text-[#102F35]'
-                      : 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08]',
+                      ? 'border-harbor-accent bg-harbor-accent-soft text-harbor-ink'
+                      : 'border-harbor-line bg-harbor-app hover:bg-harbor-hover',
                   ]"
                   @click="activeTechnologyId = technology.id"
                 >
-                  <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
+                  <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-harbor-surface">
                     <component :is="technology.icon" class="size-5" />
                   </span>
                   <span>
@@ -127,10 +127,10 @@ const activeTechnology = computed(
             </div>
 
             <aside
-              class="flex min-h-72 flex-col justify-between rounded-[2rem] bg-[#F2765F] p-7 text-[#102F35] sm:p-8"
+              class="flex min-h-72 flex-col justify-between rounded-[2rem] bg-harbor-accent-soft p-7 text-harbor-ink sm:p-8"
               aria-live="polite"
             >
-              <div class="flex size-12 items-center justify-center rounded-2xl bg-white/70">
+              <div class="flex size-12 items-center justify-center rounded-2xl bg-harbor-surface/70">
                 <component :is="activeTechnology.icon" class="size-6" />
               </div>
               <div class="mt-12">
@@ -149,7 +149,7 @@ const activeTechnology = computed(
                   as="p"
                   :text="activeTechnology.description"
                   :delay="120"
-                  class="mt-4 leading-7 text-[#244B50]"
+                  class="mt-4 leading-7 text-harbor-ink-soft"
                 />
               </div>
             </aside>

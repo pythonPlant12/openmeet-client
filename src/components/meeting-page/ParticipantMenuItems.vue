@@ -27,7 +27,7 @@ import ReceiveQualityMenuItems from './ReceiveQualityMenuItems.vue';
 // A tile's menu, from its name tag (a dropdown) or from a right-click or long-press on the tile (`context`): pin,
 // full screen, the name, and sound. Your own tile sets your microphone; another person's tile sets how you hear
 // them, mutes their microphone for everyone, and sets the video quality you receive of them. Your own camera and
-// screen share tiles also set what you send.
+// screen share tiles also set what you send. Items that mute are red; those that unmute are not.
 const props = defineProps<{
   participant: Participant;
   context?: boolean;
@@ -84,7 +84,12 @@ function toggleInPlace(event: Event, item: 'microphone' | 'listening') {
   <template v-if="showsMicrophone">
     <component :is="MenuSeparator" />
     <OwnMicrophoneVolume />
-    <component :is="MenuItem" data-participant-microphone @select="toggleInPlace($event, 'microphone')">
+    <component
+      :is="MenuItem"
+      :variant="participant.audioEnabled ? 'danger' : 'default'"
+      data-participant-microphone
+      @select="toggleInPlace($event, 'microphone')"
+    >
       <LiquidMenuIcon
         :key="String(participant.audioEnabled)"
         :animated="participant.audioEnabled ? MicOffAnimated : MicAnimated"
@@ -102,7 +107,12 @@ function toggleInPlace(event: Event, item: 'microphone' | 'listening') {
       :volume-percent="volumePercent"
       @change="setVolume(participant.id, $event / 100)"
     />
-    <component :is="MenuItem" data-participant-listening @select="toggleInPlace($event, 'listening')">
+    <component
+      :is="MenuItem"
+      :variant="audio.muted ? 'default' : 'danger'"
+      data-participant-listening
+      @select="toggleInPlace($event, 'listening')"
+    >
       <LiquidMenuIcon
         :key="String(audio.muted)"
         :animated="audio.muted ? Volume2Animated : VolumeOffAnimated"
@@ -113,6 +123,7 @@ function toggleInPlace(event: Event, item: 'microphone' | 'listening') {
     <component
       :is="MenuItem"
       v-if="!isScreen && participant.audioEnabled"
+      variant="danger"
       data-participant-mute-everyone
       @select="emit('muteForEveryone')"
     >

@@ -87,6 +87,7 @@ const PUBLIC_PAGES = [
   '/verify-email',
   '/idea',
   '/freedom',
+  '/technologies',
   '/no-such-page',
 ];
 

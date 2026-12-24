@@ -124,7 +124,7 @@ watch(open, (isOpen) => {
         >
           <span aria-hidden="true" class="h-1 w-9 rounded-full bg-harbor-line" />
         </button>
-        <SheetTitle class="text-center text-white font-semibold">{{ t('meeting.invite.title') }}</SheetTitle>
+        <SheetTitle class="text-center font-semibold text-harbor-ink">{{ t('meeting.invite.title') }}</SheetTitle>
       </div>
       <SheetDescription class="sr-only">{{ t('meeting.invite.description') }}</SheetDescription>
       <!-- Scrolls only when the settings above the people box leave it no room. -->
