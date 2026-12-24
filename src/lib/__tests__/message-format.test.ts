@@ -97,4 +97,31 @@ describe('message format', () => {
     expect(search).toContain('https://c.eu/x_y');
     expect(search).not.toContain('https://b.eu');
   });
+
+  it.each(['[', '[a', '`a``b', '[a](x', '**_', '\\['])('reads a long line of unfinished %s quickly', (piece) => {
+    const source = piece.repeat(Math.floor(200_000 / piece.length));
+    const started = performance.now();
+    parseMessage(source);
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+
+  it('still finds a link or code after an unfinished one', () => {
+    expect(messageText('[a [b](https://b.eu) ``x `y`')).toBe('a [b ``x y');
+    expect(messageText('[x](javascript:1) [b](https://b.eu)')).toBe('[x](javascript:1) b');
+  });
+});
+
+describe('headings', () => {
+  it('keeps three levels, and reads anything else as text', () => {
+    const stored = '# One\n## **Two**\n### Three';
+    expect(serializeMessage(parseMessage(stored))).toBe(stored);
+    expect(messageText(stored)).toBe('One\nTwo\nThree');
+    expect(parseMessage('#tag\n#### four').content?.map((node) => node.type)).toEqual(['paragraph', 'paragraph']);
+  });
+
+  it('keeps a typed hash as text', () => {
+    const stored = serializeMessage(plainDocument('# typed\n## too'));
+    expect(parseMessage(stored).content?.map((node) => node.type)).toEqual(['paragraph', 'paragraph']);
+    expect(messageText(stored)).toBe('# typed\n## too');
+  });
 });

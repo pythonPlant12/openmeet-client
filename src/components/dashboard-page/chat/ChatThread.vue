@@ -1,14 +1,18 @@
 <script setup lang="ts">
+import { useResizeObserver } from '@vueuse/core';
 import { ArrowDown, ArrowUp, FileText, Image, Mic, Pencil, Plus, Reply, X } from 'lucide-vue-next';
 import { AnimatePresence, motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import ChatMessage from '@/components/dashboard-page/chat/ChatMessage.vue';
 import EmojiPickerButton from '@/components/dashboard-page/chat/EmojiPickerButton.vue';
+import ExpandButton from '@/components/dashboard-page/chat/ExpandButton.vue';
+import ExpandedComposer from '@/components/dashboard-page/chat/ExpandedComposer.vue';
 import FilePreview from '@/components/dashboard-page/chat/FilePreview.vue';
 import VoiceRecorder from '@/components/dashboard-page/chat/VoiceRecorder.vue';
 import FormatMenu from '@/components/dashboard-page/chat/editor/FormatMenu.vue';
 import MessageEditor from '@/components/dashboard-page/chat/editor/MessageEditor.vue';
+import type { OwnerAction } from '@/components/dashboard-page/chat/editor/commands';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -19,7 +23,7 @@ import {
 import { LoadingRipple } from '@/components/ui/loading';
 import { RoundButton } from '@/components/ui/round-button';
 import { toast } from '@/components/ui/toast';
-import { messageText, plainContent, plainDocument, serializeMessage } from '@/lib/message-format';
+import { messageText, plainContent } from '@/lib/message-format';
 import { playHaptic } from '@/services/haptics';
 import { hasNativeMediaPicker, pickNativeMedia } from '@/services/media-picker';
 import type {
@@ -29,7 +33,7 @@ import type {
   GroupMember,
 } from '@/services/social-api';
 
-import { CHAT_COMMANDS, activeMention, matchingMembers, replyAttachmentLabel } from './chat-composer';
+import { activeMention, giphySearch, matchingMembers, replyAttachmentLabel } from './chat-composer';
 import type { MessageStatus } from './message-status';
 import { createScrollHaptics } from './scroll-haptics';
 import {
@@ -164,7 +168,6 @@ function opensKeyboard(target: EventTarget | null) {
     (target instanceof HTMLInputElement && target.type === 'text' && !target.readOnly)
   );
 }
-const commandSelection = ref(0);
 const mentionSelection = ref(0);
 const gifSelection = ref(0);
 const mentionMenuDismissed = ref(false);
@@ -177,43 +180,29 @@ const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MAX_ATTACHMENT_TOTAL_BYTES = 25 * 1024 * 1024;
 
 const contentText = computed(() => messageText(content.value));
-const slashCommandQuery = computed(() => {
-  if (!props.commandsEnabled) return null;
-  if (!contentText.value.startsWith('/')) return null;
-  const command = contentText.value.slice(1);
-  return /\s/.test(command) ? null : command;
-});
-const matchingCommands = computed(() => {
-  const query = slashCommandQuery.value?.toLocaleLowerCase();
-  return query === null ? [] : CHAT_COMMANDS.filter((command) => command.name.includes(query));
-});
-const giphySearchQuery = computed(() => {
-  if (!props.commandsEnabled) return null;
-  const match = contentText.value.match(/^\/giphy(?:\s(.*))?$/i);
-  return match ? (match[1] ?? '').trim() : null;
-});
+const giphySearchQuery = computed(() => (props.commandsEnabled ? giphySearch(content.value) : null));
+const editorActions = computed<OwnerAction[]>(() => [
+  ...(props.commandsEnabled ? (['giphy'] as const) : []),
+  ...(props.attachmentsEnabled ? (['file', 'media'] as const) : []),
+]);
 const activeMentionToken = computed(() => activeMention(composerLine.value.text, composerLine.value.caret));
 const matchingMentions = computed(() => {
   const mention = activeMentionToken.value;
   return mention ? matchingMembers(props.groupMembers, mention.query) : [];
 });
 const replyToAttachmentLabel = computed(() => (replyTo.value ? replyAttachmentLabel(replyTo.value) : ''));
-const commandMenuOpen = computed(() => slashCommandQuery.value !== null && matchingCommands.value.length > 0);
 const mentionMenuOpen = computed(
   () => !mentionMenuDismissed.value && activeMentionToken.value !== null && matchingMentions.value.length > 0,
 );
 const giphyCommandActive = computed(() => giphySearchQuery.value !== null);
-const gifPickerOpen = computed(() => giphyCommandActive.value && !commandMenuOpen.value);
 const activePickerId = computed(() => {
-  if (commandMenuOpen.value) return 'chat-command-menu';
   if (mentionMenuOpen.value) return 'mention-menu';
-  if (gifPickerOpen.value) return 'gif-picker';
+  if (giphyCommandActive.value) return 'gif-picker';
   return undefined;
 });
 const activeOptionId = computed(() => {
-  if (commandMenuOpen.value) return `chat-command-option-${matchingCommands.value[commandSelection.value]?.name}`;
   if (mentionMenuOpen.value) return `mention-option-${matchingMentions.value[mentionSelection.value]?.id}`;
-  if (gifPickerOpen.value && props.gifResults[gifSelection.value]) {
+  if (giphyCommandActive.value && props.gifResults[gifSelection.value]) {
     return `gif-option-${props.gifResults[gifSelection.value]!.id}`;
   }
   return undefined;
@@ -234,13 +223,16 @@ function highlightParts(value: string, query: string) {
   return [value.slice(0, index), value.slice(index, index + query.length), value.slice(index + query.length)];
 }
 
-function setComposerText(text: string) {
-  content.value = serializeMessage(plainDocument(text));
-  focusComposer();
-}
-
-function selectCommand(name: string) {
-  setComposerText(`/${name} `);
+async function runEditorAction(action: OwnerAction) {
+  if (action !== 'giphy') {
+    void chooseAttachments(action);
+    return;
+  }
+  // The results show above the composer, so the search goes on there.
+  if (!isExpanded.value) return;
+  isExpanded.value = false;
+  await nextTick();
+  composer.value?.focusLine('/giphy');
 }
 
 function selectMention(member: GroupMember) {
@@ -301,36 +293,37 @@ function sendFromComposer() {
   emit('send');
 }
 
+// Text of two lines or more can be written in a window-sized editor. Wrapped lines count, so the height decides.
+const isExpanded = ref(false);
+// Most drafts never need the large editor, so it is mounted at the first use and then stays for its closing animation.
+const hasExpanded = ref(false);
+const isMultiline = ref(false);
+useResizeObserver(
+  () => composer.value?.editor.view.dom,
+  ([entry]) => {
+    if (!entry) return;
+    const lineHeight = parseFloat(getComputedStyle(entry.target).lineHeight);
+    isMultiline.value = entry.contentRect.height >= lineHeight * 1.5;
+  },
+);
+
+function sendFromExpanded() {
+  sendFromComposer();
+  isExpanded.value = false;
+}
+
+// On touch screens focusing the composer would keep the keyboard up.
+watch(isExpanded, (expanded) => {
+  if (expanded) hasExpanded.value = true;
+  else if (window.matchMedia?.('(hover: hover)').matches) focusComposer();
+});
+
 function submitComposer() {
   if (!giphyCommandActive.value) sendFromComposer();
 }
 
 function handleComposerKeydown(event: KeyboardEvent) {
   if (voiceRecorderActive.value) return;
-  if (commandMenuOpen.value) {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      commandSelection.value = (commandSelection.value + 1) % matchingCommands.value.length;
-      return;
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      commandSelection.value =
-        (commandSelection.value - 1 + matchingCommands.value.length) % matchingCommands.value.length;
-      return;
-    }
-    if (event.key === 'Enter' || event.key === 'Tab') {
-      event.preventDefault();
-      selectCommand(matchingCommands.value[commandSelection.value]!.name);
-      return;
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setComposerText('');
-      return;
-    }
-  }
-
   if (mentionMenuOpen.value) {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
@@ -356,7 +349,7 @@ function handleComposerKeydown(event: KeyboardEvent) {
   }
 
   // A slash command configures an attachment; it is never a chat message on its own.
-  if (gifPickerOpen.value) {
+  if (giphyCommandActive.value) {
     if (event.key === 'ArrowDown' && props.gifResults.length) {
       event.preventDefault();
       gifSelection.value = (gifSelection.value + 1) % props.gifResults.length;
@@ -793,14 +786,10 @@ watch(
     reactionPickerSequence.value = null;
     highlightedSequence.value = null;
     editingSequence.value = null;
-    commandSelection.value = 0;
+    isExpanded.value = false;
     mentionSelection.value = 0;
   },
 );
-
-watch(matchingCommands, (commands) => {
-  commandSelection.value = Math.min(commandSelection.value, Math.max(commands.length - 1, 0));
-});
 
 watch(matchingMentions, (members) => {
   mentionSelection.value = Math.min(mentionSelection.value, Math.max(members.length - 1, 0));
@@ -833,7 +822,7 @@ watch(
 );
 
 watch(
-  [gifPickerOpen, () => props.gifResults],
+  [giphyCommandActive, () => props.gifResults],
   ([open, results]) => {
     if (open && results.length) emit('load-gif-previews', results);
   },
@@ -1123,37 +1112,6 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         </motion.div>
       </AnimatePresence>
       <div
-        id="chat-command-menu"
-        v-if="commandMenuOpen"
-        data-chat-command-menu
-        class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-1 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
-        role="listbox"
-        aria-label="Chat commands"
-      >
-        <button
-          v-for="(command, index) in matchingCommands"
-          :key="command.name"
-          :id="`chat-command-option-${command.name}`"
-          type="button"
-          role="option"
-          :aria-selected="index === commandSelection"
-          class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-harbor-ink transition-colors"
-          :class="index === commandSelection ? 'bg-harbor-hover' : '[@media(hover:hover)]:hover:bg-harbor-hover'"
-          @mousedown.prevent
-          @click="selectCommand(command.name)"
-        >
-          <span class="font-semibold"
-            >/{{ highlightParts(command.name, slashCommandQuery ?? '')[0]
-            }}<mark
-              v-if="highlightParts(command.name, slashCommandQuery ?? '')[1]"
-              class="bg-transparent font-semibold text-harbor-icon"
-              >{{ highlightParts(command.name, slashCommandQuery ?? '')[1] }}</mark
-            >{{ highlightParts(command.name, slashCommandQuery ?? '')[2] }}</span
-          >
-          <span class="text-xs text-harbor-muted">{{ command.description }}</span>
-        </button>
-      </div>
-      <div
         id="mention-menu"
         v-if="mentionMenuOpen"
         data-mention-menu
@@ -1185,7 +1143,7 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
         </button>
       </div>
       <div
-        v-if="gifPickerOpen"
+        v-if="giphyCommandActive"
         id="gif-picker"
         data-gif-picker
         class="mb-2 overflow-hidden rounded-2xl border border-harbor-line bg-harbor-surface p-2 shadow-[0_8px_24px_rgba(17,27,33,0.12)]"
@@ -1230,7 +1188,9 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
       <FormatMenu
         v-if="composer?.touchMenuOpen"
         :editor="composer.editor"
+        :actions="editorActions"
         class="mb-12 ml-auto"
+        @action="runEditorAction"
         @done="composer.closeMenu()"
       />
       <form class="relative flex items-end gap-2" @submit.prevent="submitComposer">
@@ -1276,13 +1236,34 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
             label="Message"
             :placeholder="placeholder"
             :locked="sending || voiceRecorderActive"
+            :takes-files="attachmentsEnabled"
+            :actions="editorActions"
             :attributes="composerAttributes"
             class="max-h-48 min-h-[2.625rem] min-w-0 flex-1 overflow-y-auto py-2.5 pl-4 pr-1 text-[0.9375rem] leading-[1.375rem] text-harbor-ink"
             @caret="(text, caret) => (composerLine = { text, caret })"
+            @action="runEditorAction"
             @files="attachPastedFiles"
             @keydown="handleComposerKeydown"
           />
-          <EmojiPickerButton @pick="insertEmoji" :prefers-reduced-motion="prefersReducedMotion" :disabled="sending" />
+          <div class="flex shrink-0 flex-col self-stretch">
+            <!-- A small square that reaches into the emoji button's empty edge, so it never makes the pill taller. Its
+                 press area is wider than the square. -->
+            <ExpandButton
+              v-if="isMultiline"
+              data-expand-composer
+              size="xs"
+              class="relative -mb-1.5 mt-1 self-center before:absolute before:-inset-x-2 before:-top-1 before:bottom-0"
+              label="Expand the message field"
+              :disabled="sending"
+              @click="isExpanded = true"
+            />
+            <EmojiPickerButton
+              class="mt-auto"
+              @pick="insertEmoji"
+              :prefers-reduced-motion="prefersReducedMotion"
+              :disabled="sending"
+            />
+          </div>
         </div>
         <!-- Sending keeps the composer focused, so the mobile keyboard stays open: the read-only state above
              replaces `disabled`, which would blur it, and the button below never takes focus. -->
@@ -1327,6 +1308,22 @@ defineExpose({ scrollToBottom, getScrollState, isNearBottom, restoreScroll, focu
               ><ArrowUp class="size-5" /></motion.span></AnimatePresence
         ></Button>
       </form>
+      <ExpandedComposer
+        v-if="hasExpanded"
+        v-model:open="isExpanded"
+        v-model:content="content"
+        :placeholder="placeholder"
+        :send-label="sendLabel"
+        :sending="sending"
+        :can-send="canSend"
+        :attachment-count="attachments.length"
+        :takes-files="attachmentsEnabled"
+        :actions="editorActions"
+        :prefers-reduced-motion="prefersReducedMotion"
+        @action="runEditorAction"
+        @files="attachPastedFiles"
+        @send="sendFromExpanded"
+      />
     </div>
   </div>
 </template>

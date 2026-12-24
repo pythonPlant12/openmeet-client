@@ -25,6 +25,8 @@ const props = withDefaults(
     clipHorizontally?: boolean;
     /** Farthest the content travels either way. Past the full-swipe distance it resists, then stops. */
     maxDistance?: number;
+    /** Only a finger or pen swipes; a mouse drag selects text and a trackpad scrolls, as on any page. */
+    touchOnly?: boolean;
   }>(),
   {
     leadingWidth: 0,
@@ -36,6 +38,7 @@ const props = withDefaults(
     disabled: false,
     clipHorizontally: false,
     maxDistance: undefined,
+    touchOnly: false,
   },
 );
 const emit = defineEmits<{
@@ -170,7 +173,7 @@ function settle() {
 }
 
 function onPointerDown(event: PointerEvent) {
-  if (props.disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  if (props.disabled || (event.pointerType === 'mouse' && (props.touchOnly || event.button !== 0))) return;
   // Something inside that pans or selects sideways itself, such as wide code or a text field, keeps the gesture.
   if ((event.target as Element | null)?.closest('[data-no-swipe]')) return;
   // Grabbing a settling row continues from where the spring currently has it.
@@ -228,7 +231,7 @@ function onClickCapture(event: MouseEvent) {
 }
 
 function onWheel(event: WheelEvent) {
-  if (props.disabled) return;
+  if (props.disabled || props.touchOnly) return;
   const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY) * WHEEL_DOMINANCE;
   if (!isDragging.value) {
     if (!horizontal) {

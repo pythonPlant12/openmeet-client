@@ -18,7 +18,7 @@ const ITEM_CONTENT = 'paragraph (bulletList | orderedList | taskList)*';
 export function messageExtensions(placeholder: () => string): AnyExtension[] {
   return [
     StarterKit.configure({
-      heading: false,
+      heading: { levels: [1, 2, 3] },
       horizontalRule: false,
       // Shift+Enter starts a new paragraph instead: every line of a message is a block of its own.
       hardBreak: false,
@@ -26,7 +26,7 @@ export function messageExtensions(placeholder: () => string): AnyExtension[] {
       codeBlock: false,
       listItem: false,
       // Code gets an empty line after it to type on. The rest is left with an empty item, so it needs none.
-      trailingNode: { notAfter: ['paragraph', 'bulletList', 'orderedList', 'taskList', 'blockquote'] },
+      trailingNode: { notAfter: ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'blockquote'] },
       link: { openOnClick: false, autolink: false, isAllowedUri: (href) => !!safeHref(href) },
     }),
     Blockquote.extend({ content: 'paragraph+' }),

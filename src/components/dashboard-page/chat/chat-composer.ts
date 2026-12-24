@@ -1,8 +1,28 @@
+import { type FormatNode, parseMessage, serializeMessage } from '@/lib/message-format';
 import type { ConversationMessage, GroupMember, MessageReplyPreview } from '@/services/social-api';
 
 import { VOICE_MESSAGE_LABEL, isVoiceMessageFileName } from './voice-message';
 
-export const CHAT_COMMANDS = [{ name: 'giphy', description: 'Search GIFs' }];
+const GIPHY_LINE = /^\/giphy(?:\s(.*))?$/i;
+const giphyMatch = (node: FormatNode) =>
+  node.type === 'paragraph' ? GIPHY_LINE.exec((node.content ?? []).map((child) => child.text ?? '').join('')) : null;
+
+/** What a `/giphy` line in the message searches for, or null without one. */
+export function giphySearch(source: string) {
+  if (!/\/giphy/i.test(source)) return null;
+  for (const node of parseMessage(source).content ?? []) {
+    const match = giphyMatch(node);
+    if (match) return (match[1] ?? '').trim();
+  }
+  return null;
+}
+
+/** The message without its `/giphy` line, which the chosen GIF replaces. */
+export function withoutGiphyLine(source: string) {
+  const doc = parseMessage(source);
+  const at = (doc.content ?? []).findIndex(giphyMatch);
+  return serializeMessage({ ...doc, content: (doc.content ?? []).filter((_, index) => index !== at) });
+}
 
 export function activeMention(value: string, caret: number) {
   const boundedCaret = Math.min(Math.max(caret, 0), value.length);

@@ -176,6 +176,7 @@ defineExpose({
           side="top"
           align="start"
           :nickname="nickname"
+          :avatar-url="ownAvatarUrl"
           :own-status="ownStatus"
           :is-nickname-copied="isNicknameCopied"
           @copy-nickname="copyNickname"

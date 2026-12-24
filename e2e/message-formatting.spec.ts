@@ -91,7 +91,7 @@ test.describe('message formatting and editing', () => {
     await menu.getByRole('button', { name: 'Bold' }).click();
     await menu.getByRole('button', { name: 'Change the type of text' }).click();
     await shot(alicePage, 'desktop-format-blocks');
-    await menu.getByRole('button', { name: 'To-do list' }).click();
+    await menu.getByRole('option', { name: 'To-do list' }).click();
     await expect(composer.locator('ul[data-type="taskList"] strong')).toHaveText('make this bold');
     await alicePage.keyboard.press('End');
     await alicePage.keyboard.press('Shift+Enter');
@@ -125,7 +125,7 @@ test.describe('message formatting and editing', () => {
     await openConversation(alicePage, 'Bob Chat');
     await paste(alicePage, {}, 'image.png');
     await paste(alicePage, {
-      'text/plain': 'total = total + 1\n'.repeat(200),
+      'text/plain': 'total = total + 1\n'.repeat(2001),
       'vscode-editor-data': '{"mode":"python"}',
     });
     const bar = alicePage.locator('[data-composer-bar]');
@@ -134,6 +134,35 @@ test.describe('message formatting and editing', () => {
     await shot(alicePage, 'desktop-pasted-files');
     await alicePage.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(alicePage.locator('[data-message-bubble]', { hasText: 'code.py' }).locator('img')).toBeVisible();
+  });
+
+  test('2000 lines of code arrive whole in a message, and one more becomes a file', async ({ browser, baseURL }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts);
+    const bobPage = await openDashboardAs(browser, baseURL!, bob, contexts);
+    await openConversation(alicePage, 'Bob Chat');
+    await openConversation(bobPage, 'Alice Chat');
+    const marks = { 'vscode-editor-data': '{"mode":"python"}' };
+    const code = ['# the_start', ...Array.from({ length: 1999 }, (_, index) => `rate_${index} = first * second`)].join(
+      '\n',
+    );
+    await paste(alicePage, { ...marks, 'text/plain': code });
+    await expect(alicePage.locator('[data-composer-bar] article')).toHaveCount(0);
+    await shot(alicePage, 'desktop-composer-long-code');
+    await alicePage.getByRole('button', { name: 'Send', exact: true }).click();
+    const received = bubble(bobPage, 'the_start');
+    await expect(received).toBeVisible();
+    await shot(bobPage, 'desktop-received-long-code');
+    await received.getByRole('button', { name: 'Show all 2000 lines' }).click();
+    const viewer = bobPage.locator('[data-expanded-code]');
+    expect(await viewer.locator('pre').evaluate((pane) => pane.textContent)).toBe(code);
+    await shot(bobPage, 'code-viewer');
+    await viewer.getByRole('button', { name: 'Collapse code' }).click();
+    await expect(viewer).toHaveCount(0);
+
+    await paste(alicePage, { ...marks, 'text/plain': `${code}\nx = 1` });
+    await expect(alicePage.locator('[data-composer-bar]')).toContainText('code.py');
+    await alicePage.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(bobPage.locator('[data-message-bubble]', { hasText: 'code.py' })).toBeVisible();
   });
 
   test('an edit changes the message for both, and is unread again for who had read it', async ({
@@ -262,6 +291,373 @@ test.describe('message formatting and editing', () => {
     await form.locator('[data-message-editor]').click({ button: 'right' });
     await expect(menu).toBeVisible();
     await expect(alicePage.locator('body')).toHaveAttribute('data-edit-menu', 'false');
+  });
+
+  test('the formatting menu keeps its place while its commands change the selection', async ({ browser, baseURL }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts);
+    await openConversation(alicePage, 'Bob Chat');
+    const composer = composerOf(alicePage);
+    await composer.click();
+    await alicePage.keyboard.type('a first line that is rather long, so its middle is far from the start');
+    for (let line = 0; line < 12; line += 1) {
+      await alicePage.keyboard.press('Shift+Enter');
+      await alicePage.keyboard.type(`line ${line}`);
+    }
+    await composer
+      .locator('p')
+      .last()
+      .click({ button: 'right', position: { x: 4, y: 8 } });
+    const menu = alicePage.locator('[data-format-menu]');
+    await expect(menu).toBeVisible();
+    // The menu follows a change of the selection after 250 ms.
+    const settledBox = async () => {
+      await alicePage.waitForTimeout(400);
+      return (await menu.boundingBox())!;
+    };
+    const opened = await settledBox();
+    await menu.getByRole('button', { name: 'Select all' }).click();
+    expect(await settledBox()).toEqual(opened);
+    // A taller view grows upwards, so it never covers the text.
+    await menu.getByRole('button', { name: 'Change the type of text' }).click();
+    const blocks = await settledBox();
+    expect(blocks.x).toBe(opened.x);
+    expect(blocks.y + blocks.height).toBeCloseTo(opened.y + opened.height, 0);
+    await menu.getByRole('option', { name: 'Code block' }).click();
+    await expect(composer.locator('.harbor-code')).toHaveCount(1);
+    if (await menu.count()) expect(await settledBox()).toEqual(opened);
+  });
+
+  test('a mouse drag over a message selects its text and never swipes it', async ({ browser, baseURL }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts);
+    await openConversation(alicePage, 'Bob Chat');
+    const text = bubble(alicePage, 'Hi **Alice**').locator('p').last();
+    const box = (await text.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await alicePage.mouse.move(box.x + 1, y);
+    await alicePage.mouse.down();
+    await alicePage.mouse.move(box.x + box.width + 100, y, { steps: 12 });
+    const row = alicePage.locator('[data-swipeable-row]', { has: bubble(alicePage, 'Hi **Alice**') });
+    await expect(row.locator('[data-swipe-content]')).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    await alicePage.mouse.up();
+    expect(await alicePage.evaluate(() => getSelection()?.toString())).toContain('Hi **Alice**');
+    await alicePage.mouse.wheel(-80, 0);
+    await expect(alicePage.locator('[data-reply-preview]')).toHaveCount(0);
+  });
+
+  test('a message being edited opens in the window-sized editor, and saves or cancels from there', async ({
+    browser,
+    baseURL,
+  }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts);
+    await openConversation(alicePage, 'Bob Chat');
+    await composerOf(alicePage).click({ position: { x: 20, y: 10 } });
+    await alicePage.keyboard.type('Edit me');
+    await alicePage.keyboard.press('Enter');
+    await expect(bubble(alicePage, 'Edit me')).toBeVisible();
+    const form = alicePage.locator('[data-message-edit]');
+    const dialog = alicePage.locator('[data-expanded-composer]');
+    const editor = dialog.locator('[data-message-editor]');
+
+    // Only a message the server has can be edited.
+    await expect(alicePage.locator('[data-message-status]').last()).toHaveAttribute('data-status', /delivered|sent/);
+    await composerOf(alicePage).click({ position: { x: 20, y: 10 } });
+    await alicePage.keyboard.press('ArrowUp');
+    await expect(form.locator('[data-message-editor]')).toBeFocused();
+    await shot(alicePage, 'desktop-edit-form');
+    await form.getByRole('button', { name: 'Expand the message field' }).click();
+    await expect(editor).toBeFocused();
+    await alicePage.keyboard.type(' now');
+    await alicePage.waitForTimeout(400);
+    await shot(alicePage, 'desktop-edit-expanded');
+    // Collapsing, also with Escape, goes back to the bubble with the text so far.
+    await alicePage.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(form.locator('[data-message-editor]')).toHaveText('Edit me now');
+    await form.getByRole('button', { name: 'Expand the message field' }).click();
+    await dialog.getByRole('button', { name: 'Collapse the message field' }).click();
+    await expect(dialog).toHaveCount(0);
+    await form.getByRole('button', { name: 'Expand the message field' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(form).toHaveCount(0);
+    await expect(bubble(alicePage, 'Edit me now')).toContainText('Edited');
+
+    await composerOf(alicePage).click({ position: { x: 20, y: 10 } });
+    await alicePage.keyboard.press('ArrowUp');
+    await form.getByRole('button', { name: 'Expand the message field' }).click();
+    await expect(editor).toBeFocused();
+    await alicePage.keyboard.type(' dropped');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(form).toHaveCount(0);
+    await expect(bubble(alicePage, 'Edit me now')).not.toContainText('dropped');
+  });
+
+  for (const device of ['desktop', 'phone'] as const) {
+    test(`text of two lines opens in a window-sized editor on a ${device}`, async ({ browser, baseURL }) => {
+      const alicePage = await openDashboardAs(
+        browser,
+        baseURL!,
+        alice,
+        contexts,
+        device === 'phone' ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {},
+      );
+      await openConversation(alicePage, 'Bob Chat');
+      const composer = composerOf(alicePage);
+      const expand = alicePage.getByRole('button', { name: 'Expand the message field' });
+      // The dev server's own button sits over the middle of the field.
+      await composer.click({ position: { x: 20, y: 10 } });
+      await alicePage.keyboard.type('one line');
+      await expect(expand).toHaveCount(0);
+      await alicePage.keyboard.press('Shift+Enter');
+      await alicePage.keyboard.type('second line');
+      await expect(expand).toBeVisible();
+      const emojiBox = (await alicePage.getByRole('button', { name: 'Choose emoji' }).boundingBox())!;
+      const expandBox = (await expand.boundingBox())!;
+      expect(expandBox.width).toBeCloseTo(expandBox.height, 0);
+      expect(expandBox.y + expandBox.height / 2).toBeLessThan(emojiBox.y);
+      if (device === 'desktop') await expand.hover();
+      await shot(alicePage, `${device}-two-lines`);
+
+      await expand.click();
+      const dialog = alicePage.locator('[data-expanded-composer]');
+      const editor = dialog.locator('[data-message-editor]');
+      await expect(editor).toBeFocused();
+      await alicePage.waitForTimeout(400);
+      const box = (await dialog.boundingBox())!;
+      const viewport = alicePage.viewportSize()!;
+      expect(box.x).toBeGreaterThan(0);
+      expect(box.width).toBeGreaterThan(viewport.width - 60);
+      expect(box.height).toBeGreaterThan(viewport.height - 60);
+      await alicePage.keyboard.press('Enter');
+      await alicePage.keyboard.type('third line');
+      await shot(alicePage, `${device}-expanded`);
+
+      await editor.evaluate((field) => {
+        const clipboardData = new DataTransfer();
+        const lines = Array.from({ length: 60 }, (_, index) => `let v${index} = ${index};`);
+        clipboardData.setData('text/plain', [`let wide = "${'wide '.repeat(60)}";`, ...lines].join('\n'));
+        clipboardData.setData('vscode-editor-data', '{"mode":"rust"}');
+        field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      });
+      const code = dialog.locator('.harbor-code pre');
+      await expect(code).toBeVisible();
+      await shot(alicePage, `${device}-expanded-code`);
+      const scrolls = await code.evaluate((pane) => [
+        pane.scrollWidth > pane.clientWidth,
+        pane.scrollHeight > pane.clientHeight,
+      ]);
+      expect(scrolls).toEqual([true, true]);
+
+      // The composer's attachments are out of sight here, so their number shows.
+      await editor.evaluate((field) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.items.add(new File(['notes'], 'notes.txt', { type: 'text/plain' }));
+        field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      });
+      await expect(dialog.locator('[data-attachment-count]')).toHaveText('1 attachment');
+
+      // Closing keeps the draft, and sending works from the window-sized editor.
+      await dialog.getByRole('button', { name: 'Collapse the message field' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(composer).toContainText('third line');
+      await shot(alicePage, `${device}-collapsed-code`);
+      await expand.click();
+      await expect(editor).toContainText('third line');
+      await alicePage.keyboard.press('ControlOrMeta+Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(composer).toHaveText('');
+      const sent = bubble(alicePage, 'third line');
+      await expect(sent).toBeVisible();
+
+      // The code of a sent message opens alone, and scrolls both ways.
+      const expandCode = sent.getByRole('button', { name: 'Expand code' });
+      await expandCode.scrollIntoViewIfNeeded();
+      await alicePage.waitForTimeout(400);
+      await shot(alicePage, `${device}-sent-code`);
+      await expandCode.click();
+      const viewer = alicePage.locator('[data-expanded-code]');
+      await expect(viewer).toBeVisible();
+      await expect(viewer).not.toContainText('third line');
+      await alicePage.waitForTimeout(400);
+      await shot(alicePage, `${device}-sent-code-expanded`);
+      const viewerBox = (await viewer.boundingBox())!;
+      expect(viewerBox.x).toBeGreaterThan(0);
+      expect(viewerBox.width).toBeGreaterThan(viewport.width - 60);
+      expect(viewerBox.height).toBeGreaterThan(viewport.height - 60);
+      expect(
+        await viewer.locator('pre').evaluate((pane) => {
+          pane.scrollTo(50, 50);
+          return [pane.scrollLeft, pane.scrollTop];
+        }),
+      ).toEqual([50, 50]);
+      await alicePage.keyboard.press('Escape');
+      await expect(viewer).toHaveCount(0);
+    });
+  }
+
+  test('a slash offers every command, in the composer, the window-sized editor, and an edit', async ({
+    browser,
+    baseURL,
+  }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts);
+    const bobPage = await openDashboardAs(browser, baseURL!, bob, contexts);
+    await openConversation(alicePage, 'Bob Chat');
+    await openConversation(bobPage, 'Alice Chat');
+    const composer = composerOf(alicePage);
+    const slash = alicePage.locator('[data-slash-menu]');
+    const { keyboard } = alicePage;
+
+    await composer.click({ position: { x: 20, y: 10 } });
+    await keyboard.type('/');
+    await expect(slash).toBeVisible();
+    await expect(slash.getByRole('option')).toHaveCount(19);
+    const box = (await slash.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual((await composer.boundingBox())!.y + 10);
+    await shot(alicePage, 'slash-menu');
+    // The search field and the text after the slash are the same.
+    await slash.getByRole('searchbox').fill('head');
+    await expect(composer).toHaveText('/head');
+    await expect(slash.getByRole('option')).toHaveCount(3);
+    await shot(alicePage, 'slash-search');
+    await keyboard.press('Enter');
+    await expect(composer).toBeFocused();
+    await keyboard.type('Plan');
+    await expect(composer.locator('h1')).toHaveText('Plan');
+    // The name and a space are enough, on any line, and a style applies to what is typed next.
+    await keyboard.press('Shift+Enter');
+    await keyboard.type('/h2 Today');
+    await keyboard.press('Shift+Enter');
+    await keyboard.type('/bold important');
+    await keyboard.press('Shift+Enter');
+    await keyboard.type('/todo milk');
+    await expect(composer.locator('h2')).toHaveText('Today');
+    await expect(composer.locator('p strong')).toHaveText('important');
+    await shot(alicePage, 'slash-composer');
+    await keyboard.press('Enter');
+    const received = bubble(bobPage, 'Plan');
+    await expect(received.locator('h1')).toHaveText('Plan');
+    await expect(received.locator('h2')).toHaveText('Today');
+    await expect(received.locator('li')).toHaveText('milk');
+    await shot(bobPage, 'slash-received');
+
+    // A path is text.
+    await keyboard.type('/usr/bin');
+    await expect(slash).toHaveCount(0);
+    await keyboard.press('Enter');
+    await expect(bubble(bobPage, '/usr/bin')).toBeVisible();
+
+    // Files open the picker, and a GIF search keeps the text around it.
+    await keyboard.type('/file');
+    const chooser = alicePage.waitForEvent('filechooser');
+    await keyboard.press('Enter');
+    await chooser;
+    await expect(composer).toHaveText('');
+    await keyboard.type('hello');
+    await keyboard.press('Shift+Enter');
+    await keyboard.type('/gi');
+    await keyboard.press('Enter');
+    await keyboard.type('cat');
+    await expect(composer.locator('p')).toHaveText(['hello', '/giphy cat']);
+    await expect(alicePage.locator('[data-gif-picker]')).toBeVisible();
+
+    // The window-sized editor: Escape closes only the menu.
+    await alicePage.getByRole('button', { name: 'Expand the message field' }).click();
+    const dialog = alicePage.locator('[data-expanded-composer]');
+    const large = dialog.locator('[data-message-editor]');
+    await expect(large).toBeFocused();
+    await keyboard.press('ControlOrMeta+A');
+    await keyboard.press('Backspace');
+    await keyboard.type('/');
+    await expect(slash).toBeVisible();
+    await shot(alicePage, 'slash-expanded');
+    await keyboard.press('Escape');
+    await expect(slash).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await keyboard.press('Backspace');
+    await keyboard.type('/link');
+    await keyboard.press('Enter');
+    await slash.getByLabel('Link address').fill('openmeets.eu');
+    await keyboard.press('Enter');
+    await expect(large.locator('a')).toHaveAttribute('href', 'https://openmeets.eu');
+    await expect(slash).toHaveCount(0);
+    await keyboard.press('Shift+Enter');
+    await keyboard.type('/giphy');
+    await keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(composer).toBeFocused();
+    await keyboard.type('dog');
+    await expect(composer.locator('p').last()).toHaveText('/giphy dog');
+    await keyboard.press('ControlOrMeta+A');
+    await keyboard.press('Backspace');
+
+    // An edit has the formats only.
+    await expect(alicePage.locator('[data-message-status]').last()).toHaveAttribute(
+      'data-status',
+      /sent|delivered|read/,
+    );
+    await keyboard.press('ArrowUp');
+    const form = alicePage.locator('[data-message-edit]');
+    await expect(form.locator('[data-message-editor]')).toBeFocused();
+    await keyboard.press('ControlOrMeta+A');
+    await keyboard.press('Backspace');
+    await keyboard.type('/');
+    await expect(slash.getByRole('option')).toHaveCount(16);
+    await keyboard.type('code');
+    await keyboard.press('Enter');
+    await keyboard.type('ls');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(bobPage.locator('[data-code-block]')).toContainText('ls');
+  });
+
+  test('the context menu searches the types of text and lists all commands', async ({ browser, baseURL }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts);
+    await openConversation(alicePage, 'Bob Chat');
+    const composer = composerOf(alicePage);
+    await composer.click({ position: { x: 20, y: 10 } });
+    await alicePage.keyboard.type('title');
+    await composer.click({ button: 'right', position: { x: 20, y: 10 } });
+    const menu = alicePage.locator('[data-format-menu]');
+    await menu.getByRole('button', { name: 'Change the type of text' }).click();
+    await expect(menu.getByRole('searchbox')).toBeFocused();
+    await shot(alicePage, 'context-types');
+    await alicePage.keyboard.type('h2');
+    await alicePage.keyboard.press('Enter');
+    await expect(composer.locator('h2')).toHaveText('title');
+    await composer.click({ button: 'right', position: { x: 20, y: 10 } });
+    await menu.getByRole('button', { name: 'All commands' }).click();
+    await expect(menu.getByRole('option')).toHaveCount(19);
+    await shot(alicePage, 'context-commands');
+    await alicePage.keyboard.type('gif');
+    await alicePage.keyboard.press('Enter');
+    await expect(menu).toHaveCount(0);
+    await alicePage.keyboard.type('cat');
+    await expect(composer.locator('p')).toHaveText('/giphy cat');
+    await expect(composer.locator('h2')).toHaveText('title');
+  });
+
+  test('on a phone a slash opens the commands inside the screen, and a tap chooses', async ({ browser, baseURL }) => {
+    const alicePage = await openDashboardAs(browser, baseURL!, alice, contexts, {
+      viewport: { width: 360, height: 640 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await openConversation(alicePage, 'Bob Chat');
+    const composer = composerOf(alicePage);
+    await composer.tap({ position: { x: 20, y: 20 } });
+    await alicePage.keyboard.type('/');
+    const slash = alicePage.locator('[data-slash-menu]');
+    await expect(slash).toBeVisible();
+    await shot(alicePage, 'phone-slash');
+    const box = (await slash.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    await slash.getByRole('option', { name: 'Heading 1' }).tap();
+    await expect(composer).toBeFocused();
+    await alicePage.keyboard.type('Big');
+    await expect(composer.locator('h1')).toHaveText('Big');
   });
 
   test('on a phone a long press opens the formatting menu above the field', async ({ browser, baseURL }) => {

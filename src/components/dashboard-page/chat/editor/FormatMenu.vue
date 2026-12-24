@@ -1,125 +1,75 @@
 <script setup lang="ts">
-import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/vue-3';
 import {
-  Bold,
-  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
-  Code,
   Copy,
-  Italic,
   Link,
-  List,
-  ListOrdered,
-  ListTodo,
   RemoveFormatting,
   Scissors,
-  SquareCode,
-  Strikethrough,
-  TextQuote,
+  Slash,
   TextSelect,
-  Type,
-  Underline,
 } from 'lucide-vue-next';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
-import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
-import { safeHref } from '@/lib/message-format';
 
+import CommandList from './CommandList.vue';
+import LinkForm from './LinkForm.vue';
 import { copySelection, pasteClipboard } from './clipboard';
+import {
+  BLOCK_COMMANDS,
+  MARK_COMMANDS,
+  type MessageCommand,
+  type OwnerAction,
+  activeBlock,
+  commandGroups,
+  runCommand,
+} from './commands';
 
-const props = defineProps<{ editor: Editor }>();
-const emit = defineEmits<{ (event: 'done'): void }>();
+const props = defineProps<{ editor: Editor; actions?: readonly OwnerAction[] }>();
+const emit = defineEmits<{
+  (event: 'done'): void;
+  /** The menu shows another view, which has its own height. */
+  (event: 'resize'): void;
+  (event: 'action', action: OwnerAction): void;
+}>();
 
 // Every view stays inside this one surface, so choosing never takes the focus, or a phone's keyboard, from the text.
-const view = ref<'main' | 'blocks' | 'link'>('main');
-const href = ref('');
-const linkInput = ref<HTMLInputElement | null>(null);
+const view = ref<'main' | 'blocks' | 'commands' | 'link'>('main');
+const list = ref<InstanceType<typeof CommandList> | null>(null);
+watch(view, () => emit('resize'), { flush: 'post' });
 
-const BLOCKS = [
-  { id: 'paragraph', label: 'Text', icon: Type },
-  { id: 'taskList', label: 'To-do list', icon: ListTodo },
-  { id: 'bulletList', label: 'Bulleted list', icon: List },
-  { id: 'orderedList', label: 'Numbered list', icon: ListOrdered },
-  { id: 'blockquote', label: 'Quote', icon: TextQuote },
-  { id: 'codeBlock', label: 'Code block', icon: SquareCode },
-] as const;
-type BlockId = (typeof BLOCKS)[number]['id'];
-
-const MARKS = [
-  { id: 'bold', label: 'Bold', icon: Bold },
-  { id: 'italic', label: 'Italic', icon: Italic },
-  { id: 'underline', label: 'Underline', icon: Underline },
-  { id: 'strike', label: 'Strikethrough', icon: Strikethrough },
-  { id: 'code', label: 'Inline code', icon: Code },
-] as const;
+const BLOCK_GROUPS = [{ label: 'Type of text', commands: BLOCK_COMMANDS }];
+const allCommands = computed(() => commandGroups(props.actions));
 
 // Read from the editor on every render, which follows its state.
-function activeBlock() {
-  // The first selected line decides, so selecting everything still counts as the code or list it starts in.
-  const { doc, selection } = props.editor.state;
-  const first = doc.maybeChild(selection.$from.index(0));
-  return BLOCKS.find((block) => block.id === first?.type.name) ?? BLOCKS[0];
-}
-const isCode = () => activeBlock().id === 'codeBlock';
+const block = () => activeBlock(props.editor.state);
+const isCode = () => block().id === 'codeBlock';
 
-/** The lines the block holds, without the block: list items, quoted lines, or lines of code. */
-function linesOf(node: ProseMirrorNode): Fragment[] {
-  if (node.type.spec.code) {
-    return node.textContent
-      .split('\n')
-      .map((line) => (line ? Fragment.from(node.type.schema.text(line)) : Fragment.empty));
+async function openList(which: 'blocks' | 'commands') {
+  view.value = which;
+  await nextTick();
+  // On touch screens the text keeps the focus until the search field is tapped.
+  if (window.matchMedia?.('(hover: hover)').matches) list.value?.focusSearch();
+}
+
+function choose(command: MessageCommand) {
+  if (command.kind === 'link') {
+    view.value = 'link';
+    return;
   }
-  if (node.isTextblock) return [node.content];
-  return node.children.flatMap(linesOf);
+  view.value = 'main';
+  runCommand(props.editor, command);
+  if (command.kind !== 'owner') return;
+  emit('done');
+  emit('action', command.id);
 }
 
-// The selected lines change as a whole: several lines become one list, one quote, or one block of code.
-function setBlock(id: BlockId) {
+function backToMain() {
   view.value = 'main';
-  if (activeBlock().id === id) return;
-  props.editor
-    .chain()
-    .focus()
-    .command(({ tr, state }) => {
-      const { schema } = state;
-      const { nodes } = schema;
-      const { $from, $to } = tr.selection;
-      const first = $from.index(0);
-      const last = Math.min(Math.max(first, $to.depth ? $to.index(0) : $to.index(0) - 1), tr.doc.childCount - 1);
-      const from = $from.posAtIndex(first, 0);
-      const selected = tr.doc.children.slice(first, last + 1);
-      const to = selected.reduce((end, node) => end + node.nodeSize, from);
-      const lines = selected.flatMap(linesOf);
-      const paragraphs = lines.map((line) => nodes.paragraph!.create(null, line));
-      let blocks = paragraphs;
-      if (id === 'codeBlock') {
-        const code = paragraphs.map((line) => line.textContent).join('\n');
-        blocks = [nodes.codeBlock!.create(null, code ? schema.text(code) : null)];
-      } else if (id === 'blockquote') {
-        blocks = [nodes.blockquote!.create(null, paragraphs)];
-      } else if (id !== 'paragraph') {
-        const item = id === 'taskList' ? nodes.taskItem! : nodes.listItem!;
-        blocks = [
-          nodes[id]!.create(
-            null,
-            paragraphs.map((line) => item.create(null, line)),
-          ),
-        ];
-      }
-      tr.replaceWith(from, to, blocks);
-      const end = from + blocks.reduce((size, block) => size + block.nodeSize, 0);
-      const start = TextSelection.near(tr.doc.resolve(from + 1));
-      // A caret stays a caret, at the end of what changed.
-      const target = TextSelection.near(tr.doc.resolve(end - 1), -1);
-      tr.setSelection(state.selection.empty ? target : TextSelection.between(start.$from, target.$to));
-      return true;
-    })
-    .run();
+  props.editor.commands.focus();
 }
 
 function copy(command: 'copy' | 'cut') {
@@ -136,46 +86,6 @@ async function paste() {
   }
 }
 
-async function openLink() {
-  href.value = props.editor.getAttributes('link').href ?? '';
-  view.value = 'link';
-  await nextTick();
-  linkInput.value?.focus();
-}
-
-const linkTarget = computed(() => {
-  const value = href.value.trim();
-  if (!value || /\s/.test(value)) return null;
-  return safeHref(/^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`);
-});
-
-function applyLink() {
-  if (!linkTarget.value) return;
-  const chain = props.editor.chain().focus();
-  if (props.editor.state.selection.empty && !props.editor.isActive('link')) {
-    // Nothing is selected, so the address is its own text.
-    chain.insertContent({
-      type: 'text',
-      text: href.value.trim(),
-      marks: [{ type: 'link', attrs: { href: linkTarget.value } }],
-    });
-  } else {
-    chain.extendMarkRange('link').setLink({ href: linkTarget.value });
-  }
-  chain.run();
-  view.value = 'main';
-}
-
-function removeLink() {
-  props.editor.chain().focus().extendMarkRange('link').unsetLink().run();
-  view.value = 'main';
-}
-
-function cancelLink() {
-  view.value = 'main';
-  props.editor.commands.focus();
-}
-
 function keepFocus(event: Event) {
   if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
 }
@@ -187,7 +97,7 @@ function keepFocus(event: Event) {
     data-no-swipe
     role="toolbar"
     aria-label="Formatting"
-    class="w-60 rounded-2xl bg-harbor-surface p-1.5 text-sm text-harbor-ink shadow-harbor-raised"
+    class="w-64 rounded-2xl bg-harbor-surface p-1.5 text-sm text-harbor-ink shadow-harbor-raised"
     @mousedown="keepFocus"
     @contextmenu="keepFocus"
   >
@@ -230,16 +140,26 @@ function keepFocus(event: Event) {
         data-format-block
         class="harbor-ghost-action flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left font-medium"
         aria-label="Change the type of text"
-        @click="view = 'blocks'"
+        @click="openList('blocks')"
       >
-        <component :is="activeBlock().icon" class="size-4 shrink-0" />
-        <span class="flex-1">{{ activeBlock().label }}</span>
+        <component :is="block().icon" class="size-4 shrink-0" />
+        <span class="flex-1">{{ block().label }}</span>
+        <ChevronRight class="size-4 text-harbor-muted" />
+      </button>
+      <button
+        type="button"
+        data-all-commands
+        class="harbor-ghost-action flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left font-medium"
+        @click="openList('commands')"
+      >
+        <Slash class="size-4 shrink-0" />
+        <span class="flex-1">All commands</span>
         <ChevronRight class="size-4 text-harbor-muted" />
       </button>
       <div class="mx-1 my-1 h-px bg-harbor-line" />
       <div class="grid grid-cols-4 gap-0.5">
         <button
-          v-for="mark in MARKS"
+          v-for="mark in MARK_COMMANDS"
           :key="mark.id"
           type="button"
           class="harbor-ghost-action flex h-10 items-center justify-center rounded-xl disabled:opacity-40"
@@ -260,7 +180,7 @@ function keepFocus(event: Event) {
           title="Link"
           :aria-pressed="editor.isActive('link')"
           :disabled="isCode()"
-          @click="openLink"
+          @click="view = 'link'"
         >
           <Link class="size-4" />
         </button>
@@ -269,64 +189,30 @@ function keepFocus(event: Event) {
           class="harbor-ghost-action flex h-10 items-center justify-center rounded-xl"
           aria-label="Clear formatting"
           title="Clear formatting"
-          @click="
-            editor.chain().focus().unsetAllMarks().run();
-            setBlock('paragraph');
-          "
+          @click="runCommand(editor, { kind: 'clear', name: 'clear', label: '', icon: RemoveFormatting })"
         >
           <RemoveFormatting class="size-4" />
         </button>
       </div>
     </template>
-    <template v-else-if="view === 'blocks'">
+    <LinkForm v-else-if="view === 'link'" :editor="editor" @done="view = 'main'" />
+    <div v-else class="flex max-h-[min(22rem,60dvh)] flex-col">
       <button
         type="button"
-        class="harbor-ghost-action flex min-h-9 w-full items-center gap-2 rounded-xl px-2 text-left text-xs font-semibold text-harbor-muted"
-        @click="view = 'main'"
+        class="harbor-ghost-action flex min-h-9 w-full shrink-0 items-center gap-2 rounded-xl px-2 text-left text-xs font-semibold text-harbor-muted"
+        @click="backToMain"
       >
-        <ChevronLeft class="size-4" />Type of text
+        <ChevronLeft class="size-4" />{{ view === 'blocks' ? 'Type of text' : 'All commands' }}
       </button>
-      <button
-        v-for="block in BLOCKS"
-        :key="block.id"
-        type="button"
-        :data-block="block.id"
-        class="harbor-ghost-action flex min-h-9 w-full items-center gap-2.5 rounded-xl px-2.5 text-left"
-        :aria-pressed="activeBlock().id === block.id"
-        @click="setBlock(block.id)"
-      >
-        <component :is="block.icon" class="size-4 shrink-0" />
-        <span class="flex-1">{{ block.label }}</span>
-        <Check v-if="activeBlock().id === block.id" class="size-4 text-harbor-accent" />
-      </button>
-    </template>
-    <div v-else class="space-y-2 p-1">
-      <!-- Not a form: the composer's own form is around this menu on phones. -->
-      <input
-        ref="linkInput"
-        v-model="href"
-        type="text"
-        inputmode="url"
-        autocapitalize="off"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Paste or type a link"
-        aria-label="Link address"
-        class="h-10 w-full rounded-full border border-harbor-line bg-transparent px-3.5 text-harbor-ink outline-none placeholder:text-harbor-muted"
-        @keydown.enter.prevent.stop="applyLink"
-        @keydown.esc.prevent.stop="cancelLink"
+      <CommandList
+        ref="list"
+        :key="view"
+        :groups="view === 'blocks' ? BLOCK_GROUPS : allCommands"
+        :label="view === 'blocks' ? 'Search types of text' : 'Search commands'"
+        :current="block().name"
+        @select="choose"
+        @keydown.esc.prevent.stop="backToMain"
       />
-      <div class="flex justify-end gap-1.5">
-        <Button v-if="editor.isActive('link')" type="button" size="sm" variant="soft-danger" @click="removeLink">
-          Remove
-        </Button>
-        <Button type="button" size="sm" variant="ghost" class="harbor-ghost-action rounded-full" @click="cancelLink">
-          Cancel
-        </Button>
-        <Button type="button" size="sm" variant="soft-primary" :disabled="!linkTarget" @click="applyLink">
-          Add link
-        </Button>
-      </div>
     </div>
   </div>
 </template>

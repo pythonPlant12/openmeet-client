@@ -4,10 +4,12 @@ import type { GroupMember } from '@/services/social-api';
 
 import {
   activeMention,
+  giphySearch,
   matchingMembers,
   mentionReplacement,
   replaceMention,
   replyAttachmentLabel,
+  withoutGiphyLine,
 } from '../chat-composer';
 
 const members: GroupMember[] = [
@@ -75,5 +77,19 @@ describe('chat composer helpers', () => {
   it('summarizes quoted attachment names', () => {
     expect(replyAttachmentLabel({ attachmentFileName: 'notes.txt', attachmentCount: 3 })).toBe('notes.txt, +2');
     expect(replyAttachmentLabel({ attachmentFileName: 'notes.txt', attachmentCount: 1 })).toBe('notes.txt');
+  });
+});
+
+describe('the /giphy line', () => {
+  it('is found on any line, but not in code', () => {
+    expect(giphySearch('hello\n/giphy happy cat')).toBe('happy cat');
+    expect(giphySearch('/giphy')).toBe('');
+    expect(giphySearch('see /giphy cat')).toBeNull();
+    expect(giphySearch('```\n/giphy cat\n```')).toBeNull();
+  });
+
+  it('is all a chosen GIF replaces', () => {
+    expect(withoutGiphyLine('**hello**\n/giphy cat\n- a')).toBe('**hello**\n- a');
+    expect(withoutGiphyLine('/giphy cat')).toBe('');
   });
 });

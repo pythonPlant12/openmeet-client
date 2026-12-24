@@ -419,7 +419,7 @@ describe('ChatPanel in a call', () => {
     await flushPromises();
 
     await typeMessage(wrapper, '/gi');
-    expect(wrapper.find('[data-chat-command-menu]').exists()).toBe(true);
+    expect(document.querySelector('[data-slash-menu] [data-command="giphy"]')).not.toBeNull();
     await typeMessage(wrapper, '/giphy wave');
     expect(wrapper.find('[data-gif-picker]').exists()).toBe(true);
   });
@@ -655,7 +655,7 @@ describe('ChatPanel for a guest in a meeting', () => {
     expect(wrapper.get('[data-reply-preview]').get('[data-sender-guest]').text()).toBe('Guest');
   });
 
-  it('shows reactions but offers no way to react, and no commands, which need an account', async () => {
+  it('shows reactions but offers no way to react, and no GIFs, which need an account', async () => {
     const wrapper = mountGuestPanel();
     await flushPromises();
 
@@ -664,8 +664,10 @@ describe('ChatPanel for a guest in a meeting', () => {
     await chip.trigger('click');
     expect(api.toggleMessageReaction).not.toHaveBeenCalled();
 
+    await typeMessage(wrapper, '/');
+    expect(document.querySelector('[data-slash-menu] [data-command="h1"]')).not.toBeNull();
+    expect(document.querySelector('[data-slash-menu] [data-command="giphy"]')).toBeNull();
     await typeMessage(wrapper, '/giphy wave');
-    expect(wrapper.find('[data-chat-command-menu]').exists()).toBe(false);
     expect(wrapper.find('[data-gif-picker]').exists()).toBe(false);
   });
 });

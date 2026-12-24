@@ -92,6 +92,27 @@ describe('SwipeableRow', () => {
     root.dispatchEvent(pointer('pointerup', -400));
   });
 
+  it('leaves the mouse and trackpad alone when only touch swipes', async () => {
+    const wrapper = mountRow({ touchOnly: true });
+    const root = wrapper.get('[data-swipeable-row]').element;
+    const drag = async (pointerType: string) => {
+      const init = { bubbles: true, cancelable: true, pointerId: 1, pointerType, button: 0 };
+      root.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: 0 }));
+      const move = new PointerEvent('pointermove', { ...init, clientX: 40 });
+      root.dispatchEvent(move);
+      await wrapper.vm.$nextTick();
+      return move;
+    };
+
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: -60 });
+    root.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(false);
+    expect((await drag('mouse')).defaultPrevented).toBe(false);
+    expect(contentOffset(wrapper)).toBe('translate3d(0px, 0, 0)');
+    await drag('touch');
+    expect(contentOffset(wrapper)).toBe('translate3d(40px, 0, 0)');
+  });
+
   it('reports dragging as soon as a horizontal swipe starts, not when it ends', async () => {
     const wrapper = mountRow();
     const row = wrapper.findComponent(SwipeableRow);

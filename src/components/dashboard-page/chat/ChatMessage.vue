@@ -157,6 +157,7 @@ function formatFileSize(byteSize: number) {
       :full-swipe-leading="canReply"
       :full-swipe-trailing="canReact"
       momentary
+      touch-only
       @full-swipe-leading="emit('reply')"
       @full-swipe-trailing="emit('open-reactions')"
     >

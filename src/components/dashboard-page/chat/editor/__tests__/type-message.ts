@@ -3,6 +3,10 @@ import { nextTick } from 'vue';
 
 import MessageEditor from '../MessageEditor.vue';
 
+// The simulated browser has no text layout, which menus beside the caret ask for.
+Range.prototype.getClientRects ??= () => [new DOMRect()] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+
 export const messageField = (wrapper: Pick<VueWrapper<any>, 'get' | 'getComponent'>) =>
   wrapper.get('[data-message-editor]');
 

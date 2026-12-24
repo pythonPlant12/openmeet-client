@@ -12,9 +12,8 @@
 
   /* The Harbor palette: one source for every color in the app. Values are RGB channels, so Tailwind's
      `harbor-*` colors (tailwind.config.js) take opacity modifiers, and a scope such as a full screen meeting
-     can restyle everything inside it by redefining a token. The call screen's light appearance is a scope that
-     takes these light values back over the dark appearance (see useAppearance.ts); it sets only the Harbor tokens,
-     like the call screen's dark scope further down. */
+     can restyle everything inside it by redefining a token. The call screen's light palette is a scope with
+     these same values; like its dark scope further down, it sets only the Harbor tokens. */
   :root,
   .call-screen-light,
   .meeting-controls-light,
@@ -2093,11 +2092,10 @@ button.harbor-soft-danger:active:not(:disabled) {
     }
   }
 
-  /* The call screen's dark appearance (the default, see useAppearance.ts): it and its chrome (controls, phone bars,
+  /* The call screen's dark palette, used while the app is dark (see useAppearance.ts): it and its chrome (controls, phone bars,
      chat, camera preview, and the notifications shown during the call) use a dark Harbor palette. `meeting-immersive`
      sits on the document while a dark call screen shows, because the chat, the camera preview, and the
-     notifications render outside it. The light appearance has the same parts with `-light` names, and Match app
-     sets none of these classes. */
+     notifications render outside it. The light palette has the same parts with `-light` names. */
   .meeting-controls-dark,
   .call-screen-dark,
   .meeting-immersive
@@ -2536,13 +2534,34 @@ button.harbor-soft-danger:active:not(:disabled) {
 }
 
 /* The look of a message's formatting, shared by sent messages and the editor. */
-.harbor-formatted :is(p, li, blockquote, ul, ol) {
+.harbor-formatted :is(p, h1, h2, h3, li, blockquote, ul, ol) {
   overflow-wrap: anywhere;
 }
 
-.harbor-formatted p {
+.harbor-formatted :is(p, h1, h2, h3) {
   min-height: 1lh;
   white-space: pre-wrap;
+}
+
+.harbor-formatted :is(h1, h2, h3) {
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.harbor-formatted :is(h1, h2, h3):not(:first-child) {
+  margin-top: 0.375rem;
+}
+
+.harbor-formatted h1 {
+  font-size: 1.5em;
+}
+
+.harbor-formatted h2 {
+  font-size: 1.25em;
+}
+
+.harbor-formatted h3 {
+  font-size: 1.1em;
 }
 
 .harbor-formatted :is(ul, ol) {
@@ -2673,7 +2692,7 @@ button.harbor-soft-danger:active:not(:disabled) {
   color: rgb(var(--harbor-code-punctuation));
 }
 
-.harbor-message-editor p.is-editor-empty:first-child::before {
+.harbor-message-editor .is-editor-empty:first-child::before {
   float: left;
   height: 0;
   color: rgb(var(--harbor-muted));
